@@ -5,6 +5,7 @@
 use super::*;
 use crate::notify::nostr::crypto::verify_event;
 use serde_json::json;
+use std::collections::VecDeque;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
@@ -71,7 +72,7 @@ type Responder = Box<dyn FnMut(&Value) -> Vec<Vec<u8>> + Send>;
 #[derive(Default)]
 struct FakeState {
   /// Bytes the relay will hand back
-  inbox: Vec<u8>,
+  inbox: VecDeque<u8>,
   /// Bytes we sent that are not yet a complete frame
   written: Vec<u8>,
   /// Every (opcode, payload) we sent, and the JSON of each text frame
@@ -194,8 +195,9 @@ impl AsyncRead for FakeTransport {
       state.waker = Some(cx.waker().clone());
       return Poll::Pending;
     }
-    let size = self.chunk.min(buf.remaining()).min(state.inbox.len());
-    buf.put_slice(&state.inbox[..size]);
+    let (front, _) = state.inbox.as_slices();
+    let size = self.chunk.min(buf.remaining()).min(front.len());
+    buf.put_slice(&front[..size]);
     state.inbox.drain(..size);
     Poll::Ready(Ok(()))
   }
@@ -236,7 +238,9 @@ fn test_relay_address() {
 }
 
 /// NostrRelay publishes, logging in when the relay asks for it.
-#[tokio::test]
+// Reading large frames seven bytes at a time should not spend the relay's
+// timeout on CPU work. The fake transport has no real network delays.
+#[tokio::test(start_paused = true)]
 async fn test_relay_publish() {
   let authenticated = Arc::new(Mutex::new(Vec::<Value>::new()));
   let auth = authenticated.clone();
