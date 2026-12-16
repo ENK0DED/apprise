@@ -64,7 +64,11 @@ pub mod delivery {
 
 /// Install the ring crypto provider for rustls. Safe to call multiple times.
 pub fn ensure_crypto_provider() {
-  let _ = rustls::crypto::ring::default_provider().install_default();
+  if rustls::crypto::CryptoProvider::get_default().is_none() {
+    // Keep the existing ring backend for portable builds without AWS-LC/CMake.
+    #[allow(deprecated, reason = "ring lacks post-quantum algorithms")]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+  }
 }
 
 /// The main Apprise orchestrator.

@@ -1,5 +1,5 @@
-.\" generated with Ronn-NG/v0.9.1
-.\" http://github.com/apjanke/ronn-ng/tree/0.9.1
+.\" generated with Ronn-NG/v0.10.1
+.\" http://github.com/apjanke/ronn-ng/tree/0.10.1
 .TH "APPRISE" "1" "October 2026" "Chris Caron <lead2gold@gmail.com>"
 .SH "NAME"
 \fBapprise\fR \- Push Notifications that work with just about every platform!
@@ -10,15 +10,15 @@
 .br
 .SH "DESCRIPTION"
 \fBApprise\fR allows you to send a notification to \fIalmost all\fR of the most popular notification services available to us today such as: Discord, Telegram, Pushbullet, Slack, Twitter, etc\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 One notification library to rule them all\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 A common and intuitive notification syntax\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 Supports the handling of images (to the notification services that will accept them)\.
-.IP "\[ci]" 4
-It\'s incredibly lightweight\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
+It's incredibly lightweight\.
+.IP "\(bu" 4
 Amazing response times because all messages sent asynchronously\.
 .IP "" 0
 .P
@@ -42,25 +42,25 @@ The Apprise options are as follows:
 .P
 \fB\-T\fR, \fB\-\-theme=\fR\fIVALUE\fR: Specify the default theme\.
 .P
-\fB\-tv\fR, \fB\-\-template\-var=\fR\fINAME=VALUE\fR: Supply a value used by a YAML configuration written with \fB${NAME}\fR\. Specify this option more than once to supply more than one value, but name each one only once\. A value not provided here uses the default in the configuration\'s \fBtemplate:\fR section, then \fBAPPRISE_TEMPLATE_<NAME>\fR\. A URL that still has no value available is not loaded\.
+\fB\-tv\fR, \fB\-\-template\-var=\fR\fINAME=VALUE\fR: Supply a value used by a YAML configuration written with \fB${NAME}\fR\. Specify this option more than once to supply more than one value, but name each one only once\. A value not provided here uses the default in the configuration's \fBtemplate:\fR section, then \fBAPPRISE_TEMPLATE_<NAME>\fR\. A URL that still has no value available is not loaded\.
 .P
 \fB\-g\fR, \fB\-\-tag=\fR\fIVALUE\fR: Specify one or more tags to filter which services to notify:
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB\-g "tagA" \-g "tagB"\fR: Match tagA \fBOR\fR tagB (Union)\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB\-g "tagA,tagB"\fR: Match tagA \fBAND\fR tagB (Strict)\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB\-g "all"\fR: Notify \fBALL\fR services\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB(Omitted)\fR: Notify \fBuntagged\fR services only\.
 .IP "" 0
 .P
 Tag values may include an optional priority prefix and/or retry suffix:
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB\-g "2:tagA"\fR: Match \fBonly\fR entries for tagA assigned priority 2\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB\-g "tagA:3"\fR: Match all tagA entries, retrying each up to 3 times\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB\-g "2:tagA:3"\fR: Priority\-2 tagA entries only, with up to 3 retries\.
 .IP "" 0
 .P
@@ -68,9 +68,9 @@ Tags only filter services loaded from configuration; they are ignored (with a wa
 .P
 \fB\-Da\fR, \fB\-\-disable\-async\fR: Send notifications synchronously (one after the other) instead of all at once\.
 .P
-\fB\-L\fR, \fB\-\-limit=\fR\fISECONDS\fR: Give up on the whole run if it\'s taking too long, e\.g\. \fB\-L 10\fR or \fB\-L 2\.5\fR\. By default (\fB0\fR) there\'s no limit; see \fB\-\-service\-limit\fR below to cap each service on its own instead\. Services still running when the limit is reached are reported as timed out, and if nothing else went wrong \fBapprise\fR exits with status \fB5\fR\.
+\fB\-L\fR, \fB\-\-limit=\fR\fISECONDS\fR: Give up on the whole run if it's taking too long, e\.g\. \fB\-L 10\fR or \fB\-L 2\.5\fR\. By default (\fB0\fR) there's no limit; see \fB\-\-service\-limit\fR below to cap each service on its own instead\. Services still running when the limit is reached are reported as timed out, and if nothing else went wrong \fBapprise\fR exits with status \fB5\fR\.
 .P
-\fB\-SL\fR, \fB\-\-service\-limit=\fR\fISECONDS\fR: Give up on any single service if it\'s taking too long, e\.g\. \fB\-SL 10\fR or \fB\-SL 2\.5\fR, or \fB0\fR to turn this off entirely\. Leave it unset to use Apprise\'s own default of 60 seconds\.
+\fB\-SL\fR, \fB\-\-service\-limit=\fR\fISECONDS\fR: Give up on any single service if it's taking too long, e\.g\. \fB\-SL 10\fR or \fB\-SL 2\.5\fR, or \fB0\fR to turn this off entirely\. Leave it unset to use Apprise's own default of 60 seconds\.
 .P
 \fB\-R\fR, \fB\-\-recursion\-depth=\fR\fIINTEGER\fR: The number of recursive import entries that can be loaded from within Apprise configuration\. By default this is set to 1\. If this is set to zero, then import statements found in any configuration is ignored\.
 .P
@@ -116,7 +116,7 @@ $ apprise storage
 .P
 The \fBstorage\fR action has the following sub actions:
 .P
-\fBlist\fR: List all of the detected persistent storage elements and their state (\fBstale\fR, \fBactive\fR, or \fBunused\fR)\. This is the default action if nothing further is identified\. Results may be filtered by passing one or more 8\-character UID prefix strings, or by passing full Apprise service URLs \(em each URL is resolved to its storage namespace automatically, making it easy to look up a specific plugin\'s cache entry without knowing the hash in advance\.
+\fBlist\fR: List all of the detected persistent storage elements and their state (\fBstale\fR, \fBactive\fR, or \fBunused\fR)\. This is the default action if nothing further is identified\. Results may be filtered by passing one or more 8\-character UID prefix strings, or by passing full Apprise service URLs \(em each URL is resolved to its storage namespace automatically, making it easy to look up a specific plugin's cache entry without knowing the hash in advance\.
 .P
 \fBprune\fR: Removes all persistent storage that has not been referenced for more than 30 days\. You can optionally set the \fB\-\-storage\-prune\-days\fR to alter this default value\.
 .P
@@ -125,21 +125,21 @@ The \fBstorage\fR action has the following sub actions:
 Like \fBlist\fR, \fBprune\fR and \fBclean\fR can be limited with UID prefixes, service URLs or \fB\-\-tag\fR\.
 .SH "EXIT STATUS"
 \fBapprise\fR exits with a status of:
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB0\fR if all of the notifications were sent successfully\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB1\fR if every notification failed, or the notification could not start\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB2\fR if there was an error specified on the command line such as not providing a valid argument\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB3\fR if one or more Apprise Service URLs were successfully loaded but none could be notified due to user filtering (via tags)\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB4\fR if at least one notification was sent successfully and at least one other was not (whether it failed outright or ran out of time)\.
-.IP "\[ci]" 4
+.IP "\(bu" 4
 \fB5\fR if no notification was sent, and the only problem was that one or more services ran out of time\.
 .IP "" 0
 .SH "SERVICE URLS"
-There are too many service URL and combinations to list here\. It\'s best to visit the Apprise service list \fIhttps://appriseit\.com/services/\fR and see what\'s available\. Also try out the Apprise URL Builder \fIhttps://appriseit\.com/tools/url\-builder/\fR to easily construct the URLS this tool supports and works with\. \fBapprise \-\-details\fR lists every service this build supports\.
+There are too many service URL and combinations to list here\. It's best to visit the Apprise service list \fIhttps://appriseit\.com/services/\fR and see what's available\. Also try out the Apprise URL Builder \fIhttps://appriseit\.com/tools/url\-builder/\fR to easily construct the URLS this tool supports and works with\. \fBapprise \-\-details\fR lists every service this build supports\.
 .P
 The \fBenvironment variable\fR of \fBAPPRISE_URLS\fR (comma/space delimited) can be specified to provide the default set of URLs you wish to notify if none are otherwise specified\.
 .SH "EXAMPLES"
@@ -152,7 +152,7 @@ $ apprise \-vv \-t "my title" \-b "my notification body" \e
 .fi
 .IP "" 0
 .P
-If you don\'t specify a \fB\-\-body\fR (\fB\-b\fR) then stdin is used allowing you to use the tool as part of your every day administration:
+If you don't specify a \fB\-\-body\fR (\fB\-b\fR) then stdin is used allowing you to use the tool as part of your every day administration:
 .IP "" 4
 .nf
 $ cat /proc/cpuinfo | apprise \-vv \-t "cpu info" \e
@@ -320,11 +320,11 @@ urls:
 .IP "" 0
 .P
 Values are looked for in this order, stopping at the first that answers:
-.IP "\[ci]" 4
+.IP "\(bu" 4
 a value given with \fB\-\-template\-var\fR (\fB\-tv\fR)
-.IP "\[ci]" 4
+.IP "\(bu" 4
 the default written in the \fBtemplate:\fR section
-.IP "\[ci]" 4
+.IP "\(bu" 4
 the environment variable \fBAPPRISE_TEMPLATE_<NAME>\fR
 .IP "" 0
 .P
@@ -334,7 +334,7 @@ A URL with no value available is not loaded: \fBapprise\fR logs an error naming 
 .P
 The configuration author may place a variable directly in a URL or in a named YAML setting below it\. URL markers can change any field, including the destination; whole\-host markers also accept \fBuser@host\fR and \fBuser:pass@host\fR\. A named setting changes only its option, so prefer it for values supplied by less\-trusted callers\.
 .P
-A variable may not appear before \fB://\fR, may not be used for \fBtag:\fR/\fBtags:\fR, and may not be used as a setting\'s name\. The service and tags are selected before values are filled in, so neither can be dynamic\.
+A variable may not appear before \fB://\fR, may not be used for \fBtag:\fR/\fBtags:\fR, and may not be used as a setting's name\. The service and tags are selected before values are filled in, so neither can be dynamic\.
 .P
 This applies to \fBYAML\fR configuration only; \fBTEXT\fR configuration is passed through unchanged\.
 .SH "ENVIRONMENT VARIABLES"

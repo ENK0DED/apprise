@@ -606,9 +606,9 @@ fn issued_by_primary(sig: &Signature, primary: &impl KeyDetails) -> bool {
 }
 
 fn expired(sig: &Signature) -> bool {
-  match (sig.created(), sig.signature_expiration_time()) {
-    (Some(created), Some(expires)) if expires.as_secs() > 0 => {
-      let until = std::time::UNIX_EPOCH + Duration::from_secs(u64::from(created.as_secs()) + u64::from(expires.as_secs()));
+  match (sig.created(), sig.signature_expiration_time().and_then(|expiry| expiry.as_secs())) {
+    (Some(created), Some(expires)) => {
+      let until = std::time::UNIX_EPOCH + Duration::from_secs(u64::from(created.as_secs()) + u64::from(expires));
       until < std::time::SystemTime::now()
     }
     _ => false,

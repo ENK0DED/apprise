@@ -324,7 +324,7 @@ fn py_int(value: &str) -> Option<i64> {
 /// valid URL port, so the URL is matched by hand.
 fn token_url_regex() -> &'static Regex {
   static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"(?i)^(tgram://)(bot)?(([a-z0-9_-]+)(:[a-z0-9_-]+)?@)?([0-9]+)(:|%3A)+(.*)$").unwrap())
+  RE.get_or_init(|| Regex::new(r"(?i)^((?:tgram|telegram)://)(bot)?(([a-z0-9_-]+)(:[a-z0-9_-]+)?@)?([0-9]+)(:|%3A)+(.*)$").unwrap())
 }
 
 /// Upstream `IS_CHAT_ID_RE`.
@@ -480,7 +480,7 @@ impl Telegram {
       service_name: "Telegram",
       service_url: Some("https://telegram.org/"),
       setup_url: Some("https://appriseit.com/services/telegram/"),
-      protocols: vec!["tgram"],
+      protocols: vec!["tgram", "telegram"],
       description: "Send Telegram messages, attachments and Rich Messages via a bot.",
       attachment_support: true,
     }
@@ -1496,7 +1496,7 @@ fn commonmark_to_telegram(body: &str, strict: bool) -> String {
 #[async_trait]
 impl Notify for Telegram {
   fn schemas(&self) -> &[&str] {
-    &["tgram"]
+    &["tgram", "telegram"]
   }
   fn service_name(&self) -> &str {
     "Telegram"
@@ -1790,6 +1790,7 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
+      "telegram://123456789:abcdefg_hijklmnop/lead2gold/",
       "tgram://123456789:abcdefg_hijklmnop/lead2gold/",
       "tgram://123456789:abcdefg_hijklmnop/id1/id2/",
       "tgram://123456789:abcdefg_hijklmnop/?to=id1,id2",
@@ -1940,6 +1941,7 @@ mod tests {
     assert_eq!(obj.attachment_send_index(3), 2);
     assert_eq!(tg("tgram://123456789:abcdefg_hijklmnop/l2g?content=after").attachment_send_index(3), 0);
     assert_eq!(obj.url_identifier(), Some(vec!["tgram".to_string(), TOKEN.to_string()]));
+    assert_eq!(tg(&format!("telegram://bot{TOKEN}/123")).url_identifier(), obj.url_identifier());
     assert!(tg("tgram://123456789:abcdefg_hijklmnop/l2g?template=/tmp/x.json").bypass_overflow());
   }
 

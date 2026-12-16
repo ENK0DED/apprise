@@ -58,7 +58,6 @@ fe2o3-amqp = { workspace = true, optional = true }
 vodozemac = { workspace = true, optional = true }
 ctr = { workspace = true, optional = true }
 aes = { workspace = true, optional = true }
-tracing-subscriber.workspace = true
 
 [features]
 default = ["mqtt", "email", "yaml", "images", "simplepush-encryption", "matrix-e2ee", "nostr"]
@@ -93,6 +92,7 @@ windows-sys = { workspace = true, optional = true }
 jiff-tzdb.workspace = true
 
 [dev-dependencies]
+tracing-subscriber.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 # Matrix tests play the other SAS device with independent primitives
 x25519-dalek.workspace = true

@@ -8,7 +8,7 @@ use crate::notify::apprise_api::uuid4;
 use crate::notify::{APP_ID, Attachment, Notify, NotifyContext, ServiceDetails, build_client, service_base};
 use crate::types::NotifyFormat;
 use crate::utils::parse::{ParsedUrl, parse_bool_or, parse_list, quote, unquote};
-use crate::utils::validate::{is_hostname, is_ipaddr};
+use crate::utils::validate::is_hostname;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Mode {
@@ -145,7 +145,10 @@ impl Ntfy {
     // Mode
     let mode = match url.get("mode").filter(|v| !v.is_empty()) {
       Some(m) => unquote(&m.trim().to_lowercase()),
-      None if (is_hostname(&host) || is_ipaddr(&host)) && !targets.is_empty() => "private".into(),
+      // Never redirect a private login to ntfy.sh when the host is invalid.
+      // Keep treating ?to= on a server like a topic in the path.
+      None if user.is_some() || password.is_some() => "private".into(),
+      None if !targets.is_empty() && (is_hostname(&host) || (!host.is_empty() && token.is_some())) => "private".into(),
       None => "cloud".into(),
     };
     let mode = match mode.as_str() {
@@ -255,8 +258,7 @@ impl Ntfy {
 
   fn headers(&self, ctx: &NotifyContext, icon: Option<&str>) -> Result<HeaderMap, NotifyError> {
     let mut list: Vec<(&str, String)> = vec![("User-Agent", APP_ID.to_string())];
-    if self.mode == Mode::Private
-      && self.auth == Auth::Token
+    if self.auth == Auth::Token
       && let Some(t) = &self.token
     {
       list.push(("Authorization", format!("Bearer {}", t)));
@@ -304,7 +306,7 @@ impl Ntfy {
     attach: Option<&Attachment>,
     icon: Option<&str>,
   ) -> Result<bool, NotifyError> {
-    if self.mode == Mode::Private && self.auth == Auth::Token && self.token.is_none() {
+    if self.auth == Auth::Token && self.token.is_none() {
       tracing::warn!("No Ntfy Token was specified");
       return Ok(false);
     }
@@ -353,12 +355,10 @@ impl Ntfy {
         client.post(&url).headers(headers).query(&params).body(att.data.clone())
       }
     };
-    if self.mode == Mode::Private
-      && self.auth == Auth::Basic
+    if self.auth == Auth::Basic
       && let Some(u) = &self.user
     {
-      // `requests` sends a missing password as the string `None`
-      req = req.basic_auth(u, Some(self.password.clone().unwrap_or_else(|| "None".into())));
+      req = req.basic_auth(u, self.password.as_deref());
     }
 
     tracing::debug!("ntfy POST URL: {} (cert_verify={})", url, self.verify_certificate);
@@ -403,6 +403,9 @@ impl Notify for Ntfy {
   fn attachment_support(&self) -> bool {
     true
   }
+  fn request_rate_per_sec(&self) -> f64 {
+    if self.mode == Mode::Cloud { 1.0 } else { 0.0 }
+  }
   fn title_maxlen(&self) -> usize {
     200
   }
@@ -424,7 +427,7 @@ impl Notify for Ntfy {
     let client = build_client(self.verify_certificate)?;
     let mut has_error = false;
     // Upstream pops topics off the end of its list
-    for topic in self.topics.iter().rev() {
+    'topics: for topic in self.topics.iter().rev() {
       // Skip a topic that already accepted this message so a retry does
       // not deliver it twice
       if crate::delivery::is_delivered(topic, false) {
@@ -436,10 +439,16 @@ impl Notify for Ntfy {
       }
       // One upload per attachment; the first carries the title and body
       for (no, att) in ctx.attachments.iter().enumerate() {
+        let key = format!("attachment:{topic}:{no}");
+        if crate::delivery::is_delivered(&key, false) {
+          continue;
+        }
         let (title, body) = if no == 0 { (ctx.title.as_str(), ctx.body.as_str()) } else { ("", "") };
         if !self.send_one(&client, ctx, topic, (title, body), Some(att), icon.as_deref()).await? {
-          return Ok(false);
+          has_error = true;
+          continue 'topics;
         }
+        crate::delivery::mark_delivered(&key, false);
       }
       crate::delivery::mark_delivered(topic, false);
     }
@@ -512,6 +521,8 @@ mod tests {
       "ntfys://user:web/token@localhost/topic/?mode=invalid",
       "ntfys://token@localhost/topic/?auth=invalid",
       "ntfys://user:web@-_/topic1/topic2/?mode=private",
+      "ntfys://user:web@-_/topic",
+      "ntfys://-_/topic?token=abc",
     ] {
       assert!(from_url(url).is_none(), "Should not parse: {}", url);
     }
@@ -614,6 +625,21 @@ mod tests {
 
   fn ctx(title: &str, body: &str) -> NotifyContext {
     NotifyContext { title: title.into(), body: body.into(), ..Default::default() }
+  }
+
+  #[tokio::test]
+  async fn test_cloud_auth() {
+    let server = MockServer::start().await;
+    for (url, auth) in [
+      ("ntfys://topic?token=tk_abc", "Bearer tk_abc"),
+      ("ntfys://user:pass@topic?mode=cloud", "Basic dXNlcjpwYXNz"),
+      ("ntfys://user@topic?mode=cloud", "Basic dXNlcjo="),
+    ] {
+      Mock::given(method("POST")).and(path("/")).and(header("Authorization", auth)).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+      assert!(crate::notify::with_test_base(server.uri(), ntfy(url).send(&ctx("t", "b"))).await.unwrap());
+    }
+    assert_eq!(ntfy("ntfys://user:pass@localhost").mode, Mode::Private);
+    assert!(!crate::notify::with_test_base(server.uri(), ntfy("ntfys://topic?auth=token").send(&ctx("t", "b"))).await.unwrap());
   }
 
   #[tokio::test]
@@ -736,6 +762,23 @@ mod tests {
     assert!(!ntfy("ntfy://").send(&ctx("t", "b")).await.unwrap());
     assert!(!ntfy("ntfy://localhost/topic1?auth=token").send(&ctx("t", "b")).await.unwrap());
     assert!(!ntfy("ntfy://127.0.0.1:1/topic1").send(&ctx("t", "b")).await.unwrap());
+  }
+
+  #[tokio::test]
+  async fn test_retry_only_failed_upload() {
+    let server = MockServer::start().await;
+    let upload = |topic, name| Mock::given(method("POST")).and(path(topic)).and(wiremock::matchers::query_param("filename", name));
+    upload("/t2", "a.txt").respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    upload("/t2", "b.txt").respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;
+    upload("/t2", "b.txt").respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path("/t1")).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
+    let mut apprise = crate::Apprise::new();
+    assert!(apprise.add(&format!("ntfy://localhost:{}/t1/t2?retry=1&wait=0", server.address().port())));
+    let mut c = ctx("t", "b");
+    for name in ["a.txt", "b.txt"] {
+      c.attachments.push(Attachment { name: name.into(), data: vec![1], mime_type: "text/plain".into() });
+    }
+    assert!(apprise.notify(&c).await.is_success());
   }
 
   #[tokio::test]

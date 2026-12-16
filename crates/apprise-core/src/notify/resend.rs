@@ -152,8 +152,7 @@ impl Notify for Resend {
           json!({
             "content": base64::engine::general_purpose::STANDARD.encode(&att.data),
             "filename": if att.name.is_empty() { format!("file{:03}.dat", no + 1) } else { att.name.clone() },
-            "type": "application/octet-stream",
-            "disposition": "attachment",
+            "content_type": att.mime_type,
           })
         })
         .collect();
@@ -370,7 +369,7 @@ mod tests {
         "from": "\"Dr.+Who\" <user@example.com>",
         "subject": "title",
         "text": "body",
-        "attachments": [{ "content": "UERGREFUQQ==", "filename": "report.pdf", "type": "application/octet-stream", "disposition": "attachment" }],
+        "attachments": [{ "content": "UERGREFUQQ==", "filename": "report.pdf", "content_type": "application/pdf" }],
         "to": "user@example.com",
       })
     );

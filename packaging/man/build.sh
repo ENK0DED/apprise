@@ -5,6 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 date=$(git log -1 --format=%cs -- apprise.md)
-docker run --rm -v "$PWD":/man -w /man ruby:3.1-alpine sh -c "
-  gem install --no-document -q ronn-ng -v 0.9.1 >/dev/null &&
+# Mustache 1.1.3 returns an array for template_path, breaking Ronn-NG HTML output.
+docker run --rm -v "$PWD":/man -w /man ruby:4.0 sh -c "
+  gem install --no-document -q mustache:1.1.2 ronn-ng:0.10.1 >/dev/null &&
   ronn --roff --html --date=$date --organization='Chris Caron <lead2gold@gmail.com>' apprise.md"

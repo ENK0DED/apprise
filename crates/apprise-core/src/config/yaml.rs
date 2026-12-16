@@ -133,6 +133,11 @@ fn yaml_scalar(v: &Value) -> String {
   v.python_str()
 }
 
+// The generated 2.1 token tables predate the telegram:// alias.
+fn token_schema(schema: &str) -> &str {
+  if schema == "telegram" { "tgram" } else { schema }
+}
+
 /// Upstream `_special_token_handler()`: `pass` fills `password` unless
 /// that is already set, and a setting named after one of the service's URL
 /// tokens (Discord's `botname`, ntfy's `topic`) becomes the URL part or
@@ -178,7 +183,7 @@ fn special_tokens(schema: &str, mut tokens: Tokens) -> Tokens {
   for (key, value) in tokens {
     // `first`: upstream keeps a list written under the argument's own name
     // where it is and adds the other settings for it after it.
-    let (name, list, first) = match url_token(schema, &key) {
+    let (name, list, first) = match url_token(token_schema(schema), &key) {
       None => (key, false, false),
       Some(UrlToken::UrlOnly) => {
         tracing::warn!("The {}:// {} keyword can only be defined from within a URL; ignoring it.", schema, key);
@@ -187,7 +192,7 @@ fn special_tokens(schema: &str, mut tokens: Tokens) -> Tokens {
       Some(UrlToken::Arg(name) | UrlToken::Part(name)) => (name.to_string(), false, false),
       Some(UrlToken::List(name)) => (name.to_string(), true, false),
       Some(UrlToken::At(name)) => {
-        let list = url_position(schema, name).is_some_and(|p| matches!(p.place, Place::Path { kind: Segments::List, .. }));
+        let list = url_position(token_schema(schema), name).is_some_and(|p| matches!(p.place, Place::Path { kind: Segments::List, .. }));
         (format!("{AT}{name}"), list, key == name)
       }
       Some(UrlToken::Kwarg(name)) => (format!("{KWARG}{name}"), false, false),
@@ -245,7 +250,7 @@ fn set_kwarg(parsed: &mut ParsedUrl, name: &str, value: &Value, entry: usize, it
 /// URL part, or a run of path segments. The URL arguments that would give
 /// the argument instead are dropped. `Err` as for [`set_url_part`].
 fn apply_position(parsed: &mut ParsedUrl, name: &str, value: &Value) -> Result<(), String> {
-  let Some(UrlPosition { place, overrides }) = url_position(&parsed.schema, name) else { return Ok(()) };
+  let Some(UrlPosition { place, overrides }) = url_position(token_schema(&parsed.schema), name) else { return Ok(()) };
   let written = match place {
     Place::Part(part) => set_url_part(parsed, part, value).map(|()| true)?,
     Place::Path { start, end, kind } => write_segments(parsed, name, start, end, kind, value),
@@ -1167,9 +1172,13 @@ urls:
     let one = |doc: &str| resolved(doc).remove(0);
     // A URL part: Telegram's bot token is the host, also in the URL as
     // written, which the plugin reads
-    let p = one("urls:\n  - tgram://123456789:abcdefghijklmnopqrstuvwxyz0123456789/12345:\n      bot_token: 987654321:zyxwvutsrqponmlkjihgfedcba9876543210\n");
-    assert_eq!(p.host.as_deref(), Some("987654321:zyxwvutsrqponmlkjihgfedcba9876543210"));
-    assert_eq!(p.raw, "tgram://987654321:zyxwvutsrqponmlkjihgfedcba9876543210/12345");
+    for schema in ["tgram", "telegram"] {
+      let p = one(&format!(
+        "urls:\n  - {schema}://123456789:abcdefghijklmnopqrstuvwxyz0123456789/12345:\n      bot_token: 987654321:zyxwvutsrqponmlkjihgfedcba9876543210\n"
+      ));
+      assert_eq!(p.host.as_deref(), Some("987654321:zyxwvutsrqponmlkjihgfedcba9876543210"));
+      assert_eq!(p.raw, format!("{schema}://987654321:zyxwvutsrqponmlkjihgfedcba9876543210/12345"));
+    }
     // One segment, counted from the end: Gotify's token follows its path
     let p = one("urls:\n  - gotify://localhost/a/b/aaaaaaaaaaaaaaa?priority=high:\n      token: bbbbbbbbbbbbbbb\n");
     assert_eq!((p.path.as_str(), p.raw.as_str()), ("a/b/bbbbbbbbbbbbbbb", "gotify://localhost/a/b/bbbbbbbbbbbbbbb?priority=high"));

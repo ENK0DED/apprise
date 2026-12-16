@@ -21,14 +21,14 @@ serde = { version = "1", features = ["derive"] }
 # hashes their Python repr; the default parser can be one ULP off).
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # YAML configuration: pure Rust, no unsafe code (serde_yaml is archived)
-serde-saphyr = { version = "2", default-features = false, features = ["deserialize"] }
+serde-saphyr = { version = "3", default-features = false, features = ["deserialize"] }
 
 # URL parsing
 url = "2"
 
 # Email
 # OpenPGP (email PGP/MIME signing and encryption, WKD keys); pure Rust
-pgp = { version = "0.21", default-features = false }
+pgp = { version = "0.22", default-features = false }
 # The RNG traits rPGP takes (rand_core 0.6); rand 0.8 already pulls it in
 rand_core06 = { package = "rand_core", version = "0.6", features = ["getrandom"] }
 
@@ -40,10 +40,10 @@ tracing-subscriber = { version = "0.3.23", default-features = false, features = 
 thiserror = "2"
 
 # Encoding
-base64 = "0.22"
+base64 = "0.23"
 
 # System paths
-dirs = "6"
+dirs = "7"
 
 # Compression (persistent storage files, pure Rust backend)
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
@@ -59,7 +59,7 @@ chrono = { version = "0.4", features = ["serde"] }
 # Time zone rules (TZif) from the system tz database; Windows builds
 # bundle the database from jiff-tzdb instead
 tz-rs = { version = "0.7", default-features = false, features = ["alloc"] }
-jiff-tzdb = "0.1"
+jiff-tzdb = "1"
 
 # Async trait
 async-trait = "0.1"
@@ -99,12 +99,12 @@ k256 = { version = "0.14", default-features = false, features = ["schnorr"] }
 chacha20 = { version = "0.10", default-features = false, features = ["cipher"] }
 
 # Ed25519 signing and BLAKE2b hashing (Session Open Group Server)
-ed25519-dalek = { version = "2", default-features = false, features = ["std", "zeroize"] }
-blake2 = "0.10"
+ed25519-dalek = { version = "3", default-features = false, features = ["alloc", "zeroize"] }
+blake2 = "0.11"
 
 # Matrix end-to-end encryption (optional): Olm, Megolm and SAS from the
 # Matrix team, pure Rust on the same RustCrypto stack
-vodozemac = { version = "0.11", default-features = false }
+vodozemac = { version = "0.12", default-features = false }
 # AES-256-CTR for Matrix encrypted attachments; already linked through aes-gcm
 ctr = "0.10"
 aes = "0.9"
@@ -123,13 +123,10 @@ fe2o3-amqp = { version = "0.18", default-features = false }
 # Desktop notifications (optional): D-Bus, icon decoding, Win32
 zbus = { version = "6", default-features = false, features = ["tokio"] }
 png = "0.18"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # USB HID devices (optional, blink(1)); the Linux backend is pure Rust
 hidapi = { version = "2", default-features = false, features = ["linux-native-basic-udev", "windows-native"] }
-
-# CLI
-clap = { version = "4", features = ["derive", "env"] }
 
 # Internal crate
 apprise-core = { path = "crates/apprise-core", default-features = false }

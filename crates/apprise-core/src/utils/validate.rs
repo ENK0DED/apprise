@@ -78,7 +78,8 @@ pub fn verify_hostname(hostname: &str, ipv4: bool, ipv6: bool, underscore: bool)
   let hostname = hostname.strip_suffix('.').unwrap_or(hostname);
   let labels: Vec<&str> = hostname.split('.').collect();
 
-  if labels.len() == 4 && !hostname.is_empty() && hostname.chars().all(|c| c.is_ascii_digit() || c == '.') {
+  let numeric = hostname.chars().all(|c| c.is_ascii_digit() || c == '.');
+  if numeric && (labels.len() == 4 || labels.iter().any(|label| label.len() == 1)) {
     return verify_ipaddr(hostname, ipv4, false);
   }
 
@@ -86,9 +87,7 @@ pub fn verify_hostname(hostname: &str, ipv4: bool, ipv6: bool, underscore: bool)
     let extra = |c: char| c.is_ascii_alphanumeric() || c == '-' || (underscore && c == '_');
     let bytes = label.as_bytes();
     match bytes.len() {
-      // A single character must be a letter (or "_"/"-", which the trailing
-      // check below then rejects anyway).
-      1 => bytes[0].is_ascii_alphabetic(),
+      1 => bytes[0].is_ascii_alphanumeric(),
       2..=63 => {
         let first = label.chars().next().unwrap();
         let last = label.chars().last().unwrap();
@@ -143,6 +142,8 @@ mod tests {
     assert!(verify_hostname("valid_underscores_in_host.ca", true, true, false).is_none());
     // RFC 1123 permits labels to start with digits
     assert!(is_hostname("123abc.com"));
+    assert!(is_hostname("1.example.com"));
+    assert!(is_hostname("0.pool.ntp.org"));
     assert!(is_hostname("123.456"));
     assert!(is_hostname("5t4m59hl-34343.euw.devtunnels.ms"));
   }
@@ -156,7 +157,8 @@ mod tests {
     assert!(!is_hostname("example_.com"));
     assert!(!is_hostname("exam ple.com"));
     assert!(!is_hostname("invalid-characters-#.ca"));
-    assert!(!is_hostname("1.example.com"));
+    assert!(!is_hostname("1.2.3"));
+    assert!(!is_hostname("1"));
     assert!(!is_hostname("a..b"));
     assert!(!is_hostname(&"a".repeat(254)));
   }

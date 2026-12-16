@@ -860,20 +860,17 @@ fn der(s: &str) -> Vec<u8> {
 }
 
 fn ca_signed_acceptor() -> tokio_rustls::TlsAcceptor {
-  crate::ensure_crypto_provider();
   let cert = rustls::pki_types::CertificateDer::from(der(TEST_LEAF_DER));
   let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(der(TEST_LEAF_KEY)));
-  let config = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
+  let config = crate::utils::socket::test_server_builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
   tokio_rustls::TlsAcceptor::from(Arc::new(config))
 }
 
 /// A verifying client that trusts the test CA only.
 fn test_ca_client() -> tokio_rustls::TlsConnector {
-  crate::ensure_crypto_provider();
   let mut roots = rustls::RootCertStore::empty();
   roots.add(rustls::pki_types::CertificateDer::from(der(TEST_CA_DER))).unwrap();
-  let config = rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
-  tokio_rustls::TlsConnector::from(Arc::new(config))
+  crate::utils::socket::tls_connector_with_roots(Some(roots))
 }
 
 #[tokio::test]

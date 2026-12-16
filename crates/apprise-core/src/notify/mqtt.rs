@@ -7,7 +7,6 @@
 //! notifier is dropped.
 
 use std::io;
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -378,7 +377,7 @@ impl Connection {
         return Ok::<_, NotifyError>(Stream::Plain(tcp));
       }
       let name = rustls::pki_types::ServerName::try_from(mqtt.host.clone()).map_err(|e| NotifyError::Mqtt(format!("invalid TLS host name: {}", e)))?;
-      let tls = tls_connector(mqtt.verify_certificate).connect(name, tcp).await?;
+      let tls = crate::utils::socket::tls_connector_with_roots(mqtt.verify_certificate.then(root_store)).connect(name, tcp).await?;
       Ok(Stream::Tls(Box::new(tls)))
     };
     let stream = timeout(mqtt.connect_timeout, connect).await.map_err(|_| NotifyError::Mqtt("timed out connecting to the broker".into()))??;
@@ -632,19 +631,6 @@ fn collapse_slashes(path: &str) -> String {
 
 // ── TLS ──────────────────────────────────────────────────────────────────────
 
-fn tls_connector(verify: bool) -> tokio_rustls::TlsConnector {
-  crate::ensure_crypto_provider();
-  let builder = rustls::ClientConfig::builder();
-  let config = if verify {
-    builder.with_root_certificates(root_store()).with_no_client_auth()
-  } else {
-    // verify=no accepts self-signed and otherwise unverified brokers
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    builder.dangerous().with_custom_certificate_verifier(Arc::new(AcceptAnyCertificate(provider))).with_no_client_auth()
-  };
-  tokio_rustls::TlsConnector::from(Arc::new(config))
-}
-
 fn root_store() -> rustls::RootCertStore {
   use rustls::pki_types::{CertificateDer, pem::PemObject};
 
@@ -659,49 +645,11 @@ fn root_store() -> rustls::RootCertStore {
   store
 }
 
-/// Skips certificate checks but still verifies the handshake signatures.
-#[derive(Debug)]
-struct AcceptAnyCertificate(Arc<rustls::crypto::CryptoProvider>);
-
-impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertificate {
-  fn verify_server_cert(
-    &self,
-    _end_entity: &rustls::pki_types::CertificateDer<'_>,
-    _intermediates: &[rustls::pki_types::CertificateDer<'_>],
-    _server_name: &rustls::pki_types::ServerName<'_>,
-    _ocsp_response: &[u8],
-    _now: rustls::pki_types::UnixTime,
-  ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-    Ok(rustls::client::danger::ServerCertVerified::assertion())
-  }
-
-  fn verify_tls12_signature(
-    &self,
-    message: &[u8],
-    cert: &rustls::pki_types::CertificateDer<'_>,
-    dss: &rustls::DigitallySignedStruct,
-  ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-    rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-  }
-
-  fn verify_tls13_signature(
-    &self,
-    message: &[u8],
-    cert: &rustls::pki_types::CertificateDer<'_>,
-    dss: &rustls::DigitallySignedStruct,
-  ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-    rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-  }
-
-  fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-    self.0.signature_verification_algorithms.supported_schemes()
-  }
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
   use crate::notify::registry::from_url;
+  use std::sync::Arc;
   use std::sync::Mutex as StdMutex;
   use tokio::net::TcpListener;
 
@@ -1208,10 +1156,9 @@ sQY3n5koWF/N3eWjjLI37CFdIqea/UdYy9V4WZ5XeMviGVIg3OfgBMkY
 
   async fn tls_broker() -> (u16, Log) {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
-    crate::ensure_crypto_provider();
     let cert = CertificateDer::from_pem_slice(TEST_CERT.as_bytes()).unwrap();
     let key = PrivateKeyDer::from_pem_slice(TEST_KEY.as_bytes()).unwrap();
-    let config = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
+    let config = crate::utils::socket::test_server_builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
     let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
 
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

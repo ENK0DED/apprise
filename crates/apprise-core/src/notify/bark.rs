@@ -155,7 +155,7 @@ impl Bark {
     });
 
     let level = qsd("level").and_then(|l| {
-      let found = BARK_LEVELS.iter().copied().find(|f| f.chars().next() == l.chars().next());
+      let found = BARK_LEVELS.iter().copied().find(|f| l.get(..1).is_some_and(|prefix| f[..1].eq_ignore_ascii_case(prefix)));
       if found.is_none() {
         tracing::warn!("The specified Bark level ({}) is not valid", l);
       }
@@ -231,7 +231,7 @@ impl Bark {
     if let Some(click) = &self.click {
       params.push(("url", json!(click)));
     }
-    if let Some(badge) = self.badge.filter(|b| *b > 0) {
+    if let Some(badge) = self.badge {
       params.push(("badge", json!(badge)));
     }
     if let Some(level) = self.level {
@@ -243,7 +243,7 @@ impl Bark {
     if let Some(group) = &self.group {
       params.push(("group", json!(group)));
     }
-    if let Some(volume) = self.volume.filter(|v| *v > 0) {
+    if let Some(volume) = self.volume {
       params.push(("volume", json!(volume)));
     }
     if self.call {
@@ -484,6 +484,18 @@ mod tests {
     assert_eq!(body_json(&requests[1]), expected("k1"));
     // Keys keep upstream's order
     assert!(String::from_utf8_lossy(&requests[0].body).starts_with(r#"{"device_key":"k2","title":"Apprise Notifications","body":"#));
+  }
+
+  #[tokio::test]
+  async fn test_zero_badge_and_volume() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST")).and(path("/push")).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    let svc = bark(&format!("bark://{}/device?badge=0&volume=0&level=CRITICAL", server.address()));
+    assert!(svc.send(&NotifyContext::default()).await.unwrap());
+    let payload = body_json(&push_requests(&server).await[0]);
+    assert_eq!(payload["badge"], 0);
+    assert_eq!(payload["volume"], 0);
+    assert_eq!(payload["level"], "critical");
   }
 
   #[tokio::test]

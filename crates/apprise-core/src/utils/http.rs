@@ -108,29 +108,10 @@ pub fn is_secure_http_url(url: &str) -> bool {
     return false;
   }
   match parsed.host() {
-    Some(url::Host::Domain(host)) => is_hostname(host),
+    Some(url::Host::Domain(host)) => super::validate::is_hostname(host),
     Some(url::Host::Ipv4(_)) | Some(url::Host::Ipv6(_)) => true,
     None => false,
   }
-}
-
-/// Upstream `is_hostname()` with underscores allowed.
-fn is_hostname(host: &str) -> bool {
-  if host.is_empty() || host.len() > 253 {
-    return false;
-  }
-  let host = host.strip_suffix('.').unwrap_or(host);
-  host.split('.').all(|label| {
-    let b = label.as_bytes();
-    match b.len() {
-      0 => false,
-      1 => b[0].is_ascii_alphabetic(),
-      n if n > 63 => false,
-      _ => {
-        b[0].is_ascii_alphanumeric() && b[1..].iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')) && !matches!(b[b.len() - 1], b'-' | b'_')
-      }
-    }
-  })
 }
 
 /// Read a response body, giving up once it passes `max_bytes`.
@@ -209,6 +190,7 @@ mod tests {
       ("https://example.com:99999/", false),
       ("https://example.com/#", false),
       ("https://ex_ample.com", true),
+      ("https://1.example.com", true),
       ("https://exa mple.com", false),
       ("https://[::1]/", true),
       ("https://10.0.0.1:8443/x?y=1", true),

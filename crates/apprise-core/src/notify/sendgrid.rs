@@ -135,7 +135,7 @@ impl Notify for SendGrid {
           json!({
             "content": base64::engine::general_purpose::STANDARD.encode(&att.data),
             "filename": if att.name.is_empty() { format!("file{:03}.dat", no + 1) } else { att.name.clone() },
-            "type": "application/octet-stream",
+            "type": att.mime_type,
             "disposition": "attachment",
           })
         })
@@ -366,8 +366,8 @@ mod tests {
     assert_eq!(
       bodies(&server).await[0]["attachments"],
       json!([
-        { "content": "UERGREFUQQ==", "filename": "report.pdf", "type": "application/octet-stream", "disposition": "attachment" },
-        { "content": "eA==", "filename": "file002.dat", "type": "application/octet-stream", "disposition": "attachment" },
+        { "content": "UERGREFUQQ==", "filename": "report.pdf", "type": "application/pdf", "disposition": "attachment" },
+        { "content": "eA==", "filename": "file002.dat", "type": "text/plain", "disposition": "attachment" },
       ])
     );
   }

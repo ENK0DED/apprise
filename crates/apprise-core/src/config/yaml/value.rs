@@ -324,6 +324,10 @@ impl<'de> Visitor<'de> for ParsedVisitor {
   fn visit_i128<E: de::Error>(self, v: i128) -> Result<Parsed, E> {
     Ok(Parsed::Int(v))
   }
+  fn visit_u128<E: de::Error>(self, v: u128) -> Result<Parsed, E> {
+    // serde-saphyr 3 also uses u128 for positive integers above u64::MAX.
+    Ok(i128::try_from(v).map_or_else(|_| Parsed::Str(v.to_string()), Parsed::Int))
+  }
   fn visit_f64<E: de::Error>(self, v: f64) -> Result<Parsed, E> {
     Ok(Parsed::Float(v))
   }
@@ -597,6 +601,8 @@ mod tests {
     assert_eq!(scalar("!!str yes"), s("yes"));
     assert_eq!(scalar("! 123"), s("123"));
     assert_eq!(scalar("!!int \"12\""), Value::Int(12));
+    assert_eq!(scalar(&format!("!!int {}", i128::MAX)), Value::Int(i128::MAX));
+    assert_eq!(scalar(&format!("!!int {}", u128::MAX)), s(&u128::MAX.to_string()));
     assert_eq!(scalar("!!bool yes"), Value::Bool(true));
     assert_eq!(scalar(""), Value::Null);
     // Flow collections, aliases and keys are typed the same way

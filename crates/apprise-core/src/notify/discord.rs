@@ -237,16 +237,26 @@ impl Discord {
     rl.reset.duration_since(SystemTime::now()).ok().filter(|d| !d.is_zero()).map(|d| d + self.clock_skew)
   }
 
-  /// Remember the `X-RateLimit-*` headers of a response.
-  fn update_rate_limit(&self, headers: &reqwest::header::HeaderMap) {
+  /// Global and shared limits may omit the bucket reset or leave requests
+  /// in the bucket. In either case Discord gives the delay in Retry-After.
+  fn update_rate_limit(&self, headers: &reqwest::header::HeaderMap, retrying: bool) {
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim);
-    let Some(remaining) = header("X-RateLimit-Remaining").and_then(|v| v.parse::<f64>().ok()) else { return };
+    let remaining = header("X-RateLimit-Remaining").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite());
+    let reset = header("X-RateLimit-Reset").and_then(|v| v.parse::<u64>().ok()).and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s)));
     let mut rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
-    rl.remaining = remaining;
-    // Upstream keeps the remaining count even when the reset is unusable
-    if let Some(reset) = header("X-RateLimit-Reset").and_then(|v| v.parse::<i64>().ok()) {
-      let offset = Duration::from_secs(reset.unsigned_abs());
-      rl.reset = if reset >= 0 { UNIX_EPOCH + offset } else { UNIX_EPOCH.checked_sub(offset).unwrap_or(UNIX_EPOCH) };
+    if retrying && (reset.is_none() || remaining.is_none_or(|n| n > 0.0)) {
+      let now = SystemTime::now();
+      rl.remaining = 0.0;
+      rl.reset = header("Retry-After")
+        .and_then(|v| v.parse::<f64>().ok())
+        .and_then(|secs| Duration::try_from_secs_f64(secs.max(1.0)).ok())
+        .and_then(|delay| now.checked_add(delay))
+        .unwrap_or(now + Duration::from_secs(1));
+    } else if let Some(remaining) = remaining {
+      rl.remaining = remaining;
+      if let Some(reset) = reset {
+        rl.reset = reset;
+      }
     }
   }
 
@@ -286,16 +296,16 @@ impl Discord {
           return false;
         }
       };
-      self.update_rate_limit(resp.headers());
-
       let status = resp.status();
+      let retrying = status.as_u16() == 429 && rate_limit > 0;
+      self.update_rate_limit(resp.headers(), retrying);
       if matches!(status.as_u16(), 200 | 204) {
         tracing::info!("Sent {} {}.", name, what);
         return true;
       }
-      if status.as_u16() == 429 && rate_limit > 0 {
-        let remaining = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner()).remaining;
-        tracing::warn!("{} rate limiting in effect; blocking for {:.2} second(s)", name, remaining);
+      if retrying {
+        let wait = self.rate_limit_wait().unwrap_or_default().as_secs_f64();
+        tracing::warn!("{} rate limiting in effect; blocking for {:.2} second(s)", name, wait);
         rate_limit -= 1;
         continue;
       }
@@ -1352,6 +1362,22 @@ mod tests {
     assert!(!with_test_base("http://127.0.0.1:1", d.send(&ctx("t", "b"))).await.unwrap());
   }
 
+  #[test]
+  fn test_retry_after_without_exhausted_bucket() {
+    let d = discord("discord://AAAA/BBBB/");
+    let mut headers = reqwest::header::HeaderMap::new();
+    for (value, seconds) in [("2.5", 2.5), ("bad", 1.0), ("0", 1.0)] {
+      headers.insert("Retry-After", value.parse().unwrap());
+      let before = SystemTime::now();
+      d.update_rate_limit(&headers, true);
+      let reset = d.ratelimit.lock().unwrap().reset;
+      let delay = Duration::from_secs_f64(seconds);
+      assert!((before + delay..=SystemTime::now() + delay).contains(&reset));
+      headers.insert("X-RateLimit-Remaining", "1".parse().unwrap());
+      headers.insert("X-RateLimit-Reset", "1".parse().unwrap());
+    }
+  }
+
   /// A 429 is retried once, after waiting for the reset Discord announced.
   #[tokio::test]
   async fn test_rate_limit() {
@@ -1392,11 +1418,11 @@ mod tests {
     let d = discord("discord://AAAA/BBBB/");
     let mut headers = reqwest::header::HeaderMap::new();
     headers.insert("X-RateLimit-Remaining", "x".parse().unwrap());
-    d.update_rate_limit(&headers);
+    d.update_rate_limit(&headers, false);
     assert_eq!(d.ratelimit.lock().unwrap().remaining, 1.0);
     headers.insert("X-RateLimit-Remaining", "0".parse().unwrap());
     headers.insert("X-RateLimit-Reset", "1.5".parse().unwrap());
-    d.update_rate_limit(&headers);
+    d.update_rate_limit(&headers, false);
     assert_eq!(d.ratelimit.lock().unwrap().remaining, 0.0);
     assert!(d.rate_limit_wait().is_none_or(|w| w <= CLOCK_SKEW + Duration::from_secs(1)));
   }

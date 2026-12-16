@@ -19,7 +19,6 @@ mod v091;
 mod v10;
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -387,71 +386,17 @@ async fn connect_stream(cfg: &Config) -> Result<Box<dyn Io>, NotifyError> {
       return Ok::<Box<dyn Io>, NotifyError>(Box::new(tcp));
     }
     let name = rustls::pki_types::ServerName::try_from(cfg.host.clone()).map_err(|e| amqp_error(format!("invalid TLS host name: {}", e)))?;
-    let tls = tls_connector(cfg.verify_certificate).connect(name, tcp).await?;
+    let tls = crate::utils::socket::tls_connector(cfg.verify_certificate).connect(name, tcp).await?;
     Ok(Box::new(tls))
   };
   tokio::time::timeout(cfg.connect_timeout, connect).await.map_err(|_| amqp_error("timed out connecting to the broker"))?
-}
-
-fn tls_connector(verify: bool) -> tokio_rustls::TlsConnector {
-  crate::ensure_crypto_provider();
-  let builder = rustls::ClientConfig::builder();
-  let config = if verify {
-    // Upstream checks against certifi's Mozilla bundle
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    builder.with_root_certificates(roots).with_no_client_auth()
-  } else {
-    // verify=no accepts self-signed and otherwise unverified brokers
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
-    builder.dangerous().with_custom_certificate_verifier(Arc::new(AcceptAnyCertificate(provider))).with_no_client_auth()
-  };
-  tokio_rustls::TlsConnector::from(Arc::new(config))
-}
-
-/// Skips certificate checks but still verifies the handshake signatures.
-#[derive(Debug)]
-struct AcceptAnyCertificate(Arc<rustls::crypto::CryptoProvider>);
-
-impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertificate {
-  fn verify_server_cert(
-    &self,
-    _end_entity: &rustls::pki_types::CertificateDer<'_>,
-    _intermediates: &[rustls::pki_types::CertificateDer<'_>],
-    _server_name: &rustls::pki_types::ServerName<'_>,
-    _ocsp_response: &[u8],
-    _now: rustls::pki_types::UnixTime,
-  ) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
-    Ok(rustls::client::danger::ServerCertVerified::assertion())
-  }
-
-  fn verify_tls12_signature(
-    &self,
-    message: &[u8],
-    cert: &rustls::pki_types::CertificateDer<'_>,
-    dss: &rustls::DigitallySignedStruct,
-  ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-    rustls::crypto::verify_tls12_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-  }
-
-  fn verify_tls13_signature(
-    &self,
-    message: &[u8],
-    cert: &rustls::pki_types::CertificateDer<'_>,
-    dss: &rustls::DigitallySignedStruct,
-  ) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
-    rustls::crypto::verify_tls13_signature(message, cert, dss, &self.0.signature_verification_algorithms)
-  }
-
-  fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
-    self.0.signature_verification_algorithms.supported_schemes()
-  }
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
   use super::*;
   use crate::notify::registry::from_url;
+  use std::sync::Arc;
 
   fn parse(url: &str) -> Option<Amqp> {
     ParsedUrl::parse(url).and_then(|p| Amqp::from_url(&p))
@@ -685,10 +630,9 @@ sQY3n5koWF/N3eWjjLI37CFdIqea/UdYy9V4WZ5XeMviGVIg3OfgBMkY
   /// A TLS acceptor presenting the self-signed test certificate.
   pub(crate) fn test_acceptor() -> tokio_rustls::TlsAcceptor {
     use rustls::pki_types::{CertificateDer, PrivateKeyDer, pem::PemObject};
-    crate::ensure_crypto_provider();
     let cert = CertificateDer::from_pem_slice(TEST_CERT.as_bytes()).unwrap();
     let key = PrivateKeyDer::from_pem_slice(TEST_KEY.as_bytes()).unwrap();
-    let config = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
+    let config = crate::utils::socket::test_server_builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
     tokio_rustls::TlsAcceptor::from(Arc::new(config))
   }
 }

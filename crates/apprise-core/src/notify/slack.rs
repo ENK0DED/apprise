@@ -37,6 +37,8 @@ use crate::utils::templates::{TemplateFile, TemplateType, app_tokens, apply_temp
 
 /// Largest template accepted, in bytes (upstream `max_slack_template_size`).
 const MAX_TEMPLATE_SIZE: usize = 35000;
+const MAX_HEADER_LEN: usize = 150;
+const MAX_SECTION_LEN: usize = 3000;
 
 /// Bots have no channel of their own (upstream `default_notification_channel`).
 const DEFAULT_CHANNEL: &str = "#general";
@@ -122,6 +124,32 @@ fn truthy(v: Option<&Value>) -> bool {
 /// Python `html.escape(text, quote=False)`.
 fn escape_html(text: &str) -> String {
   text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// Count the escaped header in characters, keeping each entity whole.
+fn block_header(title: &str) -> String {
+  let mut header = String::new();
+  let mut remaining = MAX_HEADER_LEN;
+  for ch in title.chars() {
+    let escaped = match ch {
+      '&' => "&amp;",
+      '<' => "&lt;",
+      '>' => "&gt;",
+      _ if remaining > 0 => {
+        header.push(ch);
+        remaining -= 1;
+        continue;
+      }
+      _ => break,
+    };
+    if escaped.len() > remaining {
+      break;
+    }
+    header.push_str(escaped);
+    remaining -= escaped.len();
+  }
+  header.truncate(header.trim_end().len());
+  header
 }
 
 /// The Slack links upstream turns back into links after escaping
@@ -211,7 +239,7 @@ impl Slack {
     // ?mode= decides how the path is read
     let mode_arg = url.get("mode").filter(|m| !m.is_empty());
     let explicit = match mode_arg {
-      Some(m) => match Mode::from_prefix(m) {
+      Some(m) => match Mode::from_prefix(&m.to_ascii_lowercase()) {
         Some(mode) => Some(mode),
         None => {
           tracing::warn!("The Slack mode specified ({}) is invalid.", m);
@@ -508,6 +536,10 @@ impl Slack {
     Some(user_id.to_string())
   }
 
+  fn standard_blocks(&self) -> bool {
+    self.use_blocks && self.template.is_none() && !self.mode.is_workflow()
+  }
+
   /// The message for webhook and bot modes, without its channel. `None`
   /// when the template failed.
   async fn message_payload(&self, ctx: &NotifyContext) -> Option<Value> {
@@ -521,8 +553,9 @@ impl Slack {
       let slack_format = if ctx.body_format == NotifyFormat::Markdown { "mrkdwn" } else { "plain_text" };
       let mut blocks = vec![json!({ "type": "section", "text": { "type": slack_format, "text": ctx.body } })];
       // Slack only accepts non-empty headers; they are plain text
-      if !ctx.title.is_empty() {
-        blocks.insert(0, json!({ "type": "header", "text": { "type": "plain_text", "text": escape_html(&ctx.title), "emoji": true } }));
+      let header = block_header(&ctx.title);
+      if !header.is_empty() {
+        blocks.insert(0, json!({ "type": "header", "text": { "type": "plain_text", "text": header, "emoji": true } }));
       }
       let mut payload = json!({});
       if self.include_footer {
@@ -715,8 +748,11 @@ impl Notify for Slack {
   fn notify_formats(&self) -> Vec<NotifyFormat> {
     vec![NotifyFormat::Markdown, NotifyFormat::Text]
   }
+  fn title_maxlen(&self) -> usize {
+    if self.standard_blocks() { MAX_HEADER_LEN } else { 250 }
+  }
   fn body_maxlen(&self) -> usize {
-    35000
+    if self.standard_blocks() { MAX_SECTION_LEN } else { 35000 }
   }
   fn request_rate_per_sec(&self) -> f64 {
     // 50 requests a minute (Tier 2)
@@ -983,6 +1019,7 @@ mod tests {
       "slack://T1JJ3T3L2/XXXXXXXX/YYYYYYYY/?mode=trigger",
       "https://hooks.slack.com/workflows/T1JJ3T3L2/Ft07XXXX/XXXXXXXX/YYYYYYYY",
       "https://hooks.slack.com/triggers/T1JJ3T3L2/XXXXXXXX/YYYYYYYY",
+      "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=Hook",
       "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=h",
       "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=gov",
     ];
@@ -999,9 +1036,7 @@ mod tests {
       "slack://T1JJ3T3L2",
       "slack://T1JJ3T3L2/A1BRTD4JD/",
       "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=invalid",
-      // Upstream modes are matched by prefix, case and all
       "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=webhook",
-      "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=Hook",
       "slack://?token=T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/&to=#chan&mode=bot",
       "slack://xoxb-1234-1234-abc124/#chan?mode=hook",
       "slack://xoxq-1234-1234-abc124/#chan",
@@ -1206,6 +1241,18 @@ mod tests {
       json_of(&requests_to(&server, HOOK).await[0]),
       json!({"mrkdwn": false, "attachments": [{"title": "T", "text": "a &lt;b&gt; &amp; c", "color": "#3AA3E3", "footer": "Apprise"}], "username": "bob"})
     );
+  }
+
+  #[test]
+  fn test_block_limits() {
+    let blocks = slack(&format!("{WEBHOOK}?blocks=yes"));
+    assert_eq!((blocks.title_maxlen(), blocks.body_maxlen()), (150, 3000));
+    for other in [slack(WEBHOOK), slack("slack://T111/F222/X333/Y444?mode=workflow&blocks=yes")] {
+      assert_eq!((other.title_maxlen(), other.body_maxlen()), (250, 35000));
+    }
+    let prefix = "é".repeat(145);
+    assert_eq!(block_header(&format!("{prefix}&!")), format!("{prefix}&amp;"));
+    assert_eq!(block_header(&format!("{prefix} &")), prefix);
   }
 
   /// Block Kit, with and without a title and footer (pycapture).

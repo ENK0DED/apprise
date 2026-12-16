@@ -97,7 +97,7 @@ mod tests {
         "message": "T",
         "description": "B",
         "details": {"key": "value", "type": "warning"},
-        "priority": "P4",
+        "priority": "P2",
         "tags": ["a", "b"],
         "entity": "E",
         "alias": "A",

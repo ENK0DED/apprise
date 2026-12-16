@@ -153,15 +153,29 @@ pub fn url_timeouts(url: &crate::utils::parse::ParsedUrl) -> TimeoutConfig {
 /// `check_hostname`). Without it, any certificate is accepted (upstream
 /// `CERT_NONE`, the `?verify=no` URL option).
 pub fn tls_connector(verify: bool) -> tokio_rustls::TlsConnector {
+  tls_connector_with_roots(verify.then(|| rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned())))
+}
+
+fn tls_provider() -> std::sync::Arc<rustls::crypto::CryptoProvider> {
   crate::ensure_crypto_provider();
-  let config = if verify {
-    let mut roots = rustls::RootCertStore::empty();
-    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth()
+  rustls::crypto::CryptoProvider::get_default().expect("TLS provider installed").clone()
+}
+
+pub(crate) fn tls_connector_with_roots(roots: Option<rustls::RootCertStore>) -> tokio_rustls::TlsConnector {
+  let provider = tls_provider();
+  let builder = rustls::ClientConfig::builder_with_provider(provider.clone()).with_safe_default_protocol_versions().expect("supported TLS versions");
+  let config = if let Some(roots) = roots {
+    builder.with_root_certificates(roots).with_no_client_auth()
   } else {
-    rustls::ClientConfig::builder().dangerous().with_custom_certificate_verifier(std::sync::Arc::new(AcceptAnyCertificate::new())).with_no_client_auth()
+    let verifier = AcceptAnyCertificate(provider.signature_verification_algorithms);
+    builder.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(verifier)).with_no_client_auth()
   };
   tokio_rustls::TlsConnector::from(std::sync::Arc::new(config))
+}
+
+#[cfg(test)]
+pub(crate) fn test_server_builder() -> rustls::ConfigBuilder<rustls::ServerConfig, rustls::WantsVerifier> {
+  rustls::ServerConfig::builder_with_provider(tls_provider()).with_safe_default_protocol_versions().unwrap()
 }
 
 /// Upgrade `stream` to TLS, checking the certificate against `server_name`
@@ -187,12 +201,6 @@ where
 /// the certificate the server presented.
 #[derive(Debug)]
 struct AcceptAnyCertificate(rustls::crypto::WebPkiSupportedAlgorithms);
-
-impl AcceptAnyCertificate {
-  fn new() -> Self {
-    Self(rustls::crypto::ring::default_provider().signature_verification_algorithms)
-  }
-}
 
 impl rustls::client::danger::ServerCertVerifier for AcceptAnyCertificate {
   fn verify_server_cert(
@@ -236,11 +244,10 @@ pub(crate) fn test_tls_acceptor() -> tokio_rustls::TlsAcceptor {
   use base64::Engine;
   const CERT_DER: &str = "MIIBmzCCAUGgAwIBAgIUHDSzYecy1X4n48MGhv8zBUVdsOgwCgYIKoZIzj0EAwIwFDESMBAGA1UEAwwJbG9jYWxob3N0MCAXDTI2MTAzMDA1MDMxOFoYDzIxMjYxMDA2MDUwMzE4WjAUMRIwEAYDVQQDDAlsb2NhbGhvc3QwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATVYK0hJr30ola9SZxnmyK5EHVY+n9n3RlYQGXrRdR1+MTSEhP3IuKidzohfbKhcVvKXT9F+DZXHJX/NXMHVHzuo28wbTAdBgNVHQ4EFgQUn2wtLITa3gfGa/s6IYZPB7+YEcMwHwYDVR0jBBgwFoAUn2wtLITa3gfGa/s6IYZPB7+YEcMwDwYDVR0TAQH/BAUwAwEB/zAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8AAAEwCgYIKoZIzj0EAwIDSAAwRQIgfu3SM0e5ylzsHSoV34x8CrxccRR1kjKvO70IYa04Pc4CIQD9c+VNfOpXdGAZigNorHAbaxs3Tgtb4psOjrfWr8VJdg==";
   const KEY_DER: &str = "MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg/HKD2wnsJF0wgJ7HrPuBTscl39R6RBDPk0kfyv0A/OWhRANCAATVYK0hJr30ola9SZxnmyK5EHVY+n9n3RlYQGXrRdR1+MTSEhP3IuKidzohfbKhcVvKXT9F+DZXHJX/NXMHVHzu";
-  crate::ensure_crypto_provider();
   let decode = |s: &str| base64::engine::general_purpose::STANDARD.decode(s).unwrap();
   let cert = rustls::pki_types::CertificateDer::from(decode(CERT_DER));
   let key = rustls::pki_types::PrivateKeyDer::Pkcs8(rustls::pki_types::PrivatePkcs8KeyDer::from(decode(KEY_DER)));
-  let config = rustls::ServerConfig::builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
+  let config = crate::utils::socket::test_server_builder().with_no_client_auth().with_single_cert(vec![cert], key).unwrap();
   tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(config))
 }
 

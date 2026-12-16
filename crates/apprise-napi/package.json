@@ -64,13 +64,13 @@
     "version": "napi version"
   },
   "devDependencies": {
-    "@napi-rs/cli": "^3.7.2",
+    "@napi-rs/cli": "^3.12.0",
     "@taplo/cli": "^0.7.0",
-    "@types/bun": "latest",
-    "npm-run-all2": "^9.0.2",
-    "oxlint": "^1.71.0",
-    "prettier": "^3.8.4",
-    "typescript": "^6.0.3"
+    "@types/bun": "^1.4.5",
+    "npm-run-all2": "^9.1.0",
+    "oxlint": "^1.98.0",
+    "prettier": "^3.10.3",
+    "typescript": "^7.0.2"
   },
-  "packageManager": "bun@1.3.14"
+  "packageManager": "bun@1.4.5"
 }

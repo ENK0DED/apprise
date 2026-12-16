@@ -1,16 +1,16 @@
 # Multi-stage build for minimal Docker image
-FROM rust:1.96-alpine AS builder
+FROM rust:1.100-alpine3.25 AS builder
 
 RUN apk add --no-cache musl-dev perl make gcc g++ upx
 
 WORKDIR /build
 COPY . .
 # The image carries every non-desktop feature, PGP and AMQP 1.0 included
-RUN cargo build --release -p apprise-cli --features pgp,amqp && \
+RUN cargo build --locked --release -p apprise-cli --features pgp,amqp && \
     upx --best target/release/apprise
 
 # Runtime image
-FROM alpine:3.24
+FROM alpine:3.25
 
 # tzdata gives ?tz= and the asset's timezone their named zones
 RUN apk add --no-cache ca-certificates tzdata

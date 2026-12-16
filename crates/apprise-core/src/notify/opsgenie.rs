@@ -26,7 +26,7 @@ const ACTIONS: &[&str] = &["map", "new", "close", "delete", "acknowledge", "note
 /// Upstream `OPSGENIE_PRIORITY_MAP`, checked in order against the start of
 /// the lower-cased `?priority=`.
 const PRIORITY_MAP: &[(&str, u8)] =
-  &[("l", 1), ("m", 2), ("n", 3), ("h", 4), ("e", 5), ("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("p1", 1), ("p2", 2), ("p3", 3), ("p4", 4), ("p5", 5)];
+  &[("l", 5), ("m", 4), ("n", 3), ("h", 2), ("e", 1), ("1", 1), ("2", 2), ("3", 3), ("4", 4), ("5", 5), ("p1", 1), ("p2", 2), ("p3", 3), ("p4", 4), ("p5", 5)];
 
 /// The default (normal) priority.
 const DEFAULT_PRIORITY: u8 = 3;
@@ -164,10 +164,8 @@ impl Opsgenie {
       None => "us",
     };
 
-    // Upstream matches the action as given, so a partial name must be
-    // lower case
     let action = match arg(url, "action") {
-      Some(a) => match incident::match_prefix(ACTIONS, &a) {
+      Some(a) => match incident::match_choice(ACTIONS, &a) {
         Some(a) => a,
         None => {
           tracing::warn!("The {} action specified ({}) is invalid.", name, a);
@@ -491,7 +489,7 @@ pub(crate) mod tests {
   #[test]
   fn test_priorities() {
     for (value, expected) in
-      [("1", 1), ("low", 1), ("p1", 1), ("moderate", 2), ("normal", 3), ("p3", 3), ("HIGH", 4), ("5", 5), ("emergency", 5), ("p5", 5), ("invalid", 3), ("", 3)]
+      [("1", 1), ("low", 5), ("p1", 1), ("moderate", 4), ("normal", 3), ("p3", 3), ("HIGH", 2), ("5", 5), ("emergency", 1), ("p5", 5), ("invalid", 3), ("", 3)]
     {
       assert_eq!(opsgenie(&format!("opsgenie://apikey/user?priority={value}")).priority, expected, "priority={}", value);
     }
@@ -505,7 +503,7 @@ pub(crate) mod tests {
     assert_eq!(actions, ["note", "close", "new", "new"]);
     assert_eq!(opsgenie("opsgenie://apikey?action=a").action, "acknowledge");
     assert_eq!(opsgenie("opsgenie://apikey?action=n").action, "new");
-    assert_eq!(opsgenie("opsgenie://apikey?action=ack").resolve_action(&NotifyType::Info), "acknowledge");
+    assert_eq!(opsgenie("opsgenie://apikey?action=ACK").resolve_action(&NotifyType::Info), "acknowledge");
     // Mappings replace the default for their type
     let obj = opsgenie("opsgenie://apikey?:info=new&:s=DEL&:w=a");
     let actions: Vec<&str> = NOTIFY_TYPES.iter().map(|t| obj.resolve_action(t)).collect();
@@ -573,7 +571,7 @@ pub(crate) mod tests {
         "message": "T",
         "description": "B",
         "details": {"key": "value", "type": "warning"},
-        "priority": "P4",
+        "priority": "P2",
         "tags": ["a", "b"],
         "entity": "E",
         "alias": "A",

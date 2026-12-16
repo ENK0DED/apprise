@@ -184,7 +184,7 @@ The table below identifies the services this tool supports and some example serv
 | [Streamlabs](https://appriseit.com/services/streamlabs/) | strmlabs:// | (TCP) 443 | strmlabs://AccessToken/<br/>strmlabs://AccessToken/?name=name&identifier=identifier&amount=0&currency=USD
 | [Synology Chat](https://appriseit.com/services/synology_chat/) | synology:// or synologys:// |  (TCP) 80 or 443 | synology://hostname/token<br />synology://hostname:port/token
 | [Syslog](https://appriseit.com/services/syslog/) | syslog://  | n/a | syslog://<br />syslog://Facility
-| [Telegram](https://appriseit.com/services/telegram/) | tgram://  | (TCP) 443   | tgram://bottoken/ChatID<br />tgram://bottoken/ChatID1/ChatID2/ChatIDN
+| [Telegram](https://appriseit.com/services/telegram/) | tgram:// or telegram://  | (TCP) 443   | tgram://bottoken/ChatID<br />tgram://bottoken/ChatID1/ChatID2/ChatIDN
 | [Twitter](https://appriseit.com/services/twitter/) | twitter://, x:// or tweet://  | (TCP) 443   | twitter://CKey/CSecret/AKey/ASecret<br/>twitter://user@CKey/CSecret/AKey/ASecret<br/>twitter://CKey/CSecret/AKey/ASecret/User1/User2/User2<br/>twitter://CKey/CSecret/AKey/ASecret?mode=tweet
 | [Twist](https://appriseit.com/services/twist/) | twist://  | (TCP) 443   | twist://password:login<br/>twist://password:login/#channel<br/>twist://password:login/#team:channel<br/>twist://password:login/#team:channel1/channel2/#team3:channel
 | [Vapid (WebPush)](https://appriseit.com/services/vapid/) | vapid://    | (TCP) 443    | vapid://subscriber/target<br/>vapid://subscriber/target?subfile=path&keyfile=path
@@ -908,7 +908,14 @@ For more information on persistent storage, [visit here](https://appriseit.com/l
 
 # Differences from Upstream
 
-This port aims to behave like upstream Apprise 2.1. Where it does not:
+This port targets Apprise 2.1 and includes selected fixes from later releases and upstream master.
+
+* Telegram accepts both `telegram://` and `tgram://`. They share the same bot settings and storage ID.
+* Jira and Opsgenie now map `emergency`, `high`, `normal`, `moderate` and `low` to P1 through P5 respectively. Numeric priorities and explicit `p1` through `p5` keep their meaning.
+* For authenticated ntfy cloud delivery, use `ntfys://topic?token=TOKEN` or `ntfys://user:password@topic?mode=cloud`. A login before the host implies a private server unless you specify cloud mode. This port also keeps treating `ntfys://server?to=topic` as private. On retry, ntfy skips attachments already accepted for each topic.
+* Slack's built-in Block Kit layout limits headers to 150 characters after escaping and sections to 3,000 characters. Templates and workflows keep their previous limits.
+
+Other differences from Apprise 2.1 include the following.
 
 * **Not ported**: upstream's `url()` serialisation (turning a loaded service back into a URL, including the privacy URL; `--dry-run` and `storage` listings mask the URL you gave instead, hiding the user, password, path, query values and token-like hosts), and custom Python plugins (the `@notify` decorator, `--plugin-path` and `APPRISE_PLUGIN_PATH`, which the CLI accepts but ignores with a warning).
 * **Time zones** (`?tz=`, YAML `asset: timezone:`) come from the system's tz database on Linux and macOS (`$TZDIR`, else `/usr/share/zoneinfo`; small container images may need the `tzdata` package) and from a copy built into Windows binaries. Where one location names several zones (`Pacific`, on systems that keep the old `Canada/` and `US/` links), the first in alphabetical order is used; upstream's pick is arbitrary.

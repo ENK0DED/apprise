@@ -398,7 +398,7 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(synology::Synology::from_url, "synology", "synologys");
   reg!(syslog::Syslog::from_url, "syslog");
   reg!(techuluspush::TechulusPush::from_url, "push");
-  reg!(telegram::Telegram::from_url, "tgram");
+  reg!(telegram::Telegram::from_url, "tgram", "telegram");
   reg!(telesign::Telesign::from_url, "telesign");
   reg!(telnyx::Telnyx::from_url, "telnyx");
   reg!(threema::Threema::from_url, "threema");
