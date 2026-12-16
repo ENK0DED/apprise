@@ -158,10 +158,12 @@ jobs:
       fail-fast: false
       matrix:
         settings:
-          - host: macos-latest
+          # Build and test on the same native Mac so each architecture
+          # only has to acquire one hosted runner.
+          - host: macos-26-intel
             target: x86_64-apple-darwin
             build: bun run build --target x86_64-apple-darwin
-          - host: macos-latest
+          - host: macos-15
             target: aarch64-apple-darwin
             build: bun run build --target aarch64-apple-darwin
           - host: windows-latest
@@ -227,6 +229,11 @@ jobs:
       - name: Build
         run: ${{ matrix.settings.build }}
         shell: bash
+      - name: Test native macOS binding
+        if: runner.os == 'macOS'
+        run: |
+          git diff --exit-code -- index.js index.d.ts
+          bun test
       - name: Set up Node.js for the native smoke test
         if: matrix.settings.target == 'x86_64-unknown-linux-gnu'
         uses: actions/setup-node@v7
@@ -246,7 +253,7 @@ jobs:
             crates/apprise-napi/${{ env.APP_NAME }}.*.node
           if-no-files-found: error
 
-  test-macos-windows-binding:
+  test-windows-binding:
     name: Test bindings on ${{ matrix.settings.target }}
     needs:
       - build
@@ -260,12 +267,6 @@ jobs:
           - host: windows-11-arm
             target: aarch64-pc-windows-msvc
             architecture: arm64
-          - host: macos-latest
-            target: aarch64-apple-darwin
-            architecture: arm64
-          - host: macos-latest-large
-            target: x86_64-apple-darwin
-            architecture: x64
     runs-on: ${{ matrix.settings.host }}
     steps:
       - uses: actions/checkout@v7
@@ -345,7 +346,7 @@ jobs:
       - lint
       - test
       - build
-      - test-macos-windows-binding
+      - test-windows-binding
       - test-linux-binding
     steps:
       - uses: actions/checkout@v7
