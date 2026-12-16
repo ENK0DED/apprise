@@ -357,11 +357,12 @@ docker compose run --rm apprise -b 'Hello from Docker'
 npm install @enk0ded/apprise
 ```
 
-To build it from this repository instead (you need Rust and [Bun](https://bun.sh/)):
+To build it from this repository, use Rust and [Bun](https://bun.sh/) 1.4.5.
 ```bash
 cd crates/apprise-napi
-bun install
+bun install --frozen-lockfile
 bun run build        # release build; use build:debug for a quicker debug build
+bun run typecheck    # check binding declarations and tests
 bun test
 ```
 

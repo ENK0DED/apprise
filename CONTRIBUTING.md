@@ -34,7 +34,8 @@ upstream counterpart. Issues that only affect this port belong in
 ### System Requirements
 
 - Rust >= 1.100.1 (install via [rustup](https://rustup.rs/))
-- [Bun](https://bun.sh/) (for NAPI bindings and JS tests)
+- [Bun](https://bun.sh/) 1.4.5 for the NAPI bindings, type checks and tests
+- Node.js 25 or later for the native smoke test (CI uses Node.js 26)
 - `git`
 
 ### One-Time Setup
@@ -48,7 +49,7 @@ cargo check --locked --workspace
 
 # Install JS dependencies (for NAPI bindings)
 cd crates/apprise-napi
-bun install
+bun install --frozen-lockfile
 ```
 
 ---
@@ -78,12 +79,23 @@ For the NAPI bindings:
 ```bash
 cd crates/apprise-napi
 bun run build:debug
+bun run typecheck
 bun test
+npm run test:node
 ```
 
-`bun run build:debug` regenerates `index.js` and `index.d.ts`; commit them
-when the binding's API or the package version changed. `bun run typecheck`
-checks the TypeScript files, as CI does.
+NAPI-RS regenerates `index.js` and `index.d.ts` during both debug and release
+builds. Commit changes to those files alongside the binding API or version
+change that produced them.
+
+`bun run typecheck` runs `bun check -p .` for the binding and its declarations,
+then `bun check -p __test__` for the Bun and Node.js tests. Both projects use
+`noEmit`.
+The generated JavaScript loader carries `@ts-nocheck`. The Node.js smoke
+test checks the runtime exports against the declarations and sends one
+test message to a temporary HTTP server on the loopback interface.
+TypeScript is pinned to `7.1.1-rc` for compatibility checks with the
+standalone compiler.
 
 Releases publish to npm through trusted publishing: the publish job signs in
 with its GitHub OIDC token, so there is no npm token secret, and npm attaches
@@ -116,8 +128,15 @@ cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo clippy --locked -p apprise-core --all-targets --no-default-features -- -D warnings
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --all-features
-cd crates/apprise-napi && bun lint
+cd crates/apprise-napi
+bun lint
+bun run format:check
 ```
+
+In the binding package, `bun lint` runs Oxlint and `bun run format:check`
+checks formatting with Oxfmt. Use `bun run format:oxfmt` to apply fixes to
+the hand-written TypeScript and JSON files. Oxfmt skips the generated loader
+and declarations. `bun run format` also runs rustfmt and Taplo.
 
 ---
 

@@ -37,17 +37,21 @@ jobs:
         with:
           # The man page is dated by the last commit of its source
           fetch-depth: 0
-      - name: Setup bun
+      - name: Set up Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: crates/apprise-napi/package.json
       - name: Install
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
       - name: Install dependencies
         run: bun install --frozen-lockfile
+      - name: Oxfmt
+        run: bun run format:check
       - name: Oxlint
         run: bun lint
-      - name: Type check
+      - name: Type check binding declarations and tests
         run: bun run typecheck
       - name: Cargo fmt
         run: cargo fmt --all -- --check
@@ -187,8 +191,10 @@ jobs:
     runs-on: ${{ matrix.settings.host }}
     steps:
       - uses: actions/checkout@v7
-      - name: Setup bun
+      - name: Set up Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: crates/apprise-napi/package.json
       - name: Install
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -221,6 +227,17 @@ jobs:
       - name: Build
         run: ${{ matrix.settings.build }}
         shell: bash
+      - name: Set up Node.js for the native smoke test
+        if: matrix.settings.target == 'x86_64-unknown-linux-gnu'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Verify generated binding and declarations
+        if: matrix.settings.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          git diff --exit-code -- index.js index.d.ts
+          bun run typecheck
+          npm run test:node
       - name: Upload artifact
         uses: actions/upload-artifact@v7
         with:
@@ -252,8 +269,10 @@ jobs:
     runs-on: ${{ matrix.settings.host }}
     steps:
       - uses: actions/checkout@v7
-      - name: Setup bun
+      - name: Set up Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: crates/apprise-napi/package.json
       - name: Install dependencies
         run: bun install --frozen-lockfile
       - name: Download artifacts
@@ -282,8 +301,10 @@ jobs:
     runs-on: ${{ contains(matrix.target, 'aarch64') && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
-      - name: Setup bun
+      - name: Set up Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: crates/apprise-napi/package.json
       - name: Output docker params
         id: docker
         run: |
@@ -296,9 +317,9 @@ jobs:
           " >> $GITHUB_OUTPUT
           bun -e "
             if ('${{ matrix.target }}'.endsWith('-musl')) {
-              console.log('IMAGE=oven/bun:alpine')
+              console.log('IMAGE=oven/bun:' + Bun.version + '-alpine')
             } else {
-              console.log('IMAGE=oven/bun:slim')
+              console.log('IMAGE=oven/bun:' + Bun.version + '-slim')
             }
           " >> $GITHUB_OUTPUT
       - name: Install dependencies
@@ -328,8 +349,10 @@ jobs:
       - test-linux-binding
     steps:
       - uses: actions/checkout@v7
-      - name: Setup bun
+      - name: Set up Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: crates/apprise-napi/package.json
       - name: Setup node
         uses: actions/setup-node@v7
         with:
