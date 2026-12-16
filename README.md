@@ -1027,7 +1027,8 @@ This port includes the notification schemes introduced in [2.2](https://github.c
 
 Other differences from Apprise 2.1 include the following.
 
-* **Not ported**: upstream's `url()` serialisation (turning a loaded service back into a URL, including the privacy URL; `--dry-run` and `storage` listings mask the URL you gave instead, hiding the user, password, path, query values and token-like hosts), and custom Python plugins (the `@notify` decorator, `--plugin-path` and `APPRISE_PLUGIN_PATH`, which the CLI accepts but ignores with a warning).
+* **Service URLs** can be [serialized with `url()`](#editing-notification-urls) unless the service uses settings that a URL cannot represent, such as constructor-only YAML values. The CLI masks sensitive parts of the original URL in `--dry-run` and `storage` listings.
+* **Custom Python plugins** using `@notify` are unsupported. The CLI warns and ignores `--plugin-path` and `APPRISE_PLUGIN_PATH`.
 * **Time zones** (`?tz=`, YAML `asset: timezone:`) come from the system's tz database on Linux and macOS (`$TZDIR`, else `/usr/share/zoneinfo`; small container images may need the `tzdata` package) and from a copy built into Windows binaries. Where one location names several zones (`Pacific`, on systems that keep the old `Canada/` and `US/` links), the first in alphabetical order is used; upstream's pick is arbitrary.
 * **YAML values**: a number given as `user`, `password` or `host` (`password: 123456`) is used as its text, where upstream cannot load the entry. A YAML 1.1 timestamp (`2001-12-14 21:59:43`) stays the text as written, where upstream passes a `datetime` on.
 * **Persistent storage** holds at most 1 MiB of JSON per service: a value that would take it past that is refused and the previous one kept. Upstream has no limit; a larger cache file it wrote is left in place, unused.

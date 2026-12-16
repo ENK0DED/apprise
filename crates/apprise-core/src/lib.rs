@@ -1,7 +1,7 @@
 //! Apprise — Push notifications that work with everything.
 //!
-//! This is the core library providing 127 notification service plugins,
-//! configuration parsing, attachment handling, and notification dispatch.
+//! The core library provides notification service plugins, configuration
+//! parsing, attachment handling, and notification dispatch.
 //!
 //! # Quick Start
 //!
