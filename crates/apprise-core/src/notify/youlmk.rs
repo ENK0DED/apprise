@@ -101,7 +101,7 @@ impl YouLmk {
       link: qsd("url"),
       url_label,
       group: qsd("group"),
-      include_image: url.get("image").map(parse_bool).unwrap_or(false),
+      include_image: url.get("image").is_some_and(parse_bool),
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
     })
@@ -175,7 +175,7 @@ impl Notify for YouLmk {
     let base = service_base("https://youlmk.com");
     // The bearer token goes to the /v1 door in a header; the URL key goes
     // in the address of the /k door
-    let url = if self.is_bearer() { format!("{}/v1/notify", base) } else { format!("{}/k/{}", base, self.token) };
+    let url = if self.is_bearer() { format!("{base}/v1/notify") } else { format!("{}/k/{}", base, self.token) };
 
     // A title is required; the application description stands in
     let title = if !ctx.title.is_empty() {
@@ -260,7 +260,7 @@ mod tests {
   /// reach a mock server too, so anything else is ignored.
   async fn received(server: &MockServer) -> Vec<wiremock::Request> {
     let mut requests = crate::notify::custom_json::requests_to(server, "POST", "/v1/notify").await;
-    requests.extend(crate::notify::custom_json::requests_to(server, "POST", &format!("/k/{}", KEY)).await);
+    requests.extend(crate::notify::custom_json::requests_to(server, "POST", &format!("/k/{KEY}")).await);
     requests
   }
 
@@ -276,7 +276,7 @@ mod tests {
   async fn send_one(url: &str, ctx: &NotifyContext) -> (bool, Vec<wiremock::Request>) {
     let server = MockServer::start().await;
     Mock::given(method("POST")).and(path("/v1/notify")).respond_with(ResponseTemplate::new(200)).mount(&server).await;
-    Mock::given(method("POST")).and(path(format!("/k/{}", KEY))).respond_with(ResponseTemplate::new(200)).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("/k/{KEY}"))).respond_with(ResponseTemplate::new(200)).mount(&server).await;
     let svc = from_url(url).unwrap();
     let ok = crate::notify::with_test_base(server.uri(), svc.send(ctx)).await.unwrap();
     (ok, received(&server).await)
@@ -289,19 +289,19 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
-      format!("youlmk://{}", TOKEN),
-      format!("youlmk://{}", KEY),
+      format!("youlmk://{TOKEN}"),
+      format!("youlmk://{KEY}"),
       format!("youlmk://{}", TOKEN.to_uppercase()),
-      format!("youlmk://?token={}", TOKEN),
-      format!("youlmk://{}?priority=critical", TOKEN),
-      format!("youlmk://{}?failure=critical&info=low", TOKEN),
-      format!("youlmk://{}?url=https://example.com/runs/1&group=deploys", TOKEN),
-      format!("youlmk://{}?url=https://example.com&url_label=View%20run", TOKEN),
-      format!("youlmk://{}?image=yes", TOKEN),
-      format!("https://youlmk.com/k/{}", KEY),
-      format!("https://www.youlmk.com/k/{}/?priority=low", KEY),
+      format!("youlmk://?token={TOKEN}"),
+      format!("youlmk://{TOKEN}?priority=critical"),
+      format!("youlmk://{TOKEN}?failure=critical&info=low"),
+      format!("youlmk://{TOKEN}?url=https://example.com/runs/1&group=deploys"),
+      format!("youlmk://{TOKEN}?url=https://example.com&url_label=View%20run"),
+      format!("youlmk://{TOKEN}?image=yes"),
+      format!("https://youlmk.com/k/{KEY}"),
+      format!("https://www.youlmk.com/k/{KEY}/?priority=low"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -312,13 +312,13 @@ mod tests {
       "youlmk://invalid".to_string(),
       "youlmk://ylk_tooshort".to_string(),
       format!("youlmk://ylk_{}", "x".repeat(31)),
-      format!("youlmk://{}?priority=bogus", TOKEN),
-      format!("youlmk://{}?warning=bogus", TOKEN),
+      format!("youlmk://{TOKEN}?priority=bogus"),
+      format!("youlmk://{TOKEN}?warning=bogus"),
       // The bearer door is not a key door, and a key door needs a key
       "https://youlmk.com/v1/notify".to_string(),
       "https://youlmk.com/k/k_short".to_string(),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -340,13 +340,13 @@ mod tests {
     let obj = parse(&format!("youlmk://{}", TOKEN.to_uppercase())).unwrap();
     assert_eq!(obj.token, TOKEN.to_uppercase());
     assert!(obj.is_bearer());
-    assert!(!parse(&format!("youlmk://{}", KEY)).unwrap().is_bearer());
+    assert!(!parse(&format!("youlmk://{KEY}")).unwrap().is_bearer());
 
     // ?token= overrides the host
-    assert_eq!(parse(&format!("youlmk://{}?token={}", KEY, TOKEN)).unwrap().token, TOKEN);
+    assert_eq!(parse(&format!("youlmk://{KEY}?token={TOKEN}")).unwrap().token, TOKEN);
 
     // Native URLs carry their query arguments
-    let obj = parse(&format!("https://www.youlmk.com/k/{}/?priority=low", KEY)).unwrap();
+    let obj = parse(&format!("https://www.youlmk.com/k/{KEY}/?priority=low")).unwrap();
     assert_eq!(obj.token, KEY);
     assert_eq!(obj.priority, Some("low"));
 
@@ -358,7 +358,7 @@ mod tests {
 
   #[test]
   fn test_service_attributes() {
-    let svc = from_url(&format!("youlmk://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("youlmk://{TOKEN}")).unwrap();
     assert_eq!(svc.body_maxlen(), 2000);
     assert_eq!(svc.title_maxlen(), 120);
     assert_eq!(svc.request_rate_per_sec(), 1.0);
@@ -372,13 +372,13 @@ mod tests {
       .and(path("/v1/notify"))
       .and(header("User-Agent", APP_ID))
       .and(header("Content-Type", "application/json; charset=utf-8"))
-      .and(header("Authorization", format!("Bearer {}", TOKEN).as_str()))
+      .and(header("Authorization", format!("Bearer {TOKEN}").as_str()))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("youlmk://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("youlmk://{TOKEN}")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     let requests = received(&server).await;
@@ -388,9 +388,9 @@ mod tests {
   #[tokio::test]
   async fn test_send_key() {
     let server = MockServer::start().await;
-    Mock::given(method("POST")).and(path(format!("/k/{}", KEY))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("/k/{KEY}"))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
 
-    let svc = from_url(&format!("https://youlmk.com/k/{}?priority=low", KEY)).unwrap();
+    let svc = from_url(&format!("https://youlmk.com/k/{KEY}?priority=low")).unwrap();
     let ctx = NotifyContext { title: "title".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     let requests = received(&server).await;
@@ -401,7 +401,7 @@ mod tests {
 
   #[tokio::test]
   async fn test_send_full_payload() {
-    let url = format!("youlmk://{}?image=yes&url=https://e.com&url_label=View%20run%20and%20more%20text%20here&group=g&failure=crit&info=l", TOKEN);
+    let url = format!("youlmk://{TOKEN}?image=yes&url=https://e.com&url_label=View%20run%20and%20more%20text%20here&group=g&failure=crit&info=l");
     let ctx = NotifyContext { body: "B".into(), notify_type: NotifyType::Failure, ..Default::default() };
     let (ok, requests) = send_one(&url, &ctx).await;
     assert!(ok);
@@ -426,22 +426,22 @@ mod tests {
     for (notify_type, expected) in [(NotifyType::Info, "normal"), (NotifyType::Success, "normal"), (NotifyType::Warning, "high"), (NotifyType::Failure, "high")]
     {
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), notify_type, ..Default::default() };
-      let (_, requests) = send_one(&format!("youlmk://{}", TOKEN), &ctx).await;
+      let (_, requests) = send_one(&format!("youlmk://{TOKEN}"), &ctx).await;
       assert_eq!(body(&requests[0])["priority"], expected);
     }
 
     // Per-type overrides, and a forced priority beats them
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), notify_type: NotifyType::Success, ..Default::default() };
-    let (_, requests) = send_one(&format!("youlmk://{}?success=crit", TOKEN), &ctx).await;
+    let (_, requests) = send_one(&format!("youlmk://{TOKEN}?success=crit"), &ctx).await;
     assert_eq!(body(&requests[0])["priority"], "critical");
-    let (_, requests) = send_one(&format!("youlmk://{}?success=crit&priority=low", TOKEN), &ctx).await;
+    let (_, requests) = send_one(&format!("youlmk://{TOKEN}?success=crit&priority=low"), &ctx).await;
     assert_eq!(body(&requests[0])["priority"], "low");
   }
 
   #[tokio::test]
   async fn test_send_label_needs_link() {
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
-    let (_, requests) = send_one(&format!("youlmk://{}?url_label=View", TOKEN), &ctx).await;
+    let (_, requests) = send_one(&format!("youlmk://{TOKEN}?url_label=View"), &ctx).await;
     let payload = body(&requests[0]);
     assert!(payload.get("url").is_none());
     assert!(payload.get("url_label").is_none());
@@ -451,7 +451,7 @@ mod tests {
   async fn test_send_image_disabled_by_asset() {
     let mut ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     ctx.asset.image_url_mask = Some(String::new());
-    let (_, requests) = send_one(&format!("youlmk://{}?image=yes", TOKEN), &ctx).await;
+    let (_, requests) = send_one(&format!("youlmk://{TOKEN}?image=yes"), &ctx).await;
     assert!(body(&requests[0]).get("image").is_none());
   }
 
@@ -460,11 +460,11 @@ mod tests {
     for status in [401u16, 402, 500, 999, 202] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/notify")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("youlmk://{}", TOKEN)).unwrap();
+      let svc = from_url(&format!("youlmk://{TOKEN}")).unwrap();
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
-    let svc = from_url(&format!("youlmk://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("youlmk://{TOKEN}")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx)).await.unwrap());
   }
@@ -472,7 +472,7 @@ mod tests {
   #[test]
   fn test_blank_option_value_loads() {
     // Upstream trims query values, so a whitespace-only value counts as unset.
-    let url = format!("youlmk://{}?priority=%20", TOKEN);
-    assert!(crate::notify::registry::from_url(&url).is_some(), "Should parse: {}", url);
+    let url = format!("youlmk://{TOKEN}?priority=%20");
+    assert!(crate::notify::registry::from_url(&url).is_some(), "Should parse: {url}");
   }
 }

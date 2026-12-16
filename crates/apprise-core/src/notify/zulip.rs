@@ -106,7 +106,7 @@ impl Notify for Zulip {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let base = service_base(&format!("https://{}.{}", self.organization, self.hostname));
-    let url = format!("{}/api/v1/messages", base);
+    let url = format!("{base}/api/v1/messages");
     let auth_user = format!("{}-bot@{}.{}", self.botname, self.organization, self.hostname);
     let client = build_client(self.verify_certificate)?;
 
@@ -180,7 +180,7 @@ mod tests {
       format!("zulip://botname@apprise/{}/user@example.com/user2@example.com", token),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -191,14 +191,14 @@ mod tests {
     let bad_bot = format!("zulip://....@apprise/{}", "a".repeat(32));
     let urls: Vec<&str> = vec!["zulip://", "zulip://:@/", "zulip://apprise", "zulip://botname@apprise", &short_tok, &long_tok, &bad_bot];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
     let token = "a".repeat(32);
-    let z = parse_zulip(&format!("zulip://my-bot@apprise.example.org/{}/user@example.com/%23chan?to=y,x", token));
+    let z = parse_zulip(&format!("zulip://my-bot@apprise.example.org/{token}/user@example.com/%23chan?to=y,x"));
     assert_eq!(z.botname, "my");
     assert_eq!(z.organization, "apprise");
     assert_eq!(z.hostname, "example.org");
@@ -206,12 +206,12 @@ mod tests {
     assert_eq!(z.targets, vec!["#chan", "user@example.com", "x", "y"]);
 
     // Defaults: zulipchat.com and the general stream
-    let z = parse_zulip(&format!("zulip://botname@apprise/{}", token));
+    let z = parse_zulip(&format!("zulip://botname@apprise/{token}"));
     assert_eq!(z.hostname, "zulipchat.com");
     assert_eq!(z.targets, vec!["general"]);
 
     // ?to= also splits on # and /
-    let z = parse_zulip(&format!("zulip://botname@apprise/?token={}&to=%23a/b", token));
+    let z = parse_zulip(&format!("zulip://botname@apprise/?token={token}&to=%23a/b"));
     assert_eq!(z.targets, vec!["a", "b"]);
   }
 
@@ -223,7 +223,7 @@ mod tests {
     Mock::given(method("POST"))
       .and(path("/api/v1/messages"))
       .and(header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8"))
-      .and(header("Authorization", format!("Basic {}", auth).as_str()))
+      .and(header("Authorization", format!("Basic {auth}").as_str()))
       .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({"result": "success"})))
       .expect(2)
       .mount(&server)

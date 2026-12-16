@@ -224,7 +224,7 @@ impl SimplePush {
     let qsd = |k: &str| url.get(k).filter(|v| !v.is_empty()).map(unquote);
     let password = qsd("password").or_else(|| url.user.clone()).filter(|p| !p.is_empty());
 
-    let flag = |k: &str| url.get(k).filter(|v| !v.is_empty()).map(parse_bool).unwrap_or(false);
+    let flag = |k: &str| url.get(k).filter(|v| !v.is_empty()).is_some_and(parse_bool);
     let broadcast = flag("broadcast");
     let shared = flag("shared");
 
@@ -313,7 +313,7 @@ impl SimplePush {
     };
 
     // Links are separated by whitespace; a URL never contains any
-    let links: Vec<String> = qsd("links").map(|l| l.split_whitespace().map(str::to_string).collect()).unwrap_or_default();
+    let links: Vec<String> = qsd("links").map_or_default(|l| l.split_whitespace().map(str::to_string).collect());
     if links.len() > LINKS_MAX {
       tracing::warn!("At most {} Simplepush links can be specified.", LINKS_MAX);
       return None;
@@ -359,7 +359,7 @@ impl SimplePush {
   fn error_message(status: reqwest::StatusCode, body: &[u8]) -> String {
     let msg = serde_json::from_slice::<Value>(body).ok().and_then(|v| v.get("msg").and_then(Value::as_str).filter(|m| !m.is_empty()).map(str::to_string));
     match msg.or_else(|| status.canonical_reason().map(str::to_string)) {
-      Some(msg) => format!("{}, ", msg),
+      Some(msg) => format!("{msg}, "),
       None => String::new(),
     }
   }
@@ -496,7 +496,7 @@ impl SimplePush {
   async fn create_task(&self, client: &reqwest::Client, payload: &Value, target: Option<&str>) -> Option<serde_json::Map<String, Value>> {
     let (name, value) = self.auth_header();
     let url = format!("{}/v1/tasks/json", service_base("https://api.simplepu.sh"));
-    let to = target.map(|t| format!(" to {}", t)).unwrap_or_default();
+    let to = target.map_or_default(|t| format!(" to {t}"));
     tracing::debug!("Simplepush POST URL: {} (cert_verify={})", url, self.verify_certificate);
 
     let body = serde_json::to_vec(payload).ok()?;
@@ -528,7 +528,7 @@ impl SimplePush {
     let (name, value) = self.auth_header();
     let base = service_base("https://api.simplepu.sh");
     let step = |step: &'static str| {
-      let url = format!("{}/v1/attachments/{}/{}", base, attachment_id, step);
+      let url = format!("{base}/v1/attachments/{attachment_id}/{step}");
       let request = client.post(url).header("User-Agent", APP_ID).header(name, value.clone());
       async move {
         crate::notify::throttle().await;
@@ -775,7 +775,7 @@ mod tests {
   const MASTER_KEY: &str = "9g21kyfkj0gn/gllmJEtXYvUqV/BFDdcZ/wrc2qrQ0E=";
 
   fn spi() -> String {
-    format!("spi_cred.{}", SEED)
+    format!("spi_cred.{SEED}")
   }
 
   fn spush(url: &str) -> SimplePush {
@@ -816,12 +816,12 @@ mod tests {
       format!("spush://{}/?broadcast=yes", spi),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
 
     // A password needs encryption support
     for url in [format!("spush://secret@{}/alerts", "E".repeat(14)), format!("spush://{}/alerts?password=secret", "E".repeat(14))] {
-      assert_eq!(from_url(&url).is_some(), sodium::AVAILABLE, "{}", url);
+      assert_eq!(from_url(&url).is_some(), sodium::AVAILABLE, "{url}");
     }
   }
 
@@ -854,7 +854,7 @@ mod tests {
       "spush://spi_cred.A/site".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -863,7 +863,7 @@ mod tests {
     for (value, expected) in
       [("1", 1), ("5", 5), ("minimal", 1), ("low", 2), ("default", 3), ("normal", 3), ("High", 4), ("critical", 5), ("emergency", 5), ("max", 5)]
     {
-      assert_eq!(spush(&format!("spush://token123?priority={}", value)).priority, Some(expected), "{}", value);
+      assert_eq!(spush(&format!("spush://token123?priority={value}")).priority, Some(expected), "{value}");
     }
     let obj = spush("spush://token123/b/a/a?to=d%20c&links=https://a.example%20%20https://b.example&sptag=%20db%20");
     // Path targets keep their order (and repeats); to= entries are sorted
@@ -1001,7 +1001,7 @@ mod tests {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/v1/tasks/json")).respond_with(ResponseTemplate::new(status).set_body_string(body)).expect(2).mount(&server).await;
       let svc = from_url("spush://token123/a/b").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
     // An unreadable success response still counts as sent
     let server = MockServer::builder().start().await;

@@ -95,7 +95,7 @@ fn find_placeholder_re(data: &str, from: usize) -> Option<(String, usize, usize)
   while let Some(p) = data.get(i..).and_then(|r| r.find(INLINE_PLACEHOLDER_PREFIX)) {
     let at = i + p;
     let rest = &data[at + INLINE_PLACEHOLDER_PREFIX.len()..];
-    let digits = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
     if digits > 0 && rest[digits..].starts_with(ETX) {
       return Some((rest[..digits].to_string(), at, at + INLINE_PLACEHOLDER_PREFIX.len() + digits + 1));
     }
@@ -109,7 +109,7 @@ impl Inline<'_> {
 
   fn stash_node(&mut self, node: Stashed) -> String {
     let id = format!("{:04}", self.stash.len());
-    let placeholder = format!("{}{}{}", INLINE_PLACEHOLDER_PREFIX, id, ETX);
+    let placeholder = format!("{INLINE_PLACEHOLDER_PREFIX}{id}{ETX}");
     self.stash.insert(id, node);
     placeholder
   }
@@ -434,7 +434,7 @@ impl Inline<'_> {
     match pat {
       Pat::Backtick => {
         if let Some((a, z)) = m.group {
-          let escaped = format!("{}92{}", STX, ETX);
+          let escaped = format!("{STX}92{ETX}");
           return Handled::Node(Some(Stashed::Str(data[a..z].replace("\\\\", &escaped))), m.start, m.end);
         }
         // Python's arithmetic here is on characters.
@@ -553,12 +553,12 @@ impl Inline<'_> {
         let letters: String = email
           .chars()
           .map(|c| match codepoint2name(c as u32) {
-            Some(name) => format!("{}{};", AMP_SUBSTITUTE, name),
+            Some(name) => format!("{AMP_SUBSTITUTE}{name};"),
             None => format!("{}#{};", AMP_SUBSTITUTE, c as u32),
           })
           .collect();
         self.md.tree.nodes[el].text = Some(Text::atomic(letters));
-        let mailto: String = format!("mailto:{}", email).chars().map(|c| format!("{}#{};", AMP_SUBSTITUTE, c as u32)).collect();
+        let mailto: String = format!("mailto:{email}").chars().map(|c| format!("{}#{};", AMP_SUBSTITUTE, c as u32)).collect();
         self.md.tree.set_attr(el, "href", mailto);
         Handled::Node(Some(Stashed::El(el)), m.start, m.end)
       }
@@ -595,7 +595,7 @@ impl Inline<'_> {
   /// `HtmlInlineProcessor.unescape`: expand placeholders back to markup.
   fn html_unescape(&self, text: &str) -> String {
     self.expand_placeholders(text, |this, node| match node {
-      Stashed::Str(s) => format!("\\{}", s),
+      Stashed::Str(s) => format!("\\{s}"),
       Stashed::El(id) => this.html_unescape(&serialize(&this.md.tree, *id)),
     })
   }
@@ -849,7 +849,7 @@ fn find_code_spans(start: usize, b: &[char]) -> Option<(usize, usize)> {
 fn autolink_at(data: &str, at: usize) -> Option<usize> {
   let b = data.as_bytes();
   let mut p = at + 1;
-  let lower = |i: usize| b.get(i).map(|c| c.to_ascii_lowercase());
+  let lower = |i: usize| b.get(i).map(u8::to_ascii_lowercase);
   if lower(p) == Some(b'f') {
     p += 1;
   } else if lower(p) == Some(b'h') && lower(p + 1) == Some(b't') {
@@ -932,7 +932,7 @@ fn html_at(data: &str, at: usize) -> Option<usize> {
   if b.get(p) == Some(&b'/') {
     p += 1;
   }
-  if !b.get(p).is_some_and(|c| c.is_ascii_alphabetic()) {
+  if !b.get(p).is_some_and(u8::is_ascii_alphabetic) {
     return None;
   }
   p += 1;

@@ -11,7 +11,7 @@ use crate::utils::format::smart_split;
 // Upstream's limits, with room for unoptimized test builds.
 fn assert_fast(start: Instant, limit_secs: u64) {
   let elapsed = start.elapsed();
-  assert!(elapsed < Duration::from_secs(limit_secs * 3), "took {:?}", elapsed);
+  assert!(elapsed < Duration::from_secs(limit_secs * 3), "took {elapsed:?}");
 }
 
 #[test]

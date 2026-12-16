@@ -32,7 +32,7 @@ fn test_valid_urls() {
     "xmpp://me:@example.com/a",
     "xmpp://me@example.com/a",
   ] {
-    assert!(from_url(url).is_some(), "Should parse: {}", url);
+    assert!(from_url(url).is_some(), "Should parse: {url}");
   }
 }
 
@@ -47,7 +47,7 @@ fn test_invalid_urls() {
     "xmpp://me:pass@/a",
     "xmpp://me:pass@example.com:garbage/a",
   ] {
-    assert!(from_url(url).is_none(), "Should not parse: {}", url);
+    assert!(from_url(url).is_none(), "Should not parse: {url}");
   }
 }
 
@@ -199,13 +199,12 @@ const FEATURES_BIND: &str = "<bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'/>";
 
 async fn header<S: XmppStream>(link: &mut Link<S>, record: &mut Record, features: &str) {
   match link.event().await.unwrap() {
-    Event::StreamOpen(attrs) => record.stream_to.push(attrs.iter().find(|(k, _)| k == "to").map(|(_, v)| v.clone()).unwrap_or_default()),
-    other => panic!("expected a stream header, got {:?}", other),
+    Event::StreamOpen(attrs) => record.stream_to.push(attrs.iter().find(|(k, _)| k == "to").map_or_default(|(_, v)| v.clone())),
+    other => panic!("expected a stream header, got {other:?}"),
   }
   link
     .write(&format!(
-      "<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' id='s1' from='example.com' version='1.0'><stream:features>{}</stream:features>",
-      features
+      "<?xml version='1.0'?><stream:stream xmlns='jabber:client' xmlns:stream='http://etherx.jabber.org/streams' id='s1' from='example.com' version='1.0'><stream:features>{features}</stream:features>"
     ))
     .await
     .unwrap();
@@ -214,10 +213,10 @@ async fn header<S: XmppStream>(link: &mut Link<S>, record: &mut Record, features
 /// Server side of SASL. Returns whether the login succeeded.
 async fn server_auth<S: XmppStream>(link: &mut Link<S>, cfg: &ServerConfig, record: &mut Record, exporter: Option<Vec<u8>>) -> bool {
   let auth = link.stanza().await.unwrap();
-  assert!(auth.is("auth"), "{:?}", auth);
+  assert!(auth.is("auth"), "{auth:?}");
   record.mechanism = auth.attr("mechanism").unwrap().to_string();
   let payload = B64.decode(auth.text.trim()).unwrap();
-  let fail = |text: &str| format!("<failure xmlns='{}'><not-authorized/><text>{}</text></failure>", NS_SASL, text);
+  let fail = |text: &str| format!("<failure xmlns='{NS_SASL}'><not-authorized/><text>{text}</text></failure>");
   if let Some(text) = cfg.failure {
     link.write(&fail(text)).await.unwrap();
     return false;
@@ -225,7 +224,7 @@ async fn server_auth<S: XmppStream>(link: &mut Link<S>, cfg: &ServerConfig, reco
   if record.mechanism == "PLAIN" {
     record.plain = payload.clone();
     let ok = payload == format!("\0me\0{}", cfg.password).as_bytes();
-    link.write(&if ok { format!("<success xmlns='{}'/>", NS_SASL) } else { fail("bad password") }).await.unwrap();
+    link.write(&if ok { format!("<success xmlns='{NS_SASL}'/>") } else { fail("bad password") }).await.unwrap();
     return ok;
   }
 
@@ -234,7 +233,7 @@ async fn server_auth<S: XmppStream>(link: &mut Link<S>, cfg: &ServerConfig, reco
   let (flag, rest) = client_first.split_once(',').unwrap();
   record.gs2_flag = flag.to_string();
   let bare = rest.split_once(',').unwrap().1.to_string();
-  let gs2_header = format!("{},,", flag);
+  let gs2_header = format!("{flag},,");
   let nonce = bare.split(',').find_map(|i| i.strip_prefix("r=")).unwrap().to_string();
   let salt = b"NaCl-salt";
   let server_first = format!("r={}server,s={},i=4096", nonce, B64.encode(salt));
@@ -249,7 +248,7 @@ async fn server_auth<S: XmppStream>(link: &mut Link<S>, cfg: &ServerConfig, reco
     expected_binding.extend_from_slice(&exporter.unwrap_or_default());
   }
 
-  let auth_message = format!("{},{},{}", bare, server_first, without_proof);
+  let auth_message = format!("{bare},{server_first},{without_proof}");
   let salted = hash.hi(cfg.password.as_bytes(), salt, 4096, &std::sync::atomic::AtomicBool::new(false)).unwrap();
   let client_key = hash.hmac(&salted, b"Client Key");
   let signature = hash.hmac(&hash.hash(&client_key), auth_message.as_bytes());
@@ -278,10 +277,10 @@ async fn serve_session<S: XmppStream>(link: &mut Link<S>, record: &mut Record) {
     };
     let id = stanza.attr("id").unwrap_or("").to_string();
     if stanza.is("iq") && stanza.child("bind").is_some() {
-      let reply = format!("<iq type='result' id='{}'><bind xmlns='{}'><jid>me@example.com/srv1</jid></bind></iq>", id, NS_BIND);
+      let reply = format!("<iq type='result' id='{id}'><bind xmlns='{NS_BIND}'><jid>me@example.com/srv1</jid></bind></iq>");
       link.write(&reply).await.unwrap();
     } else if stanza.is("iq") {
-      link.write(&format!("<iq type='result' id='{}'/>", id)).await.unwrap();
+      link.write(&format!("<iq type='result' id='{id}'/>")).await.unwrap();
     } else if stanza.is("presence")
       && let Some(to) = stanza.attr("to")
     {
@@ -317,28 +316,24 @@ async fn xmpp_server(cfg: ServerConfig) -> (u16, tokio::task::JoinHandle<Record>
   let handle = tokio::spawn(async move {
     let mut record = Record::default();
     let tcp = accept_client(&listener).await;
-    let mechanisms: String = cfg.mechanisms.iter().map(|m| format!("<mechanism>{}</mechanism>", m)).collect();
-    let cb = cfg
-      .cb_types
-      .as_ref()
-      .map(|t| {
-        format!(
-          "<sasl-channel-binding xmlns='{}'>{}</sasl-channel-binding>",
-          NS_SASL_CB,
-          t.iter().map(|t| format!("<channel-binding type='{}'/>", t)).collect::<String>()
-        )
-      })
-      .unwrap_or_default();
-    let auth_features = format!("<mechanisms xmlns='{}'>{}</mechanisms>{}", NS_SASL, mechanisms, cb);
+    let mechanisms: String = cfg.mechanisms.iter().map(|m| format!("<mechanism>{m}</mechanism>")).collect();
+    let cb = cfg.cb_types.as_ref().map_or_default(|t| {
+      format!(
+        "<sasl-channel-binding xmlns='{}'>{}</sasl-channel-binding>",
+        NS_SASL_CB,
+        t.iter().map(|t| format!("<channel-binding type='{t}'/>")).collect::<String>()
+      )
+    });
+    let auth_features = format!("<mechanisms xmlns='{NS_SASL}'>{mechanisms}</mechanisms>{cb}");
 
     let tls = if cfg.direct_tls {
       true
     } else if cfg.starttls {
       let mut plain = Link::new(tcp);
-      header(&mut plain, &mut record, &format!("<starttls xmlns='{}'><required/></starttls>", NS_TLS)).await;
+      header(&mut plain, &mut record, &format!("<starttls xmlns='{NS_TLS}'><required/></starttls>")).await;
       let Ok(starttls) = plain.stanza().await else { return record };
       assert!(starttls.is("starttls"));
-      plain.write(&format!("<proceed xmlns='{}'/>", NS_TLS)).await.unwrap();
+      plain.write(&format!("<proceed xmlns='{NS_TLS}'/>")).await.unwrap();
       return serve_tls(plain.stream, cfg, record, &auth_features).await;
     } else {
       false
@@ -368,8 +363,8 @@ async fn serve_tls(tcp: TcpStream, cfg: ServerConfig, mut record: Record, auth_f
   if !server_auth(&mut link, &cfg, &mut record, exporter).await {
     return record;
   }
-  let session = if cfg.session_required { format!("<session xmlns='{}'/>", NS_SESSION) } else { String::new() };
-  header(&mut link, &mut record, &format!("{}{}", FEATURES_BIND, session)).await;
+  let session = if cfg.session_required { format!("<session xmlns='{NS_SESSION}'/>") } else { String::new() };
+  header(&mut link, &mut record, &format!("{FEATURES_BIND}{session}")).await;
   log.lock().unwrap().clear();
   serve_session(&mut link, &mut record).await;
   record.raw = String::from_utf8_lossy(&log.lock().unwrap()).into_owned();
@@ -389,7 +384,7 @@ async fn test_send_starttls_scram_plus() {
   let (port, server) = xmpp_server(ServerConfig::default()).await;
   // The connection goes to ?xmpp=, while the stream and TLS name the JID's
   // domain
-  let svc = from_url(&format!("xmpps://me:secret@example.com:{}/a@example.com?xmpp=127.0.0.1&verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@example.com:{port}/a@example.com?xmpp=127.0.0.1&verify=no")).unwrap();
   assert!(svc.send(&ctx("Title", "Body & <more>")).await.unwrap());
 
   let record = server.await.unwrap();
@@ -417,7 +412,7 @@ async fn test_send_starttls_scram_plus() {
 #[tokio::test]
 async fn test_send_scramplus_disabled() {
   let (port, server) = xmpp_server(ServerConfig::default()).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no&scramplus=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no&scramplus=no")).unwrap();
   assert!(svc.send(&ctx("", "Body")).await.unwrap());
   let record = server.await.unwrap();
   assert_eq!(record.mechanism, "SCRAM-SHA-256");
@@ -432,7 +427,7 @@ async fn test_send_scram_without_plus_offered() {
   // Channel binding is possible but the server offers no -PLUS: 'y'
   let cfg = ServerConfig { mechanisms: vec!["SCRAM-SHA-1", "PLAIN"], ..Default::default() };
   let (port, server) = xmpp_server(cfg).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no")).unwrap();
   assert!(svc.send(&ctx("", "Body")).await.unwrap());
   let record = server.await.unwrap();
   assert_eq!((record.mechanism.as_str(), record.gs2_flag.as_str()), ("SCRAM-SHA-1", "y"));
@@ -441,7 +436,7 @@ async fn test_send_scram_without_plus_offered() {
   // XEP-0440 without tls-exporter rules out SCRAM-PLUS
   let cfg = ServerConfig { cb_types: Some(vec!["tls-server-end-point"]), ..Default::default() };
   let (port, server) = xmpp_server(cfg).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no")).unwrap();
   assert!(svc.send(&ctx("", "Body")).await.unwrap());
   let record = server.await.unwrap();
   assert_eq!((record.mechanism.as_str(), record.gs2_flag.as_str()), ("SCRAM-SHA-256", "n"));
@@ -451,7 +446,7 @@ async fn test_send_scram_without_plus_offered() {
 async fn test_send_direct_tls_plain_with_options() {
   let cfg = ServerConfig { starttls: false, direct_tls: true, mechanisms: vec!["PLAIN"], session_required: true, ..Default::default() };
   let (port, server) = xmpp_server(cfg).await;
-  let url = format!("xmpp://me%2Fphone:secret@127.0.0.1:{}/%23room@conference.example.com/bob?mode=tls&verify=no&subject=yes&roster=yes&name=Bot_1", port);
+  let url = format!("xmpp://me%2Fphone:secret@127.0.0.1:{port}/%23room@conference.example.com/bob?mode=tls&verify=no&subject=yes&roster=yes&name=Bot_1");
   let svc = from_url(&url).unwrap();
   assert_eq!(svc.title_maxlen(), 250);
   assert!(svc.send(&ctx("Title", "Body")).await.unwrap());
@@ -481,7 +476,7 @@ async fn test_send_direct_tls_plain_with_options() {
 #[tokio::test]
 async fn test_send_without_targets_messages_self() {
   let (port, server) = xmpp_server(ServerConfig::default()).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}?verify=no")).unwrap();
   assert!(svc.send(&ctx("", "Body")).await.unwrap());
   let record = server.await.unwrap();
   assert_eq!(record.stanzas.last().unwrap().attr("to"), Some("me@127.0.0.1"));
@@ -490,7 +485,7 @@ async fn test_send_without_targets_messages_self() {
 #[tokio::test]
 async fn test_send_keepalive_reuses_session() {
   let (port, server) = xmpp_server(ServerConfig::default()).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no&keepalive=yes", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no&keepalive=yes")).unwrap();
   assert!(svc.send(&ctx("", "one")).await.unwrap());
   assert!(svc.send(&ctx("", "two")).await.unwrap());
   drop(svc);
@@ -506,18 +501,18 @@ async fn test_send_keepalive_reuses_session() {
 async fn test_send_authentication_failures() {
   let cfg = ServerConfig { failure: Some("Invalid channel binding"), ..Default::default() };
   let (port, server) = xmpp_server(cfg).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
   assert!(server.await.unwrap().stanzas.is_empty());
 
   let (port, server) = xmpp_server(ServerConfig { mechanisms: vec!["PLAIN"], ..Default::default() }).await;
-  let svc = from_url(&format!("xmpps://me:wrong@127.0.0.1:{}/a?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:wrong@127.0.0.1:{port}/a?verify=no")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
   assert!(server.await.unwrap().stanzas.is_empty());
 
   // No mechanism we can use
   let (port, _server) = xmpp_server(ServerConfig { mechanisms: vec!["DIGEST-MD5"], ..Default::default() }).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
 }
 
@@ -525,13 +520,13 @@ async fn test_send_authentication_failures() {
 async fn test_send_refuses_plaintext_login() {
   // xmpp:// is plaintext; credentials are never sent in the clear
   let (port, server) = xmpp_server(ServerConfig { starttls: false, ..Default::default() }).await;
-  let svc = from_url(&format!("xmpp://me:secret@127.0.0.1:{}/a", port)).unwrap();
+  let svc = from_url(&format!("xmpp://me:secret@127.0.0.1:{port}/a")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
   assert_eq!(server.await.unwrap().mechanism, "");
 
   // STARTTLS mode against a server that does not offer it
   let (port, server) = xmpp_server(ServerConfig { starttls: false, ..Default::default() }).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
   assert_eq!(server.await.unwrap().mechanism, "");
 }
@@ -540,14 +535,14 @@ async fn test_send_refuses_plaintext_login() {
 async fn test_send_tls_verification() {
   // The self-signed test certificate fails verification
   let (port, server) = xmpp_server(ServerConfig::default()).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
   assert!(server.await.unwrap().mechanism.is_empty());
 
   // Port 1 is privileged, so no test can be listening on it; a port
   // freed by dropping a listener may be taken by another test meanwhile.
   let port = 1;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a")).unwrap();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
 }
 
@@ -565,7 +560,7 @@ fn test_send_scram_iteration_count_bounded_by_timeout() {
       let server = tokio::spawn(async move {
         let tcp = accept_client(&listener).await;
         let mut link = Link::new(crate::utils::socket::test_tls_acceptor().accept(tcp).await.unwrap());
-        header(&mut link, &mut Record::default(), &format!("<mechanisms xmlns='{}'><mechanism>SCRAM-SHA-1</mechanism></mechanisms>", NS_SASL)).await;
+        header(&mut link, &mut Record::default(), &format!("<mechanisms xmlns='{NS_SASL}'><mechanism>SCRAM-SHA-1</mechanism></mechanisms>")).await;
         let auth = link.stanza().await.unwrap();
         let client_first = String::from_utf8(B64.decode(auth.text.trim()).unwrap()).unwrap();
         let nonce = client_first.split("r=").nth(1).unwrap().to_string();
@@ -574,7 +569,7 @@ fn test_send_scram_iteration_count_bounded_by_timeout() {
         // Hold the connection until the client gives up
         let _ = link.event().await;
       });
-      let mut svc = parse(&format!("xmpps://me:secret@127.0.0.1:{}/a?mode=tls&verify=no", port)).unwrap();
+      let mut svc = parse(&format!("xmpps://me:secret@127.0.0.1:{port}/a?mode=tls&verify=no")).unwrap();
       svc.timeout = Duration::from_millis(300);
       let sent = svc.send(&ctx("", "Body")).await.unwrap();
       server.abort();
@@ -634,15 +629,15 @@ fn test_static_details() {
 /// base64. Upstream (slixmpp) logs the stanzas whole at DEBUG.
 #[test]
 fn test_loggable_hides_sasl_payloads() {
-  let auth = format!("<auth xmlns='{}' mechanism='PLAIN'>AG1lAHNlY3JldA==</auth>", NS_SASL);
-  assert_eq!(loggable(&auth), format!("<auth xmlns='{}' mechanism='PLAIN'>[16 bytes]</auth>", NS_SASL));
+  let auth = format!("<auth xmlns='{NS_SASL}' mechanism='PLAIN'>AG1lAHNlY3JldA==</auth>");
+  assert_eq!(loggable(&auth), format!("<auth xmlns='{NS_SASL}' mechanism='PLAIN'>[16 bytes]</auth>"));
   for name in ["response", "challenge", "success"] {
-    let stanza = format!("<{0} xmlns='{1}'>cj1hYmMscD14eXo=</{0}>", name, NS_SASL);
-    assert_eq!(loggable(&stanza), format!("<{0} xmlns='{1}'>[16 bytes]</{0}>", name, NS_SASL));
+    let stanza = format!("<{name} xmlns='{NS_SASL}'>cj1hYmMscD14eXo=</{name}>");
+    assert_eq!(loggable(&stanza), format!("<{name} xmlns='{NS_SASL}'>[16 bytes]</{name}>"));
   }
   // An empty response or success has nothing to hide
-  assert_eq!(loggable(&format!("<response xmlns='{}'></response>", NS_SASL)), format!("<response xmlns='{}'>[0 bytes]</response>", NS_SASL));
-  assert_eq!(loggable(&format!("<success xmlns='{}'/>", NS_SASL)), format!("<success xmlns='{}'/>", NS_SASL));
+  assert_eq!(loggable(&format!("<response xmlns='{NS_SASL}'></response>")), format!("<response xmlns='{NS_SASL}'>[0 bytes]</response>"));
+  assert_eq!(loggable(&format!("<success xmlns='{NS_SASL}'/>")), format!("<success xmlns='{NS_SASL}'/>"));
   // A prefixed or unfinished element is still cut
   assert_eq!(loggable("<sasl:auth mechanism='PLAIN'>AG1lAHNlY3JldA==</sasl:auth>"), "<sasl:auth mechanism='PLAIN'>[16 bytes]</sasl:auth>");
   assert_eq!(loggable("<auth mechanism='PLAIN'>AG1lAHNl"), "<auth mechanism='PLAIN'>[8 bytes]</auth>");
@@ -658,12 +653,12 @@ fn test_loggable_hides_sasl_payloads() {
 #[tokio::test]
 async fn test_trace_log_hides_plain_payload() {
   let (port, server) = xmpp_server(ServerConfig { mechanisms: vec!["PLAIN"], ..Default::default() }).await;
-  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{}/a?verify=no", port)).unwrap();
+  let svc = from_url(&format!("xmpps://me:secret@127.0.0.1:{port}/a?verify=no")).unwrap();
   let (sent, logs) = crate::test_logs::capture(tracing::Level::TRACE, svc.send(&ctx("", "Body"))).await;
   assert!(sent.unwrap());
   assert_eq!(server.await.unwrap().plain, b"\0me\0secret");
 
-  assert!(logs.contains(&format!("XMPP SEND: <auth xmlns='{}' mechanism='PLAIN'>[16 bytes]</auth>", NS_SASL)), "{}", logs);
+  assert!(logs.contains(&format!("XMPP SEND: <auth xmlns='{NS_SASL}' mechanism='PLAIN'>[16 bytes]</auth>")), "{}", logs);
   assert!(!logs.contains("AG1lAHNlY3JldA=="), "{}", logs);
   assert!(!logs.contains("secret"), "{}", logs);
 }
@@ -689,7 +684,7 @@ async fn test_send_fails_on_endless_stanza() {
     }
     sent
   });
-  let mut svc = parse(&format!("xmpp://me:secret@127.0.0.1:{}/a?mode=none", port)).unwrap();
+  let mut svc = parse(&format!("xmpp://me:secret@127.0.0.1:{port}/a?mode=none")).unwrap();
   svc.timeout = Duration::from_secs(20);
   let start = Instant::now();
   assert!(!svc.send(&ctx("", "Body")).await.unwrap());
@@ -697,5 +692,5 @@ async fn test_send_fails_on_endless_stanza() {
   // The client hung up after about one stanza's worth, plus what the
   // socket buffers held
   let sent = server.await.unwrap();
-  assert!(sent < 16 * MAX_STANZA_LEN, "the server sent {} bytes", sent);
+  assert!(sent < 16 * MAX_STANZA_LEN, "the server sent {sent} bytes");
 }

@@ -98,10 +98,10 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["glib://", "glib://_/", "gio://", "glib://?image=yes", "glib://?urgency=high", "gio://?priority=low", "glib://_/?x=0&y=0"] {
-      assert!(parse(url).is_some(), "should load: {}", url);
+      assert!(parse(url).is_some(), "should load: {url}");
     }
     for url in ["glib://?x=invalid&y=1", "glib://?y=5", "dbus://"] {
-      assert!(parse(url).is_none(), "should not load: {}", url);
+      assert!(parse(url).is_none(), "should not load: {url}");
     }
     let d = parse("glib://?urgency=high").unwrap();
     assert_eq!(d.urgency, 2);

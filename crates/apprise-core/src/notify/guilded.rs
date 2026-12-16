@@ -48,7 +48,7 @@ mod tests {
   fn test_invalid_urls() {
     let no_token = format!("guilded://{}", "i".repeat(24));
     for url in ["guilded://", "guilded://:@/", no_token.as_str(), "guilded://%20%20/token", "guilded://id/%20%20"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -68,7 +68,7 @@ mod tests {
       format!("https://media.guilded.gg/webhooks/{}/{}", "0".repeat(10), "B".repeat(40)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

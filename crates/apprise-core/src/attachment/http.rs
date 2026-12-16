@@ -42,7 +42,7 @@ impl HttpSource {
       tracing::warn!("Unparseable URL {}.", shown);
       return Err(AttachError::Other(format!("Unparseable URL {shown}.")));
     }
-    let decode = |s: &str| urlencoding::decode(s).map(|c| c.into_owned()).unwrap_or_else(|_| s.to_string());
+    let decode = |s: &str| urlencoding::decode(s).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| s.to_string());
     let user = Some(decode(url.username())).filter(|u| !u.is_empty());
     let password = url.password().map(decode);
     let pairs = parse_query(url.query().unwrap_or(""));
@@ -136,7 +136,7 @@ impl HttpSource {
       }
       data.extend_from_slice(&chunk);
     }
-    let path_name = urlencoding::decode(basename(self.url.path())).map(|n| n.into_owned()).unwrap_or_default();
+    let path_name = urlencoding::decode(basename(self.url.path())).map_or_default(std::borrow::Cow::into_owned);
     let detected = disposition.unwrap_or(path_name);
     let mime_type =
       self.mime.clone().or(content_type).or_else(|| guess_mime(self.name.as_deref().unwrap_or(&detected))).unwrap_or_else(|| UNKNOWN_MIMETYPE.to_string());

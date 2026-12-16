@@ -117,7 +117,7 @@ impl Notify for Zoom {
     let base = format!("{}/incoming/hook/{}", service_base("https://inbots.zoom.us"), self.webhook_id);
     let client = build_client(self.verify_certificate)?;
     let req = client.post(match self.mode {
-      ZoomMode::Full => format!("{}?format=full", base),
+      ZoomMode::Full => format!("{base}?format=full"),
       ZoomMode::Simple => base,
     });
     let req = req.header("User-Agent", APP_ID).header("Authorization", &self.token);
@@ -179,7 +179,7 @@ mod tests {
   /// The POSTs this test sent; other processes probing localhost ports can
   /// reach a mock server too, so anything else is ignored.
   async fn received(server: &MockServer) -> Vec<wiremock::Request> {
-    crate::notify::custom_json::requests_to(server, "POST", &format!("/incoming/hook/{}", WEBHOOK_ID)).await
+    crate::notify::custom_json::requests_to(server, "POST", &format!("/incoming/hook/{WEBHOOK_ID}")).await
   }
 
   const WEBHOOK_ID: &str = "abcHook123";
@@ -192,15 +192,15 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
-      format!("zoom://{}/{}", WEBHOOK_ID, TOKEN),
-      format!("zoom://{}/{}?mode=full", WEBHOOK_ID, TOKEN),
-      format!("zoom://{}/{}?mode=simple", WEBHOOK_ID, TOKEN),
-      format!("zoom://{}/{}?mode=", WEBHOOK_ID, TOKEN),
-      format!("zoom://{}?token={}", WEBHOOK_ID, TOKEN),
-      format!("https://inbots.zoom.us/incoming/hook/{}?token={}", WEBHOOK_ID, TOKEN),
-      format!("https://inbots.zoom.us/incoming/hook/{}/?token={}&mode=simple", WEBHOOK_ID, TOKEN),
+      format!("zoom://{WEBHOOK_ID}/{TOKEN}"),
+      format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=full"),
+      format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=simple"),
+      format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode="),
+      format!("zoom://{WEBHOOK_ID}?token={TOKEN}"),
+      format!("https://inbots.zoom.us/incoming/hook/{WEBHOOK_ID}?token={TOKEN}"),
+      format!("https://inbots.zoom.us/incoming/hook/{WEBHOOK_ID}/?token={TOKEN}&mode=simple"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -209,32 +209,32 @@ mod tests {
     for url in [
       "zoom://".to_string(),
       "zoom://:@/".to_string(),
-      format!("zoom://{}", WEBHOOK_ID),
-      format!("zoom://{}/{}?mode=invalid", WEBHOOK_ID, TOKEN),
-      format!("zoom://bad!id/{}", TOKEN),
+      format!("zoom://{WEBHOOK_ID}"),
+      format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=invalid"),
+      format!("zoom://bad!id/{TOKEN}"),
       // A native URL needs the token in ?token=
-      format!("https://inbots.zoom.us/incoming/hook/{}", WEBHOOK_ID),
-      format!("https://example.com/incoming/hook/{}?token={}", WEBHOOK_ID, TOKEN),
+      format!("https://inbots.zoom.us/incoming/hook/{WEBHOOK_ID}"),
+      format!("https://example.com/incoming/hook/{WEBHOOK_ID}?token={TOKEN}"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_parse_fields() {
-    let obj = parse(&format!("zoom://{}/{}", WEBHOOK_ID, TOKEN)).unwrap();
+    let obj = parse(&format!("zoom://{WEBHOOK_ID}/{TOKEN}")).unwrap();
     assert_eq!(obj.webhook_id, WEBHOOK_ID);
     assert_eq!(obj.token, TOKEN);
     assert_eq!(obj.mode, ZoomMode::Full);
 
     // ?token= overrides the path token; modes match on any prefix
-    let obj = parse(&format!("zoom://{}/old?token={}&mode=SIM", WEBHOOK_ID, TOKEN)).unwrap();
+    let obj = parse(&format!("zoom://{WEBHOOK_ID}/old?token={TOKEN}&mode=SIM")).unwrap();
     assert_eq!(obj.token, TOKEN);
     assert_eq!(obj.mode, ZoomMode::Simple);
-    assert_eq!(parse(&format!("zoom://{}/{}?mode=f", WEBHOOK_ID, TOKEN)).unwrap().mode, ZoomMode::Full);
+    assert_eq!(parse(&format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=f")).unwrap().mode, ZoomMode::Full);
 
     // The registry converts the native webhook URL
-    let native = format!("https://inbots.zoom.us/incoming/hook/{}?token={}&mode=simple", WEBHOOK_ID, TOKEN);
+    let native = format!("https://inbots.zoom.us/incoming/hook/{WEBHOOK_ID}?token={TOKEN}&mode=simple");
     let obj = parse(&crate::notify::registry::NATIVE_URLS.iter().find_map(|n| (n.convert)(&native)).unwrap()).unwrap();
     assert_eq!(obj.webhook_id, WEBHOOK_ID);
     assert_eq!(obj.token, TOKEN);
@@ -243,7 +243,7 @@ mod tests {
 
   #[test]
   fn test_service_attributes() {
-    let svc = from_url(&format!("zoom://{}/{}", WEBHOOK_ID, TOKEN)).unwrap();
+    let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}")).unwrap();
     assert_eq!(svc.body_maxlen(), 4000);
     assert_eq!(svc.title_maxlen(), 250);
     assert!(svc.overflow_amalgamate_title());
@@ -254,7 +254,7 @@ mod tests {
   async fn test_send_full() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/incoming/hook/{}", WEBHOOK_ID)))
+      .and(path(format!("/incoming/hook/{WEBHOOK_ID}")))
       .and(query_param("format", "full"))
       .and(header("User-Agent", APP_ID))
       .and(header("Authorization", TOKEN))
@@ -265,7 +265,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("zoom://{}/{}", WEBHOOK_ID, TOKEN)).unwrap();
+    let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -274,14 +274,14 @@ mod tests {
   async fn test_send_full_without_title() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/incoming/hook/{}", WEBHOOK_ID)))
+      .and(path(format!("/incoming/hook/{WEBHOOK_ID}")))
       .and(body_json(json!({ "content": { "body": [{ "type": "message", "text": "B" }] } })))
       .respond_with(ResponseTemplate::new(204))
       .expect(1)
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("zoom://{}/{}", WEBHOOK_ID, TOKEN)).unwrap();
+    let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -290,7 +290,7 @@ mod tests {
   async fn test_send_simple() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/incoming/hook/{}", WEBHOOK_ID)))
+      .and(path(format!("/incoming/hook/{WEBHOOK_ID}")))
       .and(header("Authorization", TOKEN))
       .and(body_string("T: B"))
       .respond_with(ResponseTemplate::new(200))
@@ -298,7 +298,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("zoom://{}/{}?mode=simple", WEBHOOK_ID, TOKEN)).unwrap();
+    let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=simple")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
@@ -312,14 +312,14 @@ mod tests {
   async fn test_send_simple_without_title() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/incoming/hook/{}", WEBHOOK_ID)))
+      .and(path(format!("/incoming/hook/{WEBHOOK_ID}")))
       .and(body_string("B"))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("zoom://{}/{}?mode=simple", WEBHOOK_ID, TOKEN)).unwrap();
+    let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=simple")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -330,16 +330,16 @@ mod tests {
       for status in [401u16, 500, 999] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
-          .and(path(format!("/incoming/hook/{}", WEBHOOK_ID)))
+          .and(path(format!("/incoming/hook/{WEBHOOK_ID}")))
           .respond_with(ResponseTemplate::new(status))
           .expect(1)
           .mount(&server)
           .await;
-        let svc = from_url(&format!("zoom://{}/{}?mode={}", WEBHOOK_ID, TOKEN, mode)).unwrap();
+        let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode={mode}")).unwrap();
         let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
-        assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "{} {}", mode, status);
+        assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "{mode} {status}");
       }
-      let svc = from_url(&format!("zoom://{}/{}?mode={}", WEBHOOK_ID, TOKEN, mode)).unwrap();
+      let svc = from_url(&format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode={mode}")).unwrap();
       let ctx = NotifyContext { body: "B".into(), ..Default::default() };
       assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx)).await.unwrap());
     }
@@ -348,7 +348,7 @@ mod tests {
   #[test]
   fn test_blank_option_value_loads() {
     // Upstream trims query values, so a whitespace-only value counts as unset.
-    let url = format!("zoom://{}/{}?mode=%20", WEBHOOK_ID, TOKEN);
-    assert!(crate::notify::registry::from_url(&url).is_some(), "Should parse: {}", url);
+    let url = format!("zoom://{WEBHOOK_ID}/{TOKEN}?mode=%20");
+    assert!(crate::notify::registry::from_url(&url).is_some(), "Should parse: {url}");
   }
 }

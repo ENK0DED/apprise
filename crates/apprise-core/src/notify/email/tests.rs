@@ -245,7 +245,7 @@ async fn run_commands<S: AsyncRead + AsyncWrite + Unpin>(
           let mut mac = hmac::Hmac::<md5::Md5>::new_from_slice(config.password.as_bytes()).unwrap();
           mac.update(challenge.as_bytes());
           let expected = hex::encode(mac.finalize().into_bytes());
-          Some((user.to_string(), if digest == expected { config.password.to_string() } else { format!("bad digest {}", digest) }))
+          Some((user.to_string(), if digest == expected { config.password.to_string() } else { format!("bad digest {digest}") }))
         }
         _ => None,
       };
@@ -278,7 +278,7 @@ async fn run_commands<S: AsyncRead + AsyncWrite + Unpin>(
         }
         raw.push_str(&line);
       }
-      mail.text = raw.split("\r\n").map(|l| l.strip_prefix('.').unwrap_or(l)).collect::<Vec<_>>().join("\n");
+      mail.text = raw.split("\r\n").map(|l| l.trim_prefix('.')).collect::<Vec<_>>().join("\n");
       mail.raw = raw;
       let fail = {
         let mut failed = failed_once.lock().unwrap();
@@ -330,8 +330,8 @@ async fn against_verified<F: std::future::Future>(server: &FakeSmtp, fut: F) -> 
 }
 
 fn email(url: &str) -> Email {
-  let parsed = ParsedUrl::parse(url).unwrap_or_else(|| panic!("unparsable: {}", url));
-  Email::from_url(&parsed).unwrap_or_else(|| panic!("rejected: {}", url))
+  let parsed = ParsedUrl::parse(url).unwrap_or_else(|| panic!("unparsable: {url}"));
+  Email::from_url(&parsed).unwrap_or_else(|| panic!("rejected: {url}"))
 }
 
 pub(crate) fn ctx(title: &str, body: &str, format: NotifyFormat) -> NotifyContext {
@@ -340,7 +340,7 @@ pub(crate) fn ctx(title: &str, body: &str, format: NotifyFormat) -> NotifyContex
 
 pub(crate) async fn notify_url(url: &str, ctx: &NotifyContext) -> bool {
   let mut apprise = crate::Apprise::new();
-  assert!(apprise.add(url), "{}", url);
+  assert!(apprise.add(url), "{url}");
   apprise.notify(ctx).await.is_success()
 }
 
@@ -350,7 +350,7 @@ fn normalise(msg: &str) -> String {
   use regex_lite::Regex;
   let boundary = Regex::new(r"===============\d{19}==(?:\.\d+)?").unwrap();
   let mut seen: Vec<String> = Vec::new();
-  let msg = boundary.replace_all(msg, |c: &regex_lite::Captures| {
+  let msg = boundary.replace_all(msg, |c: &regex_lite::Captures<'_>| {
     let b = c[0].to_string();
     let i = seen.iter().position(|s| *s == b).unwrap_or_else(|| {
       seen.push(b);
@@ -590,7 +590,7 @@ async fn test_messages_match_upstream() {
     }
     let sessions = server.sessions();
     let Some(session) = sessions.first() else {
-      failures.push(format!("{}: no SMTP session", name));
+      failures.push(format!("{name}: no SMTP session"));
       continue;
     };
     if (session.implicit_tls, session.starttls) != (expected.ssl, expected.starttls) {
@@ -617,7 +617,7 @@ async fn test_messages_match_upstream() {
       }
       let (got_msg, want_msg) = (normalise(&got.text), normalise(&want_msg));
       if got_msg != want_msg {
-        failures.push(format!("{}: message differs\n--- port ---\n{}\n--- upstream ---\n{}", name, got_msg, want_msg));
+        failures.push(format!("{name}: message differs\n--- port ---\n{got_msg}\n--- upstream ---\n{want_msg}"));
       }
     }
   }
@@ -697,10 +697,10 @@ async fn test_login_needs_user_and_password() {
   {
     let server = FakeSmtp::start(ServerConfig::default()).await;
     let (ok, _) = against(&server, email(url).send(&ctx("t", "b", NotifyFormat::Text))).await;
-    assert!(ok.unwrap(), "{}", url);
+    assert!(ok.unwrap(), "{url}");
     let s = &server.sessions()[0];
-    assert!(s.auth_mechanism.is_none(), "{}", url);
-    assert_eq!(verbs(s), ["ehlo", "mail", "rcpt", "data", "quit"], "{}", url);
+    assert!(s.auth_mechanism.is_none(), "{url}");
+    assert_eq!(verbs(s), ["ehlo", "mail", "rcpt", "data", "quit"], "{url}");
   }
 }
 
@@ -734,14 +734,14 @@ async fn test_connection_and_login_failures() {
   assert!(server.mails().is_empty());
   // The client gave up before the TLS handshake: no command after STARTTLS
   let commands: Vec<String> = server.sessions().into_iter().flat_map(|s| s.commands).collect();
-  assert_eq!(commands.iter().skip_while(|c| *c != "STARTTLS").skip(1).count(), 0, "{:?}", commands);
+  assert_eq!(commands.iter().skip_while(|c| *c != "STARTTLS").skip(1).count(), 0, "{commands:?}");
   assert!(server.sessions().iter().all(|s| s.login.is_none()));
 
   // Nothing listening
   let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
   let port = listener.local_addr().unwrap().port();
   drop(listener);
-  let e = email(&format!("mailto://user:pass@localhost:{}/to@example.org?cto=2", port));
+  let e = email(&format!("mailto://user:pass@localhost:{port}/to@example.org?cto=2"));
   assert!(!e.send(&body).await.unwrap());
 }
 
@@ -800,7 +800,7 @@ async fn test_reply_to_on_every_recipient() {
   assert!(ok.unwrap());
   let mails = server.mails();
   assert_eq!(mails.len(), 3);
-  assert!(mails.iter().all(|m| m.text.contains("\nReply-To: Help Desk <help@example.com>\n")), "{:?}", mails);
+  assert!(mails.iter().all(|m| m.text.contains("\nReply-To: Help Desk <help@example.com>\n")), "{mails:?}");
 }
 
 /// The Date header is in the URL's `?tz=` zone, else in the asset's
@@ -880,20 +880,20 @@ async fn test_tls_certificates_are_verified() {
     let mode = if implicit_tls { "ssl" } else { "starttls" };
     // A self-signed certificate fails verification...
     let server = FakeSmtp::start(ServerConfig { implicit_tls, ..Default::default() }).await;
-    let url = format!("mailtos://user:pass@localhost/to@example.org?mode={}", mode);
+    let url = format!("mailtos://user:pass@localhost/to@example.org?mode={mode}");
     assert!(!against_verified(&server, email(&url).send(&body)).await.unwrap(), "{}", mode);
     assert!(server.mails().is_empty());
     // ...unless verify=no
-    let url = format!("mailtos://user:pass@localhost/to@example.org?mode={}&verify=no", mode);
+    let url = format!("mailtos://user:pass@localhost/to@example.org?mode={mode}&verify=no");
     assert!(against_verified(&server, email(&url).send(&body)).await.unwrap(), "{}", mode);
     assert_eq!(server.mails().len(), 1);
 
     // A trusted certificate passes, but only for the name it was issued to
     let server = FakeSmtp::start(ServerConfig { implicit_tls, acceptor: ca_signed_acceptor(), ..Default::default() }).await;
-    let url = format!("mailtos://user:pass@localhost/to@example.org?mode={}", mode);
+    let url = format!("mailtos://user:pass@localhost/to@example.org?mode={mode}");
     let ok = TEST_TLS.scope(test_ca_client(), against_verified(&server, email(&url).send(&body))).await;
     assert!(ok.unwrap(), "{}", mode);
-    let url = format!("mailtos://user:pass@example.com/to@example.org?mode={}&smtp=wrong.example", mode);
+    let url = format!("mailtos://user:pass@example.com/to@example.org?mode={mode}&smtp=wrong.example");
     let ok = TEST_TLS.scope(test_ca_client(), against_verified(&server, email(&url).send(&body))).await;
     assert!(!ok.unwrap(), "{}", mode);
     assert_eq!(server.mails().len(), 1);
@@ -926,10 +926,10 @@ fn test_pgp_mode_prefixes() {
     ("E", PgpMode::Encrypt),
     ("encrypt", PgpMode::Encrypt),
   ] {
-    assert_eq!(PgpMode::parse(value), Some(mode), "{}", value);
+    assert_eq!(PgpMode::parse(value), Some(mode), "{value}");
   }
   for value in ["yes", "true", "encrpyt", "signs", "x"] {
-    assert_eq!(PgpMode::parse(value), None, "{}", value);
+    assert_eq!(PgpMode::parse(value), None, "{value}");
   }
   // wkd=yes implies encrypt unless pgp= says otherwise
   assert_eq!(email("mailto://user:pass@example.com?wkd=yes").pgp_mode, PgpMode::Encrypt);
@@ -967,7 +967,7 @@ async fn test_pgp_mode_without_pgp_support_fails() {
   const SEND_ERROR: &str = "PGP Support unavailable; build Apprise with the pgp feature";
   let (e, logs) = logged(async { email("mailto://user:pass@nuxref.com") }).await;
   assert_eq!(e.pgp_mode, PgpMode::None);
-  assert!(!logs.contains(PARSE_WARNING), "{}", logs);
+  assert!(!logs.contains(PARSE_WARNING), "{logs}");
   let server = FakeSmtp::start(ServerConfig::default()).await;
   let (ok, _) = against(&server, e.send(&ctx("t", "plain", NotifyFormat::Text))).await;
   assert!(ok.unwrap());
@@ -979,15 +979,15 @@ async fn test_pgp_mode_without_pgp_support_fails() {
     ("mailto://user:pass@nuxref.com/other@example.org?wkd=yes", PgpMode::Encrypt),
   ] {
     let (e, logs) = logged(async { email(url) }).await;
-    assert_eq!(e.pgp_mode, mode, "{}", url);
-    assert!(logs.contains(&format!("WARN apprise_core::notify::email: {}", PARSE_WARNING)), "{}: {}", url, logs);
+    assert_eq!(e.pgp_mode, mode, "{url}");
+    assert!(logs.contains(&format!("WARN apprise_core::notify::email: {PARSE_WARNING}")), "{url}: {logs}");
     let server = FakeSmtp::start(ServerConfig::default()).await;
     let ((ok, requested), logs) = logged(against(&server, e.send(&ctx("t", "secret", NotifyFormat::Text)))).await;
-    assert!(!ok.unwrap(), "{}", url);
-    assert!(logs.contains(&format!("WARN apprise_core::notify::email::message: {}", SEND_ERROR)), "{}: {}", url, logs);
+    assert!(!ok.unwrap(), "{url}");
+    assert!(logs.contains(&format!("WARN apprise_core::notify::email::message: {SEND_ERROR}")), "{url}: {logs}");
     // As upstream, the SMTP session was opened, but nothing was sent
-    assert_eq!(requested.len(), 1, "{}", url);
-    assert!(server.mails().is_empty(), "{}", url);
+    assert_eq!(requested.len(), 1, "{url}");
+    assert!(server.mails().is_empty(), "{url}");
   }
 
   // Delta Chat inherits the behaviour
@@ -1023,12 +1023,12 @@ fn top_parts(text: &str) -> Vec<String> {
   let ctype = text.lines().find(|l| l.starts_with("Content-Type: multipart/")).unwrap();
   let boundary = ctype.split("boundary=\"").nth(1).unwrap().trim_end_matches('"');
   let body = text.split_once("\n\n").unwrap().1;
-  let mut parts: Vec<String> = body.split(&format!("--{}", boundary)).map(str::to_string).collect();
+  let mut parts: Vec<String> = body.split(&format!("--{boundary}")).map(str::to_string).collect();
   parts.remove(0);
   parts.pop();
   // Each part starts after its delimiter's line break and ends before the
   // line break that precedes the next delimiter
-  parts.into_iter().map(|p| p.strip_prefix('\n').unwrap_or(&p).strip_suffix('\n').unwrap_or(&p).to_string()).collect()
+  parts.into_iter().map(|p| p.trim_prefix('\n').strip_suffix('\n').unwrap_or(&p).to_string()).collect()
 }
 
 #[cfg(feature = "pgp")]
@@ -1049,7 +1049,7 @@ async fn test_pgp_sign() {
   let dir = tempfile::tempdir().unwrap();
   let prv = write_key(&dir, "prv.asc", VALID_PRV);
   let server = FakeSmtp::start(ServerConfig::default()).await;
-  let url = format!("mailto://user:pass@nuxref.com?pgp=sign&pgpprv={}&+Autocrypt=addr%3Dattacker%40example.com", prv);
+  let url = format!("mailto://user:pass@nuxref.com?pgp=sign&pgpprv={prv}&+Autocrypt=addr%3Dattacker%40example.com");
   let (ok, _) = against(&server, email(&url).send(&ctx("signed", "test body", NotifyFormat::Text))).await;
   assert!(ok.unwrap());
   let mail = &server.mails()[0];
@@ -1083,7 +1083,7 @@ async fn test_pgp_encrypt() {
   let dir = tempfile::tempdir().unwrap();
   let public = write_key(&dir, "pub.asc", PGPY_PUB);
   let server = FakeSmtp::start(ServerConfig::default()).await;
-  let url = format!("mailto://user:pass@nuxref.com/recipient@example.com?pgp=encrypt&pgppub={}", public);
+  let url = format!("mailto://user:pass@nuxref.com/recipient@example.com?pgp=encrypt&pgppub={public}");
   let (ok, _) = against(&server, email(&url).send(&ctx("secret subject", "secret body", NotifyFormat::Text))).await;
   assert!(ok.unwrap());
   let text = &server.mails()[0].text;
@@ -1111,7 +1111,7 @@ async fn test_pgp_without_keys_fails() {
     "mailto://user:pass@nuxref.com?pgp=sign&pgpprv=/nonexistent/key.asc",
   ] {
     let (ok, _) = against(&server, email(url).send(&ctx("t", "b", NotifyFormat::Text))).await;
-    assert!(!ok.unwrap(), "{}", url);
+    assert!(!ok.unwrap(), "{url}");
   }
   assert!(server.mails().is_empty());
 }
@@ -1133,12 +1133,12 @@ async fn test_pgp_sign_encrypts_with_wkd_key() {
   let prv = write_key(&dir, "prv.asc", VALID_PRV);
   let server = FakeSmtp::start(ServerConfig::default()).await;
   for (to, encrypted) in [("friend@example.com", true), ("friend@other.test", false)] {
-    let mut e = email(&format!("mailto://user:pass@nuxref.com/{}?pgp=sign&wkd=yes&pgpprv={}", to, prv));
+    let mut e = email(&format!("mailto://user:pass@nuxref.com/{to}?pgp=sign&wkd=yes&pgpprv={prv}"));
     e.pgp.set_wkd(Some(crate::utils::wkd::WkdController::for_test(&wkd.uri())));
     let (ok, _) = against(&server, e.send(&ctx("t", "wkd body", NotifyFormat::Text))).await;
     assert!(ok.unwrap(), "{}", to);
     let text = server.mails().last().unwrap().text.clone();
-    assert_eq!(text.starts_with("Content-Type: multipart/encrypted;"), encrypted, "{}", text);
+    assert_eq!(text.starts_with("Content-Type: multipart/encrypted;"), encrypted, "{text}");
     if encrypted {
       let (secret, _) = SignedSecretKey::from_string(PGPY_PRV).unwrap();
       let inner = decrypt(&top_parts(&text)[1], &secret);
@@ -1261,10 +1261,10 @@ async fn dump_pgp_artifacts() {
   let own_prv = keys.join("user-prv.asc").display().to_string();
   let own_pub = keys.join("user-pub.asc").display().to_string();
   let cases = [
-    ("signed.eml", format!("mailto://user:pass@nuxref.com/other@example.org?pgp=sign&pgpprv={}", own_prv)),
+    ("signed.eml", format!("mailto://user:pass@nuxref.com/other@example.org?pgp=sign&pgpprv={own_prv}")),
     ("signed-encrypted.eml", format!("mailto://user:pass@nuxref.com/recipient@example.com?pgp=sign&pgpprv={}&pgppub={}", own_prv, pgpy_pub.display())),
     ("encrypted-pgpy.eml", format!("mailto://user:pass@nuxref.com/recipient@example.com?pgp=encrypt&pgppub={}&pgpprv={}", pgpy_pub.display(), own_prv)),
-    ("encrypted-own.eml", format!("mailto://user:pass@nuxref.com?pgp=encrypt&pgppub={}", own_pub)),
+    ("encrypted-own.eml", format!("mailto://user:pass@nuxref.com?pgp=encrypt&pgppub={own_pub}")),
   ];
   for (name, url) in cases {
     let server = FakeSmtp::start(ServerConfig::default()).await;
@@ -1273,7 +1273,7 @@ async fn dump_pgp_artifacts() {
     let (ok, _) = against(&server, email(&url).send(&context)).await;
     assert!(ok.unwrap(), "{}", name);
     // The exact bytes the server received, dot-stuffing undone
-    let raw = server.mails()[0].raw.split("\r\n").map(|l| l.strip_prefix('.').unwrap_or(l)).collect::<Vec<_>>().join("\r\n");
+    let raw = server.mails()[0].raw.split("\r\n").map(|l| l.trim_prefix('.')).collect::<Vec<_>>().join("\r\n");
     std::fs::write(out.join(name), raw).unwrap();
   }
 }

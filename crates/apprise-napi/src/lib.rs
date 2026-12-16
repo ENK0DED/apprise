@@ -1,5 +1,3 @@
-#![deny(clippy::all)]
-
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use apprise_core::{Apprise as CoreApprise, NotifyContext, NotifyFormat, NotifyType, ServiceDetails, TagFilter};
@@ -132,7 +130,7 @@ fn to_js(result: apprise_core::SendResult) -> SendResult {
 fn service_info(d: ServiceDetails) -> ServiceInfo {
   ServiceInfo {
     name: d.service_name.to_string(),
-    protocols: d.protocols.iter().map(|s| s.to_string()).collect(),
+    protocols: d.protocols.iter().map(ToString::to_string).collect(),
     description: d.description.to_string(),
     attachment_support: d.attachment_support,
   }
@@ -161,7 +159,7 @@ pub async fn send(options: SendOptions) -> napi::Result<SendResult> {
     apprise.add_urls(urls);
   }
   if let Some(config) = &options.config {
-    apprise.add_config(config, 1).await.map_err(|e| napi::Error::from_reason(format!("Config error: {}", e)))?;
+    apprise.add_config(config, 1).await.map_err(|e| napi::Error::from_reason(format!("Config error: {e}")))?;
   }
 
   if apprise.is_empty() {
@@ -213,7 +211,7 @@ impl Default for Apprise {
 
 impl Apprise {
   fn current(&self) -> MutexGuard<'_, Arc<CoreApprise>> {
-    self.inner.lock().unwrap_or_else(|e| e.into_inner())
+    self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 }
 
@@ -238,7 +236,7 @@ impl Apprise {
   pub async fn add_config(&self, path: String) -> napi::Result<i32> {
     // Load without holding the instance, then move the result in.
     let mut loaded = CoreApprise::with_asset(self.current().asset().clone());
-    let count = loaded.add_config(&path, 1).await.map_err(|e| napi::Error::from_reason(format!("Config error: {}", e)))?;
+    let count = loaded.add_config(&path, 1).await.map_err(|e| napi::Error::from_reason(format!("Config error: {e}")))?;
     Arc::make_mut(&mut self.current()).absorb(loaded);
     Ok(count as i32)
   }

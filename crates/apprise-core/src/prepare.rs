@@ -236,7 +236,7 @@ fn apply_overflow(
   if svc_title_maxlen <= 0 && !title.is_empty() {
     match body_format {
       NotifyFormat::Html => {
-        body = format!("<{tag}>{title}</{tag}><br />\r\n{body}", tag = DEFAULT_HTML_TAG_ID);
+        body = format!("<{DEFAULT_HTML_TAG_ID}>{title}</{DEFAULT_HTML_TAG_ID}><br />\r\n{body}");
       }
       NotifyFormat::Markdown if !passthrough => {
         let heading = pystr::lstrip_chars(&title, "\r\n \t\x0b\x0c#-");

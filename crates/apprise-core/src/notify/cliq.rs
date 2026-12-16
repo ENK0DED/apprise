@@ -183,7 +183,7 @@ impl Cliq {
     // The token is the host unless ?token= says otherwise
     let token = match url.get("token").filter(|t| !t.is_empty()) {
       Some(t) => unquote(t),
-      None => url.host.as_deref().map(unquote).unwrap_or_default(),
+      None => url.host.as_deref().map_or_default(unquote),
     };
     let token = token.trim().to_string();
     if !is_token(&token) {
@@ -224,7 +224,7 @@ impl Cliq {
       // Bots first, since the "#" of a channel is optional
       if let Some(name) = target.strip_prefix('@').filter(|n| is_name(n)) {
         targets.push(format!("@{name}"));
-      } else if let Some(name) = Some(target.strip_prefix('#').unwrap_or(&target)).filter(|n| is_name(n)) {
+      } else if let Some(name) = Some(target.trim_prefix('#')).filter(|n| is_name(n)) {
         targets.push(format!("#{name}"));
       } else {
         tracing::warn!("Dropped invalid Zoho Cliq target ({}) specified.", target);
@@ -237,7 +237,7 @@ impl Cliq {
       company,
       botname,
       include_image: url.get("image").map(|v| parse_bool_or(Some(v), false)).unwrap_or(true),
-      broadcast: url.get("broadcast").map(|v| parse_bool_or(Some(v), false)).unwrap_or(false),
+      broadcast: url.get("broadcast").is_some_and(|v| parse_bool_or(Some(v), false)),
       targets,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -258,7 +258,7 @@ impl Cliq {
   /// The message URL for a `#channel` or `@bot` target.
   fn message_url(&self, target: &str) -> String {
     let domain = REGION_DOMAINS.iter().find(|(r, _)| *r == self.region).map_or("cliq.zoho.com", |(_, d)| *d);
-    let company = self.company.as_ref().map(|c| format!("/company/{c}")).unwrap_or_default();
+    let company = self.company.as_ref().map_or_default(|c| format!("/company/{c}"));
     let kind = if target.starts_with('@') { "bots" } else { "channelsbyname" };
     format!("{}{company}/api/v2/{kind}/{}/message", service_base(&format!("https://{domain}")), &target[1..])
   }
@@ -427,7 +427,7 @@ mod tests {
       format!("cliq://{TOKEN}/general?company=bad!id"),
       format!("https://cliq.zoho.xyz/api/v2/channelsbyname/devops/message?zapikey={TOKEN}"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
     for url in [
       format!("cliq://{TOKEN}"),
@@ -436,7 +436,7 @@ mod tests {
       format!("zohocliq://?token={TOKEN}&to=general,@mybot&botname=Alerts&region=eu&company=1234&image=no&broadcast=yes"),
       format!("https://cliq.zoho.com/api/v2/channelsbyname/general/message?zapikey={TOKEN}"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
 
     let c = cliq(&format!("zohocliq://?token={TOKEN}&to=general,@mybot&botname=Alerts&region=EU&company=1234&image=no&broadcast=yes"));
@@ -496,7 +496,7 @@ mod tests {
       ),
     ];
     for (input, expected) in cases {
-      assert_eq!(f(input), expected, "input: {:?}", input);
+      assert_eq!(f(input), expected, "input: {input:?}");
     }
   }
 

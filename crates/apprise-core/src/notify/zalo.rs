@@ -78,7 +78,7 @@ impl Zalo {
       }
       None => {
         let secret = if entries.is_empty() { String::new() } else { entries.remove(0) };
-        format!("{}:{}", host, secret)
+        format!("{host}:{secret}")
       }
     };
 
@@ -232,16 +232,16 @@ mod tests {
       // A secret with a space
       "zalo://?token=123:bad%20token",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_valid_urls() {
     // No Chat IDs: loads, but has nothing to notify
-    assert!(parse(&format!("zalo://{}", TOKEN)).unwrap().targets.is_empty());
+    assert!(parse(&format!("zalo://{TOKEN}")).unwrap().targets.is_empty());
 
-    let obj = parse(&format!("zalo://{}/chat1", TOKEN)).unwrap();
+    let obj = parse(&format!("zalo://{TOKEN}/chat1")).unwrap();
     assert_eq!(obj.token, TOKEN);
     assert_eq!(obj.targets, vec!["chat1"]);
 
@@ -261,27 +261,27 @@ mod tests {
     assert_eq!(obj.targets, vec!["chat1"]);
 
     // Token and Chat IDs given as arguments
-    let obj = parse(&format!("zalo://chat1/?token={}&to=chat2,chat3", TOKEN)).unwrap();
+    let obj = parse(&format!("zalo://chat1/?token={TOKEN}&to=chat2,chat3")).unwrap();
     assert_eq!(obj.token, TOKEN);
     assert_eq!(obj.targets, vec!["chat1", "chat2", "chat3"]);
 
     // No host at all
-    let obj = parse(&format!("zalo://?token={}&to=chat1", TOKEN)).unwrap();
+    let obj = parse(&format!("zalo://?token={TOKEN}&to=chat1")).unwrap();
     assert_eq!(obj.targets, vec!["chat1"]);
 
     // Bad Chat IDs are dropped
-    let obj = parse(&format!("zalo://{}/chat1/invalid!id", TOKEN)).unwrap();
+    let obj = parse(&format!("zalo://{TOKEN}/chat1/invalid!id")).unwrap();
     assert_eq!(obj.targets, vec!["chat1"]);
-    assert!(parse(&format!("zalo://{}/invalid!id", TOKEN)).unwrap().targets.is_empty());
+    assert!(parse(&format!("zalo://{TOKEN}/invalid!id")).unwrap().targets.is_empty());
 
     // Chat IDs are de-duplicated and sorted, as upstream's parse_list() does
-    let obj = parse(&format!("zalo://{}/chat1/a.b-c_d/chat1", TOKEN)).unwrap();
+    let obj = parse(&format!("zalo://{TOKEN}/chat1/a.b-c_d/chat1")).unwrap();
     assert_eq!(obj.targets, vec!["a.b-c_d", "chat1"]);
   }
 
   #[test]
   fn test_attributes() {
-    let svc = from_url(&format!("zalo://{}/chat1", TOKEN)).unwrap();
+    let svc = from_url(&format!("zalo://{TOKEN}/chat1")).unwrap();
     assert_eq!(svc.notify_format(), NotifyFormat::Markdown);
     assert_eq!(svc.notify_formats(), vec![NotifyFormat::Markdown, NotifyFormat::Text]);
     assert_eq!(svc.body_maxlen(), 2000);
@@ -365,7 +365,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_failures() {
     // No Chat IDs
-    let svc = from_url(&format!("zalo://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("zalo://{TOKEN}")).unwrap();
     assert!(!svc.send(&ctx("body", NotifyFormat::Markdown)).await.unwrap());
 
     for response in [
@@ -376,39 +376,39 @@ mod tests {
       ResponseTemplate::new(401),
     ] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path(format!("/bot{}/sendMessage", TOKEN))).respond_with(response).expect(1).mount(&server).await;
-      let svc = from_url(&format!("zalo://{}/chat1", TOKEN)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/bot{TOKEN}/sendMessage"))).respond_with(response).expect(1).mount(&server).await;
+      let svc = from_url(&format!("zalo://{TOKEN}/chat1")).unwrap();
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body", NotifyFormat::Markdown))).await.unwrap());
     }
 
     // An empty or non-JSON body with a 200 is still a success
     for response in [ResponseTemplate::new(200), ResponseTemplate::new(200).set_body_string("not json")] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path(format!("/bot{}/sendMessage", TOKEN))).respond_with(response).expect(1).mount(&server).await;
-      let svc = from_url(&format!("zalo://{}/chat1", TOKEN)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/bot{TOKEN}/sendMessage"))).respond_with(response).expect(1).mount(&server).await;
+      let svc = from_url(&format!("zalo://{TOKEN}/chat1")).unwrap();
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("body", NotifyFormat::Markdown))).await.unwrap());
     }
 
     // One refused Chat ID fails the send, but the other is still notified
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/bot{}/sendMessage", TOKEN)))
+      .and(path(format!("/bot{TOKEN}/sendMessage")))
       .and(body_json(json!({"text": "body", "parse_mode": "markdown", "chat_id": "chat1"})))
       .respond_with(ok_response())
       .expect(1)
       .mount(&server)
       .await;
     Mock::given(method("POST"))
-      .and(path(format!("/bot{}/sendMessage", TOKEN)))
+      .and(path(format!("/bot{TOKEN}/sendMessage")))
       .and(body_json(json!({"text": "body", "parse_mode": "markdown", "chat_id": "chat2"})))
       .respond_with(ResponseTemplate::new(401))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("zalo://{}/chat1/chat2", TOKEN)).unwrap();
+    let svc = from_url(&format!("zalo://{TOKEN}/chat1/chat2")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body", NotifyFormat::Markdown))).await.unwrap());
 
-    let svc = from_url(&format!("zalo://{}/chat1", TOKEN)).unwrap();
+    let svc = from_url(&format!("zalo://{TOKEN}/chat1")).unwrap();
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx("body", NotifyFormat::Markdown))).await.unwrap());
   }
 
@@ -417,18 +417,18 @@ mod tests {
     let server = MockServer::start().await;
     // The second chat fails once; the retry only sends to it again.
     Mock::given(method("POST"))
-      .and(path(format!("/bot{}/sendMessage", TOKEN)))
+      .and(path(format!("/bot{TOKEN}/sendMessage")))
       .and(body_partial_json(json!({"chat_id": "chat2"})))
       .respond_with(ResponseTemplate::new(500))
       .up_to_n_times(1)
       .with_priority(1)
       .mount(&server)
       .await;
-    Mock::given(method("POST")).and(path(format!("/bot{}/sendMessage", TOKEN))).respond_with(ok_response()).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("/bot{TOKEN}/sendMessage"))).respond_with(ok_response()).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("zalo://{}/chat1/chat2?retry=1&wait=0", TOKEN)));
+    assert!(a.add(&format!("zalo://{TOKEN}/chat1/chat2?retry=1&wait=0")));
     assert!(crate::notify::with_test_base(server.uri(), a.notify(&ctx("body", NotifyFormat::Markdown))).await.is_success());
-    let sent: Vec<Value> = crate::notify::custom_json::requests_to(&server, "POST", &format!("/bot{}/sendMessage", TOKEN))
+    let sent: Vec<Value> = crate::notify::custom_json::requests_to(&server, "POST", &format!("/bot{TOKEN}/sendMessage"))
       .await
       .iter()
       .map(|r| r.body_json::<Value>().unwrap()["chat_id"].clone())

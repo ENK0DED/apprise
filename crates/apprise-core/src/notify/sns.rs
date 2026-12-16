@@ -67,7 +67,7 @@ fn match_region(entry: &str) -> Option<String> {
 
 /// Upstream `IS_TOPIC`: `^#?([A-Za-z0-9_-]+)\s*$`.
 fn match_topic(entry: &str) -> Option<String> {
-  let name = entry.strip_prefix('#').unwrap_or(entry).trim_end();
+  let name = entry.trim_prefix('#').trim_end();
   (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then(|| name.to_string())
 }
 
@@ -195,7 +195,7 @@ impl Sns {
       },
       chrono::Utc::now(),
     );
-    let url = format!("{}/", service_base(&format!("https://{}", host)));
+    let url = format!("{}/", service_base(&format!("https://{host}")));
     tracing::debug!("AWS POST URL: {} (cert_verify={})", url, self.verify_certificate);
     tracing::debug!("AWS Payload: {}", body);
 
@@ -338,9 +338,8 @@ mod tests {
 
   fn arn_response(topic: &str) -> String {
     format!(
-      "<CreateTopicResponse xmlns=\"http://sns.amazonaws.com/doc/2010-03-31/\"><CreateTopicResult><TopicArn>arn:aws:sns:us-east-2:000000000000:{}</TopicArn></CreateTopicResult>\
-       <ResponseMetadata><RequestId>604bef0f-369c-50c5-a7a4-bbd474c83d6a</RequestId></ResponseMetadata></CreateTopicResponse>",
-      topic
+      "<CreateTopicResponse xmlns=\"http://sns.amazonaws.com/doc/2010-03-31/\"><CreateTopicResult><TopicArn>arn:aws:sns:us-east-2:000000000000:{topic}</TopicArn></CreateTopicResult>\
+       <ResponseMetadata><RequestId>604bef0f-369c-50c5-a7a4-bbd474c83d6a</RequestId></ResponseMetadata></CreateTopicResponse>"
     )
   }
 
@@ -361,7 +360,7 @@ mod tests {
       "sns://oh/yeah/us-west-2/abcdtopic/+12223334444",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -379,13 +378,13 @@ mod tests {
       "sns://T1JJ3T3L2/A1BRTD4JD/?region=nowhere",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_url_parsing() {
-    let s = sns(&format!("sns://{}/{}/{}/", KEY_ID, SECRET, REGION));
+    let s = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/"));
     assert_eq!(s.access_key, KEY_ID);
     assert_eq!(s.secret_key, SECRET);
     assert_eq!(s.region, REGION);
@@ -400,11 +399,11 @@ mod tests {
     assert_eq!(s.mode, SnsMode::Sms);
 
     // Invalid targets are dropped; short numbers and bracketed topics
-    let s = sns(&format!("sns://{}/{}/{}/+1809/%23(invalid-topic)", KEY_ID, SECRET, REGION));
+    let s = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/+1809/%23(invalid-topic)"));
     assert!(s.phones.is_empty() && s.topics.is_empty());
 
     // Query-string credentials; key= wins over access=
-    let s = sns(&format!("sns://?key={}&access=OTHERID&secret={}&region={}&to=+18001234567,%23Topic", KEY_ID, SECRET, REGION));
+    let s = sns(&format!("sns://?key={KEY_ID}&access=OTHERID&secret={SECRET}&region={REGION}&to=+18001234567,%23Topic"));
     assert_eq!(s.access_key, KEY_ID);
     assert_eq!(s.secret_key, SECRET);
     assert_eq!(s.phones, vec!["+18001234567"]);
@@ -418,30 +417,30 @@ mod tests {
     // ?token= wins over the user part
     let s = sns(&format!("sns://OTHERTOKEN@{}/{}/{}/+18001234567?token={}", KEY_ID, SECRET, REGION, urlencoding::encode(SESSION_TOKEN)));
     assert_eq!(s.session_token.as_deref(), Some(SESSION_TOKEN));
-    let s = sns(&format!("sns://{}/{}/{}/+18001234567", KEY_ID, SECRET, REGION));
+    let s = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/+18001234567"));
     assert_eq!(s.session_token, None);
   }
 
   #[test]
   fn test_mode_detection() {
-    let base = format!("sns://{}/{}/{}", KEY_ID, SECRET, REGION);
-    let s = sns(&format!("{}/%23MyTopic", base));
+    let base = format!("sns://{KEY_ID}/{SECRET}/{REGION}");
+    let s = sns(&format!("{base}/%23MyTopic"));
     assert_eq!(s.mode, SnsMode::Topic);
     assert_eq!(s.title_maxlen(), 99);
     assert_eq!(s.body_maxlen(), 256000);
 
-    let s = sns(&format!("{}/+18001234567", base));
+    let s = sns(&format!("{base}/+18001234567"));
     assert_eq!(s.mode, SnsMode::Sms);
     assert_eq!(s.title_maxlen(), 0);
     assert_eq!(s.body_maxlen(), 160);
 
-    assert_eq!(sns(&format!("{}/+18001234567/%23MyTopic", base)).mode, SnsMode::Sms);
+    assert_eq!(sns(&format!("{base}/+18001234567/%23MyTopic")).mode, SnsMode::Sms);
     assert_eq!(sns(&base).mode, SnsMode::Sms);
-    assert_eq!(sns(&format!("{}/+18001234567?mode=topic", base)).mode, SnsMode::Topic);
-    assert_eq!(sns(&format!("{}/%23MyTopic?mode=sms", base)).mode, SnsMode::Sms);
-    assert_eq!(sns(&format!("{}/%23MyTopic?mode=to", base)).mode, SnsMode::Topic);
-    assert_eq!(sns(&format!("{}/%23MyTopic?mode=S", base)).mode, SnsMode::Sms);
-    assert!(Sns::from_url(&ParsedUrl::parse(&format!("{}/%23MyTopic?mode=invalid", base)).unwrap()).is_none());
+    assert_eq!(sns(&format!("{base}/+18001234567?mode=topic")).mode, SnsMode::Topic);
+    assert_eq!(sns(&format!("{base}/%23MyTopic?mode=sms")).mode, SnsMode::Sms);
+    assert_eq!(sns(&format!("{base}/%23MyTopic?mode=to")).mode, SnsMode::Topic);
+    assert_eq!(sns(&format!("{base}/%23MyTopic?mode=S")).mode, SnsMode::Sms);
+    assert!(Sns::from_url(&ParsedUrl::parse(&format!("{base}/%23MyTopic?mode=invalid")).unwrap()).is_none());
   }
 
   #[test]
@@ -521,7 +520,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("sns://{}/{}/{}/%23MyTopic", KEY_ID, SECRET, REGION)).unwrap();
+    let svc = from_url(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/%23MyTopic")).unwrap();
     let ctx = NotifyContext { title: "My Title".into(), body: "My Body".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -543,7 +542,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("sns://{}/{}/{}/%23MyTopic", KEY_ID, SECRET, REGION)).unwrap();
+    let svc = from_url(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/%23MyTopic")).unwrap();
     let ctx = NotifyContext { body: "My Body".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -559,7 +558,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("sns://{}/{}/{}/+18001234567?mode=topic", KEY_ID, SECRET, REGION)).unwrap();
+    let svc = from_url(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/+18001234567?mode=topic")).unwrap();
     let ctx = NotifyContext { title: "My Title".into(), body: "My Body".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -569,7 +568,7 @@ mod tests {
     let ctx = NotifyContext { body: "test".into(), ..Default::default() };
 
     // No targets
-    let svc = sns(&format!("sns://{}/{}/{}", KEY_ID, SECRET, REGION));
+    let svc = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}"));
     assert!(!svc.send(&ctx).await.unwrap());
 
     // SMS publish rejected
@@ -579,11 +578,11 @@ mod tests {
       .respond_with(ResponseTemplate::new(400).set_body_string("<ErrorResponse><Error><Message>Fail</Message></Error></ErrorResponse>"))
       .mount(&server)
       .await;
-    let svc = sns(&format!("sns://{}/{}/{}/+15555555555", KEY_ID, SECRET, REGION));
+    let svc = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/+15555555555"));
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
     // Topic creation rejected: no publish is attempted
-    let svc = sns(&format!("sns://{}/{}/{}/%23MyTopic", KEY_ID, SECRET, REGION));
+    let svc = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/%23MyTopic"));
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     assert_eq!(crate::notify::custom_json::requests_to(&server, "POST", "/").await.len(), 2);
 
@@ -602,7 +601,7 @@ mod tests {
     for topic in ["BadTopic", "GoodTopic"] {
       Mock::given(method("POST"))
         .and(path("/"))
-        .and(body_string(format!("Action=CreateTopic&Version=2010-03-31&Name={}", topic)))
+        .and(body_string(format!("Action=CreateTopic&Version=2010-03-31&Name={topic}")))
         .respond_with(ResponseTemplate::new(200).set_body_string(arn_response(topic)))
         .mount(&server)
         .await;
@@ -621,13 +620,13 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = sns(&format!("sns://{}/{}/{}/%23GoodTopic/%23BadTopic", KEY_ID, SECRET, REGION));
+    let svc = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/%23GoodTopic/%23BadTopic"));
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
 
   #[tokio::test]
   async fn test_send_connection_error() {
-    let svc = sns(&format!("sns://{}/{}/{}/+15555555555", KEY_ID, SECRET, REGION));
+    let svc = sns(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/+15555555555"));
     let ctx = NotifyContext { body: "test".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx)).await.unwrap());
   }
@@ -646,7 +645,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path("/")).respond_with(ResponseTemplate::new(200)).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("sns://{}/{}/{}/+15551231111/+15551232222?retry=1&wait=0", KEY_ID, SECRET, REGION)));
+    assert!(a.add(&format!("sns://{KEY_ID}/{SECRET}/{REGION}/+15551231111/+15551232222?retry=1&wait=0")));
     assert!(crate::notify::with_test_base(server.uri(), a.notify(&NotifyContext { body: "b".into(), ..Default::default() })).await.is_success());
     let sent: Vec<String> = crate::notify::custom_json::requests_to(&server, "POST", "/")
       .await

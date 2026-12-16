@@ -146,10 +146,10 @@ impl Groundmail {
       }
       list
     };
-    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map(|v| parse_list(&[v])).unwrap_or_default();
+    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map_or_default(|v| parse_list(&[v]));
     let cc = collect(list("cc"), "Carbon Copy", true);
     let bcc = collect(list("bcc"), "Blind Carbon Copy", false);
-    let reply_to = collect(url.get("reply").filter(|v| !v.is_empty()).map(|v| vec![v.to_string()]).unwrap_or_default(), "Reply To", true);
+    let reply_to = collect(url.get("reply").filter(|v| !v.is_empty()).map_or_default(|v| vec![v.to_string()]), "Reply To", true);
 
     Some(Self {
       apikey,
@@ -273,7 +273,7 @@ impl Notify for Groundmail {
 
       // The key survives retries of this notification, so a lost response
       // to an accepted email does not send it twice
-      let memo_key = format!("idempotency:{}", target);
+      let memo_key = format!("idempotency:{target}");
       let idempotency_key = match recall(&memo_key, false).and_then(|v| v.as_str().map(str::to_string)) {
         Some(key) => key,
         None => {
@@ -334,7 +334,7 @@ mod tests {
   const APIKEY: &str = "gm_live_abc123def456abc123def456abc123";
 
   fn parse(url: &str) -> Groundmail {
-    Groundmail::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Groundmail::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn ctx(title: &str, body: &str) -> NotifyContext {
@@ -367,7 +367,7 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["groundmail://", "groundmail://:@/", "groundmail://abcd", "groundmail://abcd@host", "groundmail://invalid-api-key+*-d:user@example.com"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -375,7 +375,7 @@ mod tests {
   fn test_valid_urls() {
     for url in [
       "groundmail://abcd:user@example.com".to_string(),
-      format!("groundmail://{}:user@example.com/newuser1@example.com", APIKEY),
+      format!("groundmail://{APIKEY}:user@example.com/newuser1@example.com"),
       "groundmail://abcd:user@example.com/newuser2@example.com?name=Jessica".into(),
       "groundmail://abcd@newuser4%40example.com?name=Ralph&from=user2@example.ca".into(),
       "groundmail://?apikey=abcd&from=Joe<user@example.com>&to=newuser5@example.com".into(),
@@ -390,7 +390,7 @@ mod tests {
       "groundmail://abcd:user@example.uk/newuser01@example.uk".into(),
       "groundmail://abcd:user@example.au/newuser02@example.au".into(),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -450,7 +450,7 @@ mod tests {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
       .and(path("/emails"))
-      .and(header("Authorization", format!("Bearer {}", APIKEY).as_str()))
+      .and(header("Authorization", format!("Bearer {APIKEY}").as_str()))
       .and(header("Content-Type", "application/json"))
       .and(header("Accept", "application/json"))
       .and(header("User-Agent", APP_ID))
@@ -460,9 +460,8 @@ mod tests {
       .await;
 
     let svc = from_url(&format!(
-      "groundmail://{}:user@example.com/to@example.com?name=Apprise%20Bot&cc=Chris<cc@example.com>,to@example.com\
-       &bcc=bcc@example.com,to@example.com&reply=Help<reply@example.com>",
-      APIKEY
+      "groundmail://{APIKEY}:user@example.com/to@example.com?name=Apprise%20Bot&cc=Chris<cc@example.com>,to@example.com\
+       &bcc=bcc@example.com,to@example.com&reply=Help<reply@example.com>"
     ))
     .unwrap();
     let c = NotifyContext { body_format: NotifyFormat::Html, ..ctx("title", "<p>body</p>") };
@@ -581,7 +580,7 @@ mod tests {
     for status in [400, 403, 500, 999] {
       let server = mock(status).await;
       let svc = from_url("groundmail://abcd:user@example.ca/newuser0@example.ca").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {status}");
     }
     let svc = from_url("groundmail://abcd:user@example.au/newuser02@example.au").unwrap();
     assert!(!crate::notify::with_test_base("http://127.0.0.1:9", svc.send(&ctx("t", "b"))).await.unwrap());

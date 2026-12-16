@@ -78,14 +78,14 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in ["chanify://abc123", "chanify://?token=abc123", "chanify://token", "chanify://tok.en_-1"] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["chanify://", "chanify://:@/", "chanify://%badtoken%", "chanify://bad!token"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

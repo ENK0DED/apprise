@@ -272,11 +272,11 @@ mod tests {
   use super::*;
 
   fn tags(values: &[&str]) -> Vec<AppriseTag> {
-    parse_service_tags(&values.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    parse_service_tags(&values.iter().map(ToString::to_string).collect::<Vec<_>>())
   }
 
   fn groups(values: &[&[&str]]) -> TagFilter {
-    TagFilter::Groups(values.iter().map(|g| g.iter().map(|s| s.to_string()).collect()).collect())
+    TagFilter::Groups(values.iter().map(|g| g.iter().map(ToString::to_string).collect()).collect())
   }
 
   #[test]

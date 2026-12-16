@@ -253,7 +253,7 @@ impl Evolution {
 
   fn send_url(&self) -> String {
     let (schema, default_port) = if self.secure { ("https", 443) } else { ("http", 80) };
-    let port = self.port.filter(|p| *p != default_port).map(|p| format!(":{p}")).unwrap_or_default();
+    let port = self.port.filter(|p| *p != default_port).map_or_default(|p| format!(":{p}"));
     format!("{schema}://{}{port}/message/sendText/{}", self.host, self.instance)
   }
 }
@@ -394,7 +394,7 @@ mod tests {
       // The host is verified
       "evolution://myapikey@host!name/myinstance/5511999999999",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in [
       "evolution://myapikey@hostname/myinstance/5511999999999",
@@ -403,7 +403,7 @@ mod tests {
       "evolution://myapikey@hostname/myinstance/5511999999999/5521888888888",
       "evolution://myapikey@hostname/myinstance/5511999999999?to=5521888888888",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     let e = evolution("evolution://myapikey@hostname/myinstance/+55 (11) 999999999/bad?to=5521888888888");
     assert_eq!(e.phone, vec!["5511999999999", "5521888888888"]);
@@ -458,7 +458,7 @@ mod tests {
       ("# Heading\n**Bold** [link](https://example.com/a_(x)) & `code`".into(), "*Heading*\n*Bold* link (https://example.com/a_(x%29) & ```code```".into()),
     ];
     for (input, expected) in cases {
-      assert_eq!(f(&input), expected, "input: {:?}", input);
+      assert_eq!(f(&input), expected, "input: {input:?}");
     }
     assert_eq!(collapse_backticks("a```b````c``d`"), "a``b``c``d`");
   }
@@ -534,7 +534,7 @@ mod tests {
       ("<p>literal * asterisk</p>", "literal * asterisk"),
     ];
     for (body, expected) in html {
-      assert_eq!(notify_texts("", "", body, NotifyFormat::Html).await, vec![expected], "{}", body);
+      assert_eq!(notify_texts("", "", body, NotifyFormat::Html).await, vec![expected], "{body}");
     }
     assert_eq!(notify_texts("", "My Title", "<b>hello</b>", NotifyFormat::Html).await, vec!["*My Title*\n*hello*"]);
     assert_eq!(notify_texts("", "  - ", "<b>hello</b>", NotifyFormat::Html).await, vec!["*hello*"]);

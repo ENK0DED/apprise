@@ -76,7 +76,7 @@ impl Notify for Flowtriq {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/{}", schema, self.host, port, self.webhook_path);
 
     let payload = json!({
@@ -133,7 +133,7 @@ mod tests {
       "flowtriq://mykey@flowtriq.com/hooks/abc123",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -152,7 +152,7 @@ mod tests {
       "flowtriq://%20key@hostname/hooks/abc123",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -219,7 +219,7 @@ mod tests {
       Mock::given(method("POST")).and(path("/hooks/abc")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
       let addr = server.address();
       let svc = from_url(&format!("flowtriq://key@{}:{}/hooks/abc", addr.ip(), addr.port())).unwrap();
-      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.unwrap(), "code {}", code);
+      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.unwrap(), "code {code}");
     }
   }
 
@@ -231,7 +231,7 @@ mod tests {
       Mock::given(method("POST")).and(path("/hooks/abc")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
       let addr = server.address();
       let svc = from_url(&format!("flowtriq://key@{}:{}/hooks/abc", addr.ip(), addr.port())).unwrap();
-      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.is_err(), "code {}", code);
+      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.is_err(), "code {code}");
     }
   }
 

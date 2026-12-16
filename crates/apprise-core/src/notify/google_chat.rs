@@ -348,7 +348,7 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["gchat://", "gchat://:@/", "gchat://workspace", "gchat://workspace/key/", "gchat://?workspace=&key=k&token=t"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -368,10 +368,10 @@ mod tests {
       ),
     ];
     for (url, (ws, key, token, thread)) in cases {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
       let parsed = crate::notify::registry::parse_service_url(url).unwrap();
       let g = GoogleChat::from_url(&parsed).unwrap();
-      assert_eq!((g.workspace.as_str(), g.webhook_key.as_str(), g.webhook_token.as_str(), g.thread_key.as_deref()), (ws, key, token, thread), "{}", url);
+      assert_eq!((g.workspace.as_str(), g.webhook_key.as_str(), g.webhook_token.as_str(), g.thread_key.as_deref()), (ws, key, token, thread), "{url}");
     }
   }
 
@@ -420,7 +420,7 @@ mod tests {
       ("`a<b & c>`".into(), "`a&lt;b &amp; c&gt;`".into()),
     ];
     for (input, expected) in cases {
-      assert_eq!(f(&input), expected, "input: {:?}", input);
+      assert_eq!(f(&input), expected, "input: {input:?}");
     }
   }
 
@@ -452,7 +452,7 @@ mod tests {
       (NotifyFormat::Markdown, "*My Title*\n*Head &amp; <x>*\n\n*bold* _it_ `a&lt;b`\n\n- a\n    - b\n\n<https://e.com/a_b|l>"),
     ];
     for (format, expected) in cases {
-      assert_eq!(notify_texts("gchat://workspace/key/token", "My Title", body, format.clone()).await, vec![expected.to_string()], "{:?}", format);
+      assert_eq!(notify_texts("gchat://workspace/key/token", "My Title", body, format.clone()).await, vec![expected.to_string()], "{format:?}");
     }
 
     let html = [
@@ -467,7 +467,7 @@ mod tests {
       ("<b>A</b><b>B</b>", "*A****B*"),
     ];
     for (body, expected) in html {
-      assert_eq!(notify_texts("gchat://workspace/key/token", "", body, NotifyFormat::Html).await, vec![expected.to_string()], "{}", body);
+      assert_eq!(notify_texts("gchat://workspace/key/token", "", body, NotifyFormat::Html).await, vec![expected.to_string()], "{body}");
     }
 
     // The merged title heading is shown in bold
@@ -561,7 +561,7 @@ mod tests {
       Mock::given(method("POST")).and(path("/v1/spaces/workspace/messages")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let svc = from_url("gchat://workspace/key/token").unwrap();
       let ctx = NotifyContext { body: "b".into(), ..Default::default() };
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err(), "status {}", status);
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err(), "status {status}");
     }
   }
 

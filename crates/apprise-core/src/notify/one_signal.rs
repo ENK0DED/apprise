@@ -192,7 +192,7 @@ impl Notify for OneSignal {
     for category in CATEGORIES {
       for (index, batch) in self.targets[category].chunks(self.batch_size).enumerate() {
         // A retry skips batches that already went out, still counting them
-        let key = format!("{}:{}", category, index);
+        let key = format!("{category}:{index}");
         if crate::delivery::is_delivered(&key, false) {
           sent_count += batch.len();
           continue;
@@ -272,7 +272,7 @@ mod tests {
       "onesignal://appid@apikey/#segment/playerid/",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -287,7 +287,7 @@ mod tests {
       "onesignal://appid@apikey/playerid/?language=X",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -373,7 +373,7 @@ mod tests {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/notifications")).respond_with(ResponseTemplate::new(status)).expect(2).mount(&server).await;
       let svc = from_url("onesignal://appid@apikey/p1/p2").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
   }
 

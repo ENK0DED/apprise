@@ -90,7 +90,7 @@ impl Nextcloud {
       None => DEFAULT_VERSION,
     };
 
-    let url_prefix = url.get("url_prefix").map(unquote).filter(|p| !p.is_empty()).map(|p| format!("/{}", p.trim_matches('/'))).unwrap_or_default();
+    let url_prefix = url.get("url_prefix").map(unquote).filter(|p| !p.is_empty()).map_or_default(|p| format!("/{}", p.trim_matches('/')));
 
     Some(Self {
       host,
@@ -121,7 +121,7 @@ impl Nextcloud {
 
   fn base_url(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     format!("{}://{}{}{}", schema, self.host, port_str, self.url_prefix)
   }
 
@@ -315,7 +315,7 @@ mod tests {
       "ncloud://user:pass@localhost:8083/user1/user2/user3",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -330,7 +330,7 @@ mod tests {
       "ncloud://user@localhost?to=user1,user2&version=-23",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -418,7 +418,7 @@ mod tests {
       .await;
     for u in ["user1", "user2", "user3", "user4"] {
       Mock::given(method("POST"))
-        .and(path(format!("/ocs/v2.php/apps/notifications/api/v2/admin_notifications/{}", u)))
+        .and(path(format!("/ocs/v2.php/apps/notifications/api/v2/admin_notifications/{u}")))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)
@@ -455,8 +455,8 @@ mod tests {
     // One user failing still notifies the others; only 200 is success
     let server = MockServer::start().await;
     let base = "/ocs/v2.php/apps/notifications/api/v2/admin_notifications";
-    Mock::given(method("POST")).and(path(format!("{}/a", base))).respond_with(ResponseTemplate::new(204)).expect(1).mount(&server).await;
-    Mock::given(method("POST")).and(path(format!("{}/b", base))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("{base}/a"))).respond_with(ResponseTemplate::new(204)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("{base}/b"))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     assert!(!nc(&format!("ncloud://localhost:{}/a/b", server.address().port())).send(&ctx("t", "b")).await.unwrap());
   }
 
@@ -471,7 +471,7 @@ mod tests {
       .mount(&server)
       .await;
     let base = "/ocs/v2.php/apps/notifications/api/v2/admin_notifications";
-    Mock::given(method("POST")).and(path(format!("{}/user1", base))).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("{base}/user1"))).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
 
     let tmp = tempfile::tempdir().unwrap();
     for _ in 0..2 {
@@ -488,10 +488,10 @@ mod tests {
   async fn test_retry_skips_users_that_accepted() {
     let server = MockServer::start().await;
     let base = "/ocs/v2.php/apps/notifications/api/v2/admin_notifications";
-    Mock::given(method("POST")).and(path(format!("{}/a", base))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("{base}/a"))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     // The second user fails once, then accepts the retry
-    Mock::given(method("POST")).and(path(format!("{}/b", base))).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;
-    Mock::given(method("POST")).and(path(format!("{}/b", base))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("{base}/b"))).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("{base}/b"))).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     let mut apprise = crate::Apprise::new();
     assert!(apprise.add(&format!("ncloud://localhost:{}/a/b?retry=1&wait=0", server.address().port())));
     assert!(apprise.notify(&ctx("t", "b")).await.is_success());

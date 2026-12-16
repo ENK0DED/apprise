@@ -50,7 +50,7 @@ impl Version {
   /// written around them.
   fn parse(value: &str) -> Option<Self> {
     let value = value.trim();
-    let body = value.strip_prefix(['v', 'V']).unwrap_or(value);
+    let body = value.trim_prefix(['v', 'V']);
     let well_formed = body.split(['.', '-']).all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()));
     if !well_formed {
       return None;
@@ -226,7 +226,7 @@ impl Amqp {
         _ => "text/plain; charset=utf-8",
       },
       app_id: ctx.asset.app_id.clone(),
-      timestamp: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default(),
+      timestamp: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or_default(|d| d.as_secs()),
       persistent: self.persistent,
       priority: self.priority,
       ttl: self.ttl,
@@ -370,7 +370,7 @@ impl Publisher {
 }
 
 fn amqp_error(msg: impl std::fmt::Display) -> NotifyError {
-  NotifyError::Other(format!("AMQP: {}", msg))
+  NotifyError::Other(format!("AMQP: {msg}"))
 }
 
 // ── Transport ────────────────────────────────────────────────────────────────
@@ -385,7 +385,7 @@ async fn connect_stream(cfg: &Config) -> Result<Box<dyn Io>, NotifyError> {
     if !cfg.secure {
       return Ok::<Box<dyn Io>, NotifyError>(Box::new(tcp));
     }
-    let name = rustls::pki_types::ServerName::try_from(cfg.host.clone()).map_err(|e| amqp_error(format!("invalid TLS host name: {}", e)))?;
+    let name = rustls::pki_types::ServerName::try_from(cfg.host.clone()).map_err(|e| amqp_error(format!("invalid TLS host name: {e}")))?;
     let tls = crate::utils::socket::tls_connector(cfg.verify_certificate).connect(name, tcp).await?;
     Ok(Box::new(tls))
   };
@@ -413,12 +413,12 @@ pub(crate) mod tests {
       "amqp://localhost/key?exchange=amq.topic&mandatory=no&persistent=no&priority=5&ttl=60000&vhost=home&+source=nas",
       "amqp://localhost/?version=0.9.1",
     ] {
-      assert!(from_url(url).is_some(), "should load: {}", url);
+      assert!(from_url(url).is_some(), "should load: {url}");
     }
     // AMQP 1.0 loads only with the amqp feature, as upstream needs
     // python-qpid-proton for it
     for url in ["amqp://localhost/?version=1.0&to=/queues/alerts", "amqps://user:pass@localhost/queue?ver=1&vhost=vhost:home"] {
-      assert_eq!(from_url(url).is_some(), cfg!(feature = "amqp"), "{}", url);
+      assert_eq!(from_url(url).is_some(), cfg!(feature = "amqp"), "{url}");
     }
   }
 
@@ -435,7 +435,7 @@ pub(crate) mod tests {
       "amqp://localhost/queue?ttl=4294967296",
       long.as_str(),
     ] {
-      assert!(from_url(url).is_none(), "should not load: {}", url);
+      assert!(from_url(url).is_none(), "should not load: {url}");
     }
   }
 
@@ -458,10 +458,10 @@ pub(crate) mod tests {
       ("V1", Version::V10),
       (" 1.0 ", Version::V10),
     ] {
-      assert_eq!(Version::parse(value), Some(expected), "{}", value);
+      assert_eq!(Version::parse(value), Some(expected), "{value}");
     }
     for value in ["2", "0.8", "", "abc", "0.9.1.1", "-1", "junk0.9.1x", "release-v1.0-final", "1..0", "v", "1.0.1"] {
-      assert_eq!(Version::parse(value), None, "{}", value);
+      assert_eq!(Version::parse(value), None, "{value}");
     }
 
     // version= wins over ver=, and either selects the protocol
@@ -537,19 +537,19 @@ pub(crate) mod tests {
   #[test]
   fn test_shortstr_limits() {
     let long = "x".repeat(256);
-    assert!(parse(&format!("amqp://localhost/q?vhost={}", long)).is_none());
+    assert!(parse(&format!("amqp://localhost/q?vhost={long}")).is_none());
     // Exactly 255 bytes is fine; multi-byte characters count as bytes
     assert_eq!(parse(&format!("amqp://localhost/q?vhost={}", "x".repeat(255))).unwrap().config.vhost.unwrap().len(), 255);
     assert!(parse(&format!("amqp://localhost/q?vhost={}", "%C3%A9".repeat(128))).is_none());
 
     // A routing key that is too long is set aside, not fatal
-    let a = parse(&format!("amqp://localhost/ok/{}", long)).unwrap();
+    let a = parse(&format!("amqp://localhost/ok/{long}")).unwrap();
     assert_eq!(a.targets, vec!["ok"]);
 
     // AMQP 1.0 has no such limit
     #[cfg(feature = "amqp")]
     {
-      let a = parse(&format!("amqp://localhost/{}?version=1.0&vhost={}", long, long)).unwrap();
+      let a = parse(&format!("amqp://localhost/{long}?version=1.0&vhost={long}")).unwrap();
       assert_eq!(a.targets, vec![long.clone()]);
       assert_eq!(a.config.vhost, Some(long));
     }

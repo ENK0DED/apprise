@@ -143,7 +143,7 @@ impl Xmpp {
     let cto = crate::utils::socket::url_timeouts(url).connect_timeout().unwrap_or(Duration::from_secs(4));
 
     Some(Self {
-      xmpp_host: url.get("xmpp").map(|h| h.trim().to_string()).unwrap_or_default(),
+      xmpp_host: url.get("xmpp").map_or_default(|h| h.trim().to_string()),
       host,
       port,
       jid,
@@ -190,8 +190,8 @@ impl Xmpp {
   }
 
   async fn tls(&self, tcp: TcpStream) -> Result<(tokio_rustls::client::TlsStream<TcpStream>, Option<Vec<u8>>), Failure> {
-    let name = rustls::pki_types::ServerName::try_from(self.domain().to_string()).map_err(|e| Failure::other(format!("invalid TLS server name: {}", e)))?;
-    let tls = crate::utils::socket::tls_connector(self.verify).connect(name, tcp).await.map_err(|e| Failure::other(format!("TLS handshake failed: {}", e)))?;
+    let name = rustls::pki_types::ServerName::try_from(self.domain().to_string()).map_err(|e| Failure::other(format!("invalid TLS server name: {e}")))?;
+    let tls = crate::utils::socket::tls_connector(self.verify).connect(name, tcp).await.map_err(|e| Failure::other(format!("TLS handshake failed: {e}")))?;
     // tls-exporter (RFC 9266) channel binding, defined for TLS 1.3 only.
     let (_, connection) = tls.get_ref();
     let binding = (connection.protocol_version() == Some(rustls::ProtocolVersion::TLSv1_3))
@@ -204,11 +204,11 @@ impl Xmpp {
   async fn establish(&self) -> Result<Session, Failure> {
     let host = if self.xmpp_host.is_empty() { &self.host } else { &self.xmpp_host };
     let port = self.port.unwrap_or(self.mode.default_port());
-    let addr = format!("{}:{}", host, port);
+    let addr = format!("{host}:{port}");
     let tcp = tokio::time::timeout(self.connect_timeout(), TcpStream::connect(&addr))
       .await
       .map_err(|_| Failure::other(format!("XMPP connect timed out after {:.2}s", self.connect_timeout().as_secs_f64())))?
-      .map_err(|e| Failure::other(format!("XMPP connect to {} failed: {}", addr, e)))?;
+      .map_err(|e| Failure::other(format!("XMPP connect to {addr} failed: {e}")))?;
 
     let domain = self.domain().to_string();
     let (mut link, features, binding, encrypted) = match self.mode {
@@ -224,7 +224,7 @@ impl Xmpp {
         if features.child_ns("starttls", NS_TLS).is_none() {
           return Err(Failure::other("the server does not offer STARTTLS"));
         }
-        plain.write(&format!("<starttls xmlns='{}' />", NS_TLS)).await?;
+        plain.write(&format!("<starttls xmlns='{NS_TLS}' />")).await?;
         let reply = plain.stanza().await?;
         if !reply.is("proceed") {
           return Err(Failure::other("the server refused STARTTLS"));
@@ -250,10 +250,8 @@ impl Xmpp {
 
   /// SASL: the strongest mechanism the server offers, as slixmpp picks it.
   async fn authenticate<S: XmppStream>(&self, link: &mut Link<S>, features: &Element, binding: Option<Vec<u8>>, encrypted: bool) -> Result<(), Failure> {
-    let offered: Vec<String> = features
-      .child_ns("mechanisms", NS_SASL)
-      .map(|m| m.children.iter().filter(|c| c.is("mechanism")).map(|c| c.text.trim().to_string()).collect())
-      .unwrap_or_default();
+    let offered: Vec<String> =
+      features.child_ns("mechanisms", NS_SASL).map_or_default(|m| m.children.iter().filter(|c| c.is("mechanism")).map(|c| c.text.trim().to_string()).collect());
     if offered.is_empty() {
       return Err(Failure::other("the server offers no SASL mechanisms"));
     }
@@ -325,12 +323,12 @@ impl Xmpp {
     if features.child_ns("bind", NS_BIND).is_none() {
       return Err(Failure::other("the server does not offer resource binding"));
     }
-    let resource = self.jid.split_once('/').map(|(_, r)| format!("<resource>{}</resource>", escape_text(r))).unwrap_or_default();
+    let resource = self.jid.split_once('/').map_or_default(|(_, r)| format!("<resource>{}</resource>", escape_text(r)));
     let id = new_id();
     let request = if resource.is_empty() {
-      format!("<iq type='set' id='{}'><bind xmlns='{}' /></iq>", id, NS_BIND)
+      format!("<iq type='set' id='{id}'><bind xmlns='{NS_BIND}' /></iq>")
     } else {
-      format!("<iq type='set' id='{}'><bind xmlns='{}'>{}</bind></iq>", id, NS_BIND, resource)
+      format!("<iq type='set' id='{id}'><bind xmlns='{NS_BIND}'>{resource}</bind></iq>")
     };
     link.write(&request).await?;
     let reply = link.iq_reply(&id).await?;
@@ -343,7 +341,7 @@ impl Xmpp {
       && session.child("optional").is_none()
     {
       let id = new_id();
-      link.write(&format!("<iq type='set' id='{}'><session xmlns='{}' /></iq>", id, NS_SESSION)).await?;
+      link.write(&format!("<iq type='set' id='{id}'><session xmlns='{NS_SESSION}' /></iq>")).await?;
       if link.iq_reply(&id).await?.attr("type") != Some("result") {
         return Err(Failure::other("session establishment failed"));
       }
@@ -359,7 +357,7 @@ impl Xmpp {
       link.write(&format!("<presence id='{}' />", new_id())).await?;
       if self.roster {
         let id = new_id();
-        link.write(&format!("<iq type='get' id='{}'><query xmlns='{}' /></iq>", id, NS_ROSTER)).await?;
+        link.write(&format!("<iq type='get' id='{id}'><query xmlns='{NS_ROSTER}' /></iq>")).await?;
         let _ = tokio::time::timeout(self.roster_timeout(), link.iq_reply(&id)).await;
       }
     }
@@ -468,7 +466,7 @@ fn normalize_jid(value: &str, default_host: &str) -> Option<(String, bool)> {
 
   let mut jid = format!("{}@{}", local, domain.unwrap_or(default_host));
   if let Some(resource) = resource {
-    jid = format!("{}/{}", jid, resource);
+    jid = format!("{jid}/{resource}");
   }
   Some((jid, is_room))
 }
@@ -489,12 +487,12 @@ fn sasl_outcome(reply: &Element) -> Result<(), Failure> {
     return Ok(());
   }
   if reply.is("failure") {
-    let condition = reply.children.iter().find(|c| !c.is("text")).map(|c| c.local().to_string()).unwrap_or_default();
-    let text = reply.child("text").map(|t| t.text.clone()).unwrap_or_default();
-    let detail = format!("{} {}", condition, text).to_lowercase();
+    let condition = reply.children.iter().find(|c| !c.is("text")).map_or_default(|c| c.local().to_string());
+    let text = reply.child("text").map_or_default(|t| t.text.clone());
+    let detail = format!("{condition} {text}").to_lowercase();
     return Err(Failure::Auth {
       channel_binding: detail.contains("channel") && detail.contains("binding"),
-      reason: format!("{} {}", condition, text).trim().to_string(),
+      reason: format!("{condition} {text}").trim().to_string(),
     });
   }
   Err(Failure::other(format!("unexpected <{}> during authentication", reply.name)))
@@ -597,8 +595,8 @@ impl<S: XmppStream> Link<S> {
     match self.event().await? {
       // Only a stream error is a top-level <error>.
       Event::Stanza(stanza) if stanza.is("error") => {
-        let condition = stanza.children.first().map(|c| c.local().to_string()).unwrap_or_default();
-        Err(format!("stream error: {}", condition))
+        let condition = stanza.children.first().map_or_default(|c| c.local().to_string());
+        Err(format!("stream error: {condition}"))
       }
       Event::Stanza(stanza) => Ok(stanza),
       Event::StreamClose => Err("the server closed the stream".into()),
@@ -617,7 +615,7 @@ impl<S: XmppStream> Link<S> {
     loop {
       match self.event().await? {
         Event::StreamOpen(_) => break,
-        Event::Stanza(s) if s.is("error") => return Err(format!("stream error: {}", s.children.first().map(|c| c.local()).unwrap_or(""))),
+        Event::Stanza(s) if s.is("error") => return Err(format!("stream error: {}", s.children.first().map(xml::Element::local).unwrap_or(""))),
         Event::StreamClose => return Err("the server closed the stream".into()),
         Event::Stanza(_) => {}
       }
@@ -632,7 +630,7 @@ impl<S: XmppStream> Link<S> {
   /// Answer an XEP-0199 ping (the server drops clients that do not).
   async fn answer_ping(&mut self, stanza: &Element) -> Result<bool, String> {
     if stanza.is("iq") && stanza.attr("type") == Some("get") && stanza.child_ns("ping", NS_PING).is_some() {
-      let to = stanza.attr("from").map(|f| format!(" to='{}'", escape_attr(f))).unwrap_or_default();
+      let to = stanza.attr("from").map_or_default(|f| format!(" to='{}'", escape_attr(f)));
       let reply = format!("<iq type='result' id='{}'{} />", escape_attr(stanza.attr("id").unwrap_or("")), to);
       self.write(&reply).await?;
       return Ok(true);

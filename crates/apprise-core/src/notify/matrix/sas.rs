@@ -291,7 +291,7 @@ impl Verifier {
   }
 
   async fn handle_key(&mut self, run: &mut Run<'_>, sender: &str, content: &Value) -> Option<bool> {
-    let signing_key = run.s.account.as_ref().map(|a| a.signing_key()).unwrap_or_default();
+    let signing_key = run.s.account.as_ref().map_or_default(super::e2ee::OlmAccount::signing_key);
     let active = self.active.as_mut()?;
     let sas = active.sas.as_mut()?;
     let exchanged = (|| {

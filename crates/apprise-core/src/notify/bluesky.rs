@@ -121,7 +121,7 @@ impl BlueSky {
   }
 
   fn session(&self) -> std::sync::MutexGuard<'_, Session> {
-    self.session.lock().unwrap_or_else(|e| e.into_inner())
+    self.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
   /// Perform one API request. Returns whether it succeeded (HTTP 200) and
@@ -151,7 +151,7 @@ impl BlueSky {
     if req.auth
       && let Some(token) = token
     {
-      builder = builder.header("Authorization", format!("Bearer {}", token));
+      builder = builder.header("Authorization", format!("Bearer {token}"));
     }
     if let Some(params) = req.params {
       builder = builder.query(&[params]);
@@ -187,7 +187,7 @@ impl BlueSky {
         }
       }
     } else {
-      resp.bytes().await.map(|b| b.to_vec()).unwrap_or_default()
+      resp.bytes().await.map_or_default(|b| b.to_vec())
     };
 
     let content = serde_json::from_slice::<Value>(&body).unwrap_or_else(|_| {
@@ -222,7 +222,7 @@ impl BlueSky {
     if let Some(found) = self.session().identities.get(&user) {
       return Some(found.clone());
     }
-    let (did_key, endpoint_key) = (format!("did.{}", user), format!("endpoint.{}", user));
+    let (did_key, endpoint_key) = (format!("did.{user}"), format!("endpoint.{user}"));
     if let (Some(did), Some(endpoint)) = (stored(&did_key), stored(&endpoint_key)) {
       self.session().identities.insert(user, (did.clone(), endpoint.clone()));
       return Some((did, endpoint));
@@ -244,7 +244,7 @@ impl BlueSky {
     let did_url = if did.starts_with("did:plc:") {
       format!("{}/{}", service_base(PLC_DIRECTORY), did)
     } else if let Some(web) = did.strip_prefix("did:web:") {
-      format!("{}/.well-known/did.json", service_base(&format!("https://{}", web)))
+      format!("{}/.well-known/did.json", service_base(&format!("https://{web}")))
     } else {
       tracing::warn!("Unknown BlueSky DID scheme detected in {}", did);
       return None;
@@ -288,7 +288,7 @@ impl BlueSky {
     let url = format!("{}{}", service_base(&endpoint), XRPC_SESSION);
     let req = Request { url, method: reqwest::Method::POST, payload: Payload::Json(payload), params: None, credentials: true, auth: true, bounded: true };
     let (ok, response) = self.fetch(client, nofollow, req).await;
-    if !ok || response.as_object().is_none_or(|o| o.is_empty()) {
+    if !ok || response.as_object().is_none_or(serde_json::Map::is_empty) {
       return false;
     }
 
@@ -369,7 +369,7 @@ impl Notify for BlueSky {
       }
       tracing::debug!("Preparing BlueSky attachment {}", attachment.name);
       let req = Request {
-        url: format!("{}{}", base, XRPC_BLOB),
+        url: format!("{base}{XRPC_BLOB}"),
         method: reqwest::Method::POST,
         payload: Payload::Binary(&attachment.data, &attachment.mime_type),
         params: None,
@@ -420,7 +420,7 @@ impl Notify for BlueSky {
         continue;
       }
       let req = Request {
-        url: format!("{}{}", base, XRPC_RECORD),
+        url: format!("{base}{XRPC_RECORD}"),
         method: reqwest::Method::POST,
         payload: Payload::Json(payload.to_string()),
         params: None,
@@ -507,14 +507,14 @@ mod tests {
       "bsky://user@pass",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["bluesky://", "bluesky://:@/", "bluesky://app-pw"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -736,7 +736,7 @@ mod tests {
       // Our login details are never sent anywhere
       Mock::given(method("POST")).and(path(XRPC_SESSION)).respond_with(ResponseTemplate::new(200)).expect(0).mount(&server).await;
       let svc = from_url("bsky://handle@token").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "{:?}", identity);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "{identity:?}");
     }
   }
 
@@ -819,8 +819,7 @@ mod tests {
     let server = MockServer::start().await;
     mount_login(&server, "https://example.pds.io").await;
     Mock::given(method("POST")).and(path(XRPC_BLOB)).respond_with(ResponseTemplate::new(200).set_body_json(json!({"blob": {"ref": "x"}}))).mount(&server).await;
-    let record =
-      |text: &str| Mock::given(method("POST")).and(path(XRPC_RECORD)).and(wiremock::matchers::body_string_contains(format!("\"text\":\"{}\"", text)));
+    let record = |text: &str| Mock::given(method("POST")).and(path(XRPC_RECORD)).and(wiremock::matchers::body_string_contains(format!("\"text\":\"{text}\"")));
     record("body").respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     // The second post fails once, then goes through on the retry
     record("02/02").respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;

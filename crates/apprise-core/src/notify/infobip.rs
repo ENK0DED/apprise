@@ -46,7 +46,7 @@ impl Infobip {
     };
 
     // A base URL given as just its first part gets the Infobip domain
-    let host = if host.contains('.') { host } else { format!("{}.{}", host, DOMAIN) };
+    let host = if host.contains('.') { host } else { format!("{host}.{DOMAIN}") };
 
     let source = qsd("from").map(str::to_string);
 
@@ -232,7 +232,7 @@ mod tests {
       format!("infobip://{APIKEY}@xyz123/15551234567/123"),
       format!("infobip://{APIKEY}@xyz123/123"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -240,7 +240,7 @@ mod tests {
   fn test_invalid_urls() {
     for url in ["infobip://", "infobip://xyz123/15551234567", "infobip://KEY@-bad/15551234567", "infobip://KEY@bad_/15551234567", "infobip://KEY@_/15551234567"]
     {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

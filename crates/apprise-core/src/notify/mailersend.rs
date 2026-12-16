@@ -57,7 +57,7 @@ impl MailerSend {
 
     // A YAML `from_email:` replaces the sender the URL gives (upstream
     // passes it to the constructor)
-    let from = url.kwarg("from_email").map_or_else(|| format!("{}@{}", from_user, host), str::to_string);
+    let from = url.kwarg("from_email").map_or_else(|| format!("{from_user}@{host}"), str::to_string);
     let Some(sender) = is_email(&from) else {
       tracing::warn!("Invalid MailerSend From email specified: {}", from);
       return None;
@@ -94,7 +94,7 @@ impl MailerSend {
         .collect()
     };
 
-    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map(|v| parse_list(&[v])).unwrap_or_default();
+    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map_or_default(|v| parse_list(&[v]));
     let cc = unique_addresses(&list("cc"), "Carbon Copy ");
     let bcc = unique_addresses(&list("bcc"), "Blind Carbon Copy ");
 
@@ -273,7 +273,7 @@ mod tests {
   use wiremock::{Mock, MockServer, ResponseTemplate};
 
   fn parse(url: &str) -> MailerSend {
-    MailerSend::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    MailerSend::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn ctx(title: &str, body: &str) -> NotifyContext {
@@ -303,7 +303,7 @@ mod tests {
       "mailersend://abcd:user@example.com/newuser@example.com?reply=%20!",
       "mailersend://user@host.com/to@example.com",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -325,7 +325,7 @@ mod tests {
       "mailersend://abcd:user@example.au/newuser@example.au",
       "mailersend://mlsn.abc123:sender@example.com/to@example.com",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -477,7 +477,7 @@ mod tests {
     for status in [201, 401, 422, 500, 999] {
       let server = mock(status).await;
       let svc = from_url("mailersend://abcd:user@example.com/to@example.com").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {status}");
     }
   }
 

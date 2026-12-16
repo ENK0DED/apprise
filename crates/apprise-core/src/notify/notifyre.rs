@@ -284,7 +284,7 @@ mod tests {
       format!("notifyre://{API_KEY}/+15551234567?mode=fax&template=MyTpl"),
       format!("notifyre://{API_KEY}/+15551234567?mode=fax&hq=no&ref=CR123&header=CONF"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -296,7 +296,7 @@ mod tests {
       format!("notifyre://{API_KEY}/+15551234567?mode=invalid"),
       format!("notifyre://{API_KEY}/+15551234567?from=123"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -444,7 +444,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_failures() {
     for mode in ["sms", "fax"] {
-      let svc = from_url(&format!("notifyre://KEY/15551234567?mode={}", mode)).unwrap();
+      let svc = from_url(&format!("notifyre://KEY/15551234567?mode={mode}")).unwrap();
       for (status, body) in [(200, r#"{"success": false, "message": "Insufficient credit"}"#), (200, r#"{"success": null}"#), (201, ""), (500, ""), (999, "")] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -453,7 +453,7 @@ mod tests {
           .expect(1)
           .mount(&server)
           .await;
-        assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "{} status {} {}", mode, status, body);
+        assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "{mode} status {status} {body}");
       }
 
       // Without a success flag the status code decides
@@ -465,7 +465,7 @@ mod tests {
           .expect(1)
           .mount(&server)
           .await;
-        assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "{} {}", mode, body);
+        assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "{mode} {body}");
       }
 
       // Connection errors fail the send

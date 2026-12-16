@@ -14,8 +14,8 @@ pub fn base64_urlencode(data: &[u8]) -> String {
 pub fn base64_urldecode(data: &str) -> Option<Vec<u8>> {
   // Add padding back
   let padded = match data.len() % 4 {
-    2 => format!("{}==", data),
-    3 => format!("{}=", data),
+    2 => format!("{data}=="),
+    3 => format!("{data}="),
     _ => data.to_string(),
   };
   base64::engine::general_purpose::URL_SAFE.decode(&padded).ok()
@@ -53,7 +53,7 @@ pub fn encode_b64_dict(di: &HashMap<String, serde_json::Value>) -> (HashMap<Stri
     // Encode non-string values as b64: prefixed JSON
     if let Ok(json_bytes) = serde_json::to_vec(v) {
       let encoded = base64::engine::general_purpose::URL_SAFE.encode(&json_bytes);
-      *v = serde_json::Value::String(format!("b64:{}", encoded));
+      *v = serde_json::Value::String(format!("b64:{encoded}"));
       needs_decoding = true;
     } else {
       *v = serde_json::Value::String(v.to_string());

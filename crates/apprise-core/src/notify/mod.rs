@@ -223,7 +223,7 @@ impl std::str::FromStr for OverflowMode {
       "upstream" => Ok(Self::Upstream),
       "truncate" => Ok(Self::Truncate),
       "split" => Ok(Self::Split),
-      other => Err(format!("Unknown overflow mode: {}", other)),
+      other => Err(format!("Unknown overflow mode: {other}")),
     }
   }
 }
@@ -613,7 +613,7 @@ pub async fn throttle_for(wait: Option<std::time::Duration>) {
   }
   let Ok(state) = THROTTLE.try_with(Throttle::clone) else { return };
   let sleep = {
-    let mut last = state.clock.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut last = state.clock.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let now = tokio::time::Instant::now();
     let Some(previous) = *last else {
       *last = Some(now);
@@ -678,7 +678,7 @@ pub async fn with_http_options<F: std::future::Future>(options: HttpOptions, fut
 
 /// The HTTP settings of the service being sent, if the orchestrator set any.
 pub fn current_http_options() -> HttpOptions {
-  HTTP_OPTIONS.try_with(|o| o.clone()).unwrap_or_default()
+  HTTP_OPTIONS.try_with(Clone::clone).unwrap_or_default()
 }
 
 /// Defaults a plugin can give [`build_client_with`] when upstream's class
@@ -742,7 +742,7 @@ tokio::task_local! {
 /// with hard-coded hosts can be exercised against `wiremock`.
 pub(crate) fn service_base(default: &str) -> String {
   #[cfg(test)]
-  if let Ok(base) = TEST_SERVICE_BASE.try_with(|b| b.clone()) {
+  if let Ok(base) = TEST_SERVICE_BASE.try_with(Clone::clone) {
     return base;
   }
   default.to_string()

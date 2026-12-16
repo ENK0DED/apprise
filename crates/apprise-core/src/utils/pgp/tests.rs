@@ -24,7 +24,7 @@ fn write(dir: &tempfile::TempDir, name: &str, data: &str) -> String {
 fn ed25519_key(user_ids: &[&str], with_subkey: bool, passphrase: Option<&str>) -> SignedSecretKey {
   let mut params = SecretKeyParamsBuilder::default();
   params.key_type(KeyType::Ed25519Legacy).can_certify(true).can_sign(true).primary_user_id(user_ids[0].to_string());
-  params.user_ids(user_ids[1..].iter().map(|s| s.to_string()).collect());
+  params.user_ids(user_ids[1..].iter().map(ToString::to_string).collect());
   params.passphrase(passphrase.map(str::to_string));
   if with_subkey {
     let mut sub = SubkeyParamsBuilder::default();
@@ -316,16 +316,16 @@ fn test_parse_key_matches_rpgp_reader() {
   two_binary.extend(SignedPublicKey::from_string(VALID_PUB).unwrap().0.to_bytes().unwrap());
   let with_headers = VALID_PUB.replacen("BLOCK-----\n", "BLOCK-----\nComment: hello\nVersion: 1\n", 1);
   let crlf = VALID_PRV.replace('\n', "\r\n");
-  let no_checksum: String = VALID_PUB.lines().filter(|l| !l.starts_with('=')).map(|l| format!("{}\n", l)).collect();
+  let no_checksum: String = VALID_PUB.lines().filter(|l| !l.starts_with('=')).map(|l| format!("{l}\n")).collect();
   let bad_checksum = VALID_PUB.replace("=ZY2q", "=AAAA");
   let no_footer = VALID_PUB.replace("-----END PGP PUBLIC KEY BLOCK-----", "");
   let wrong_footer = VALID_PUB.replace("-----END PGP PUBLIC KEY BLOCK-----", "-----END PGP MESSAGE-----");
   let truncated = &VALID_PUB[..VALID_PUB.len() / 2];
   let message = VALID_PUB.replace("PUBLIC KEY BLOCK", "MESSAGE");
   let file = VALID_PUB.replace("PUBLIC KEY BLOCK", "ARMORED FILE");
-  let leading = format!("Some text first\n\n{}", VALID_PUB);
-  let trailing = format!("{}trailing text\n", VALID_PUB);
-  let two_armored = format!("{}{}", PGPY_PUB, VALID_PUB);
+  let leading = format!("Some text first\n\n{VALID_PUB}");
+  let trailing = format!("{VALID_PUB}trailing text\n");
+  let two_armored = format!("{PGPY_PUB}{VALID_PUB}");
   let cases: Vec<(&str, &[u8])> = vec![
     ("valid-pub", VALID_PUB.as_bytes()),
     ("valid-prv", VALID_PRV.as_bytes()),
@@ -353,7 +353,7 @@ fn test_parse_key_matches_rpgp_reader() {
   ];
   for (name, data) in cases {
     let expected = parse_key_reader(data);
-    assert_eq!(parse_key(data).and_then(key_packets), expected, "{}", name);
+    assert_eq!(parse_key(data).and_then(key_packets), expected, "{name}");
   }
 }
 

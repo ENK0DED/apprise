@@ -102,7 +102,7 @@ impl Notify for MessageBird {
         continue;
       }
 
-      let recipient = format!("+{}", target);
+      let recipient = format!("+{target}");
       let payload = [("originator", originator.as_str()), ("recipients", recipient.as_str()), ("body", ctx.body.as_str())];
       crate::notify::throttle().await;
       let resp =
@@ -160,7 +160,7 @@ mod tests {
       format!("msgbird://{}-/15551232000", "a".repeat(24)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -174,32 +174,32 @@ mod tests {
       format!("msgbird://{}/?from=15551233000&to=15551232000", KEY),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
     // No targets: notify ourselves
-    let obj = parse(&format!("msgbird://{}/15551232000", KEY));
+    let obj = parse(&format!("msgbird://{KEY}/15551232000"));
     assert_eq!(obj.apikey, KEY);
     assert_eq!(obj.source, "15551232000");
     assert_eq!(obj.targets, vec!["15551232000"]);
 
-    let obj = parse(&format!("msgbird://{}/14051231234/15557654321?to=15550001111", KEY));
+    let obj = parse(&format!("msgbird://{KEY}/14051231234/15557654321?to=15550001111"));
     assert_eq!(obj.source, "14051231234");
     assert_eq!(obj.targets, vec!["15557654321", "15550001111"]);
 
-    let obj = parse(&format!("msgbird://{}/?from=15551233000&to=15551232000", KEY));
+    let obj = parse(&format!("msgbird://{KEY}/?from=15551233000&to=15551232000"));
     assert_eq!(obj.source, "15551233000");
     assert_eq!(obj.targets, vec!["15551232000"]);
 
     // ?from= replaces the source; the first path entry is still dropped
-    let obj = parse(&format!("msgbird://{}/14051231234/15557654321?from=15551233000", KEY));
+    let obj = parse(&format!("msgbird://{KEY}/14051231234/15557654321?from=15551233000"));
     assert_eq!(obj.source, "15551233000");
     assert_eq!(obj.targets, vec!["15557654321"]);
 
-    assert!(parse(&format!("msgbird://{}/15551232000/abcd", KEY)).targets.is_empty());
+    assert!(parse(&format!("msgbird://{KEY}/15551232000/abcd")).targets.is_empty());
   }
 
   #[test]
@@ -207,7 +207,7 @@ mod tests {
     let details = MessageBird::static_details();
     assert_eq!(details.service_name, "MessageBird");
     assert_eq!(details.protocols, vec!["msgbird"]);
-    let obj = parse(&format!("msgbird://{}/15551232000", KEY));
+    let obj = parse(&format!("msgbird://{KEY}/15551232000"));
     assert_eq!(obj.title_maxlen(), 0);
     assert_eq!(obj.body_maxlen(), 160);
   }
@@ -218,21 +218,21 @@ mod tests {
     for to in ["15557654321", "15550001111"] {
       Mock::given(method("POST"))
         .and(path("/messages"))
-        .and(header("Authorization", format!("AccessKey {}", KEY).as_str()))
+        .and(header("Authorization", format!("AccessKey {KEY}").as_str()))
         .and(header("Content-Type", "application/x-www-form-urlencoded"))
-        .and(body_string(format!("originator=%2B14051231234&recipients=%2B{}&body=title%0D%0Abody", to)))
+        .and(body_string(format!("originator=%2B14051231234&recipients=%2B{to}&body=title%0D%0Abody")))
         .respond_with(ResponseTemplate::new(201))
         .expect(1)
         .mount(&server)
         .await;
     }
-    let svc = from_url(&format!("msgbird://{}/14051231234/15557654321?to=15550001111", KEY)).unwrap();
+    let svc = from_url(&format!("msgbird://{KEY}/14051231234/15557654321?to=15550001111")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("title\r\nbody"))).await.unwrap());
   }
 
   #[tokio::test]
   async fn test_send_no_targets() {
-    let svc = from_url(&format!("msgbird://{}/15551232000/abcd", KEY)).unwrap();
+    let svc = from_url(&format!("msgbird://{KEY}/15551232000/abcd")).unwrap();
     assert!(!svc.send(&ctx("body")).await.unwrap());
   }
 
@@ -245,7 +245,7 @@ mod tests {
     send().and(body_string_contains("recipients=%2B15551232002")).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;
     send().and(body_string_contains("recipients=%2B15551232002")).respond_with(ResponseTemplate::new(201)).expect(1).mount(&server).await;
     let mut apprise = crate::Apprise::new();
-    assert!(apprise.add(&format!("msgbird://{}/15551232000/15551232001/15551232002?retry=1&wait=0", KEY)));
+    assert!(apprise.add(&format!("msgbird://{KEY}/15551232000/15551232001/15551232002?retry=1&wait=0")));
     assert!(crate::notify::with_test_base(server.uri(), apprise.notify(&ctx("body"))).await.is_success());
   }
 
@@ -254,7 +254,7 @@ mod tests {
     for status in [500, 202] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/messages")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("msgbird://{}/15551232000", KEY)).unwrap();
+      let svc = from_url(&format!("msgbird://{KEY}/15551232000")).unwrap();
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "{}", status);
     }
   }

@@ -94,7 +94,7 @@ impl Growl {
   /// `MD5:<hex(MD5(MD5(password + salt)))>.<hex(salt)>`, as `gntp` builds it.
   fn info_line(&self, message_type: &str) -> String {
     match self.password.as_deref().filter(|p| !p.is_empty()) {
-      None => format!("GNTP/1.0 {} NONE", message_type),
+      None => format!("GNTP/1.0 {message_type} NONE"),
       Some(password) => {
         let salt: [u8; 16] = rand::random();
         let mut basis = password.as_bytes().to_vec();
@@ -125,7 +125,7 @@ impl Growl {
     let resource = if self.include_image && self.version < 2 { ctx.image_raw(NotifyImageSize::Xy72) } else { None };
     let resource = resource.map(|data| (hex::encode(Md5::digest(&data)), data));
     let icon = match &resource {
-      Some((id, _)) => Some(format!("x-growl-resource://{}", id)),
+      Some((id, _)) => Some(format!("x-growl-resource://{id}")),
       None if self.include_image && self.version >= 2 => ctx.image_url(NotifyImageSize::Xy72),
       None => None,
     };
@@ -174,7 +174,7 @@ impl Growl {
         }
         response.extend_from_slice(&buf[..n]);
       }
-      Ok::<_, String>(String::from_utf8_lossy(&response).into_owned())
+      Ok::<_, String>(String::from_utf8_lossy_owned(response))
     };
     tokio::time::timeout(SOCKET_TIMEOUT, io).await.map_err(|_| "timed out".to_string())?
   }
@@ -209,7 +209,7 @@ impl Growl {
 /// a value are sent as a bare LF.
 fn push_header(packet: &mut String, key: &str, value: &str) {
   let value = value.replace("\r\n", "\n").replace('\r', "\n");
-  packet.push_str(&format!("{}: {}\r\n", key, value));
+  packet.push_str(&format!("{key}: {value}\r\n"));
 }
 
 /// The optional `Origin-*` headers the GNTP client adds to every message.
@@ -319,7 +319,7 @@ mod tests {
       "growl://growl.server?version=crap",
       "growl://growl.changeport:2000",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -328,7 +328,7 @@ mod tests {
     // An unusable port fails to parse upstream, too
     // So does a host that is not a valid hostname (checked with pycapture.py)
     for url in ["growl://", "growl://:@/", "growl://growl.garbageport:garbage", "growl://growl.colon:", "growl://bad_host_/", "growl://growl.server?port=0"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -351,10 +351,10 @@ mod tests {
     for (value, priority) in
       [("low", -2), ("moderate", -1), ("normal", 0), ("high", 1), ("emergency", 2), ("e", 2), ("-2", -2), ("10", 1), ("invalid", 0), ("", 0)]
     {
-      assert_eq!(parse(&format!("growl://growl.server?priority={}", value)).unwrap().priority, priority, "priority={}", value);
+      assert_eq!(parse(&format!("growl://growl.server?priority={value}")).unwrap().priority, priority, "priority={value}");
     }
     for (value, version) in [("1", 1), ("2.5", 2), ("3", 3), ("0", 2), ("crap", 2), ("", 2)] {
-      assert_eq!(parse(&format!("growl://growl.server?version={}", value)).unwrap().version, version, "version={}", value);
+      assert_eq!(parse(&format!("growl://growl.server?version={value}")).unwrap().version, version, "version={value}");
     }
     let g = parse("growl://growl.server?sticky=no&image=maybe").unwrap();
     assert!(!g.sticky);
@@ -478,7 +478,7 @@ mod tests {
           continue;
         }
         replies.next();
-        received.push(String::from_utf8_lossy(&data).into_owned());
+        received.push(String::from_utf8_lossy_owned(data));
         stream.write_all(reply.as_bytes()).await.unwrap();
       }
       received
@@ -490,7 +490,7 @@ mod tests {
   async fn test_send_registers_then_notifies() {
     let ok = "GNTP/1.0 -OK NONE\r\nResponse-Action: REGISTER\r\n\r\n";
     let (port, server) = gntp_server(vec![ok, ok, ok]).await;
-    let svc = from_url(&format!("growl://127.0.0.1:{}?sticky=no&image=no", port)).unwrap();
+    let svc = from_url(&format!("growl://127.0.0.1:{port}?sticky=no&image=no")).unwrap();
     let ctx = NotifyContext { title: "Title".into(), body: "Body".into(), ..Default::default() };
     assert!(svc.send(&ctx).await.unwrap());
     // Registration is only done once
@@ -513,7 +513,7 @@ mod tests {
 
     // A rejected registration is retried on the next send
     let (port, server) = gntp_server(vec![error, ok, ok]).await;
-    let svc = from_url(&format!("growl://secret@127.0.0.1:{}", port)).unwrap();
+    let svc = from_url(&format!("growl://secret@127.0.0.1:{port}")).unwrap();
     let ctx = NotifyContext { title: "Title".into(), body: "Body".into(), ..Default::default() };
     assert!(!svc.send(&ctx).await.unwrap());
     assert!(svc.send(&ctx).await.unwrap());
@@ -525,8 +525,8 @@ mod tests {
     // A rejected or unparseable notification fails
     for reply in [error, "garbage\r\n\r\n"] {
       let (port, _server) = gntp_server(vec![ok, reply]).await;
-      let svc = from_url(&format!("growl://127.0.0.1:{}", port)).unwrap();
-      assert!(!svc.send(&ctx).await.unwrap(), "reply {:?}", reply);
+      let svc = from_url(&format!("growl://127.0.0.1:{port}")).unwrap();
+      assert!(!svc.send(&ctx).await.unwrap(), "reply {reply:?}");
     }
   }
 
@@ -535,7 +535,7 @@ mod tests {
     // Port 1 is privileged, so no test can be listening on it; a port
     // freed by dropping a listener may be taken by another test meanwhile.
     let port = 1;
-    let svc = from_url(&format!("growl://127.0.0.1:{}", port)).unwrap();
+    let svc = from_url(&format!("growl://127.0.0.1:{port}")).unwrap();
     assert!(!svc.send(&NotifyContext { body: "Body".into(), ..Default::default() }).await.unwrap());
   }
 

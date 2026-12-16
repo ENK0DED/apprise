@@ -139,7 +139,7 @@ impl Dapnet {
       PRIORITY_MAP.iter().find(|(k, _)| p.starts_with(k)).map(|(_, e)| *e)
     });
     let txgroups = url.get("txgroups").map(|t| parse_list(&t.to_lowercase())).filter(|g| !g.is_empty()).unwrap_or_else(|| vec!["dl-all".to_string()]);
-    let batch = url.get("batch").map(parse_bool).unwrap_or(false);
+    let batch = url.get("batch").is_some_and(parse_bool);
 
     Some(Self {
       user,
@@ -256,7 +256,7 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["dapnet://", "dapnet://:@/", "dapnet://user:pass", "dapnet://user@host"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -276,7 +276,7 @@ mod tests {
       "dapnet://user:pass@abcdefghi/a",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

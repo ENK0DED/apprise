@@ -107,7 +107,7 @@ impl Ses {
     let host = url.host.clone().unwrap_or_default();
     let from_email = match qsd("from") {
       Some(from) => Some(unquote(from)),
-      None => user.as_ref().map(|u| format!("{}@{}", u, host)),
+      None => user.as_ref().map(|u| format!("{u}@{host}")),
     };
     let Some(from_email) = from_email.filter(|f| is_email(f).is_some()) else {
       tracing::warn!("An invalid AWS From ({}@{}) was specified.", user.unwrap_or_default(), host);
@@ -362,7 +362,7 @@ fn qp_body_encode(body: &str) -> String {
   for b in body.bytes() {
     match b {
       b'\r' | b'\n' | b'\t' | b' '..=b'<' | b'>'..=b'~' => encoded.push(b as char),
-      _ => encoded.push_str(&format!("={:02X}", b)),
+      _ => encoded.push_str(&format!("={b:02X}")),
     }
   }
 
@@ -389,13 +389,13 @@ fn qp_body_encode(body: &str) -> String {
     match bytes.last() {
       Some(&last) if last == b' ' || last == b'\t' => {
         let room = start - laststart;
-        let quoted = format!("={:02X}", last);
+        let quoted = format!("={last:02X}");
         let tail = if room >= 3 {
           quoted
         } else if room == 2 {
           format!("{}=\n", last as char)
         } else {
-          format!("=\n{}", quoted)
+          format!("=\n{quoted}")
         };
         out.push(format!("{}{}", &line[start as usize..(len - 1) as usize], tail));
       }
@@ -431,14 +431,14 @@ fn build_mime(headers: &[(&str, String)], body: &str, html: bool, attachments: &
     parts.push(format!(
       "Content-Transfer-Encoding: base64\nMIME-Version: 1.0\nContent-Type: {}\nContent-Disposition: {}\n\n{}",
       att.mime_type,
-      header_value(&format!("attachment; filename=\"{}\"", name)),
+      header_value(&format!("attachment; filename=\"{name}\"")),
       base64_lines(&att.data)
     ));
   }
-  let mut out = format!("Content-Type: multipart/mixed; boundary=\"{}\"\nMIME-Version: 1.0\n{}\n", boundary, envelope);
-  out.push_str(&format!("--{}\n", boundary));
-  out.push_str(&parts.join(&format!("\n--{}\n", boundary)));
-  out.push_str(&format!("\n--{}--\n", boundary));
+  let mut out = format!("Content-Type: multipart/mixed; boundary=\"{boundary}\"\nMIME-Version: 1.0\n{envelope}\n");
+  out.push_str(&format!("--{boundary}\n"));
+  out.push_str(&parts.join(&format!("\n--{boundary}\n")));
+  out.push_str(&format!("\n--{boundary}--\n"));
   out
 }
 
@@ -449,7 +449,7 @@ fn quote(value: &str, safe: &str) -> String {
     if b.is_ascii_alphanumeric() || b"_.-~".contains(&b) || safe.as_bytes().contains(&b) {
       out.push(b as char);
     } else {
-      out.push_str(&format!("%{:02X}", b));
+      out.push_str(&format!("%{b:02X}"));
     }
   }
   out
@@ -473,7 +473,7 @@ mod tests {
   const TEST_REGION: &str = "us-east-2";
 
   fn parse(url: &str) -> Ses {
-    Ses::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Ses::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn form(body: &[u8]) -> Vec<(String, String)> {
@@ -522,7 +522,7 @@ mod tests {
       // Invalid reply-to
       "ses://user@example.com/T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcevi7FQ/us-west-2?reply=invalid-email",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -541,14 +541,14 @@ mod tests {
       "ses://user@example.com/?key=T1JJ3T3L2&secret=A1BRTD4JD/TIiacevi7FQ&region=us-west-2&to=user2@example.com",
       "ses://user:SESSIONTOKEN@example.com/T1JJ3T3L2/A1BRTD4JD/TIiacevi7FQ/us-west-2/user2@example.com",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_url_parsing() {
     // Upstream test_plugin_ses_url_parsing
-    let ses = parse(&format!("ses://user@example.com/{}/{}/{}/", TEST_ACCESS_KEY_ID, TEST_ACCESS_KEY_SECRET, TEST_REGION));
+    let ses = parse(&format!("ses://user@example.com/{TEST_ACCESS_KEY_ID}/{TEST_ACCESS_KEY_SECRET}/{TEST_REGION}/"));
     assert_eq!(ses.access_key, TEST_ACCESS_KEY_ID);
     assert_eq!(ses.secret_key, TEST_ACCESS_KEY_SECRET);
     assert_eq!(ses.region, TEST_REGION);
@@ -686,7 +686,7 @@ mod tests {
       ),
     ];
     for (title, body, is_html, expected) in cases {
-      assert_eq!(build_mime(&headers(title), body, *is_html, &[], "BOUNDARY"), *expected, "title {:?} body {:?}", title, body);
+      assert_eq!(build_mime(&headers(title), body, *is_html, &[], "BOUNDARY"), *expected, "title {title:?} body {body:?}");
     }
 
     let attachments = vec![
@@ -696,8 +696,7 @@ mod tests {
     let envelope = "Subject: =?utf-8?q?T?=\nFrom: Apprise Notifications <sender@example.com>\nTo: =?utf-8?q?J=C3=B6rg_=C3=84?= <to@example.com>\nReply-To: \"Dr. Who\" <reply@example.com>\nCc: \nDate: Mon, 01 Jan 2024 00:00:00 +0000\nX-Application: Apprise\n";
     let html = "Content-Type: text/html; charset=\"utf-8\"\nMIME-Version: 1.0\nContent-Transfer-Encoding: quoted-printable\n";
     let expected = format!(
-      "Content-Type: multipart/mixed; boundary=\"BOUNDARY\"\nMIME-Version: 1.0\n{}\n--BOUNDARY\n{}\nbody\n--BOUNDARY\nContent-Transfer-Encoding: base64\nMIME-Version: 1.0\nContent-Type: application/pdf\nContent-Disposition: =?utf-8?q?attachment=3B_filename=3D=22rapport_=C3=A9=2Epdf=22?=\n\nUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBERkRBVEFQ\nREZEQVRBUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBE\nRkRBVEFQREZEQVRBUERGREFUQVBERkRBVEE=\n\n--BOUNDARY\nContent-Transfer-Encoding: base64\nMIME-Version: 1.0\nContent-Type: text/plain\nContent-Disposition: attachment; filename=\"notes.txt\"\n\ncGxhaW4gdGV4dCBhdHRhY2htZW50Cg==\n\n--BOUNDARY--\n",
-      envelope, html
+      "Content-Type: multipart/mixed; boundary=\"BOUNDARY\"\nMIME-Version: 1.0\n{envelope}\n--BOUNDARY\n{html}\nbody\n--BOUNDARY\nContent-Transfer-Encoding: base64\nMIME-Version: 1.0\nContent-Type: application/pdf\nContent-Disposition: =?utf-8?q?attachment=3B_filename=3D=22rapport_=C3=A9=2Epdf=22?=\n\nUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBERkRBVEFQ\nREZEQVRBUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBERkRBVEFQREZEQVRBUERGREFUQVBE\nRkRBVEFQREZEQVRBUERGREFUQVBERkRBVEE=\n\n--BOUNDARY\nContent-Transfer-Encoding: base64\nMIME-Version: 1.0\nContent-Type: text/plain\nContent-Disposition: attachment; filename=\"notes.txt\"\n\ncGxhaW4gdGV4dCBhdHRhY2htZW50Cg==\n\n--BOUNDARY--\n"
     );
     assert_eq!(build_mime(&headers("T"), "body", true, &attachments, "BOUNDARY"), expected);
   }

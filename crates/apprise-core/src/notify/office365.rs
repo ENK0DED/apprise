@@ -178,12 +178,12 @@ impl Office365 {
 
     let source = match (qsd("from"), url.user.as_deref().filter(|u| !u.is_empty())) {
       (Some(from), _) => from,
-      (None, Some(user)) => format!("{}@{}", user, host),
+      (None, Some(user)) => format!("{user}@{host}"),
       (None, None) => host,
     };
 
     // An unknown ?mode= falls back to detection from the source domain
-    let mode = match url.get("mode").map(|m| m.to_lowercase()).as_deref() {
+    let mode = match url.get("mode").map(str::to_lowercase).as_deref() {
       Some("org") => Mode::Org,
       Some("personal") => Mode::Personal,
       _ => match is_email(&source) {
@@ -260,7 +260,7 @@ impl Office365 {
 
     let mut collect = |key: &str, label: &str| {
       let mut set = BTreeSet::new();
-      for recipient in url.get(key).map(parse_emails).unwrap_or_default() {
+      for recipient in url.get(key).map_or_default(parse_emails) {
         match is_email(&recipient) {
           Some(e) => {
             if let Some(name) = e.display_name() {
@@ -344,7 +344,7 @@ impl Office365 {
       Body::Chunk(data, range) => builder.header("Content-Range", range).body(data),
     };
     if let Some(token) = &state.token {
-      builder = builder.header("Authorization", format!("Bearer {}", token));
+      builder = builder.header("Authorization", format!("Bearer {token}"));
     }
     crate::notify::throttle().await;
     let r = match builder.send().await {
@@ -356,7 +356,7 @@ impl Office365 {
       }
     };
     let status = r.status();
-    let raw = r.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+    let raw = r.bytes().await.map_or_default(|b| b.to_vec());
     if !matches!(status.as_u16(), 200..=202) {
       let reason = status.canonical_reason().unwrap_or("");
       tracing::warn!("Failed to send Office 365 {} to {}: {}{}error={}.", method, url, reason, if reason.is_empty() { "" } else { ", " }, status.as_u16());
@@ -381,7 +381,7 @@ impl Office365 {
           ("grant_type", "client_credentials".into()),
           ("client_id", self.client_id.clone()),
           ("client_secret", self.secret.clone()),
-          ("scope", format!("{}/.default", GRAPH_URL)),
+          ("scope", format!("{GRAPH_URL}/.default")),
         ],
       ),
       Mode::Personal => (
@@ -602,7 +602,7 @@ impl Notify for Office365 {
     }
 
     let user_path = self.user_path();
-    let url = if large.is_empty() { format!("{}/sendMail", user_path) } else { format!("{}/messages", user_path) };
+    let url = if large.is_empty() { format!("{user_path}/sendMail") } else { format!("{user_path}/messages") };
     let mut has_error = false;
     for (to_name, to_addr) in &self.targets {
       if !self.authenticate(&client, &mut state).await {
@@ -660,7 +660,7 @@ impl Notify for Office365 {
         continue;
       }
       // Upstream posts the JSON literal null to send the draft
-      let send_url = format!("{}/messages/{}/send", user_path, message_id);
+      let send_url = format!("{user_path}/messages/{message_id}/send");
       if !self.fetch(&client, &state, reqwest::Method::POST, &send_url, Body::Json(Value::Null)).await.0 {
         tracing::warn!("Could not send drafted email id: {}", message_id);
         has_error = true;
@@ -719,7 +719,7 @@ mod tests {
 
   async fn mount_token(server: &MockServer, tenant: &str) {
     Mock::given(method("POST"))
-      .and(path(format!("/{}/oauth2/v2.0/token", tenant)))
+      .and(path(format!("/{tenant}/oauth2/v2.0/token")))
       .and(header("Content-Type", "application/x-www-form-urlencoded"))
       .respond_with(ResponseTemplate::new(200).set_body_json(json!({"expires_in": 2000, "access_token": "abcd1234"})))
       .mount(server)
@@ -744,7 +744,7 @@ mod tests {
       "o365://hg-fe-dc-ba/client123/refresh?mode=personal".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -764,13 +764,13 @@ mod tests {
       "azure://sender@outlook.com/client123/refreshtoken123/target@example.com".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
-    let o = parse_o365(&format!("o365://user@example.edu/tenant/ab-cd-ef-gh/{}/email2@test.ca/email1@test.ca", SECRET_PATH));
+    let o = parse_o365(&format!("o365://user@example.edu/tenant/ab-cd-ef-gh/{SECRET_PATH}/email2@test.ca/email1@test.ca"));
     assert_eq!(o.mode, Mode::Org);
     assert_eq!(o.source, "user@example.edu");
     assert_eq!(o.tenant.as_deref(), Some("tenant"));
@@ -799,15 +799,14 @@ mod tests {
     assert_eq!(o.secret, "321/4321/@test/test");
 
     // No targets: notify the source itself
-    let o = parse_o365(&format!("o365://user@example.com/tenant/ab-cd-ef-gh/{}", SECRET_PATH));
+    let o = parse_o365(&format!("o365://user@example.com/tenant/ab-cd-ef-gh/{SECRET_PATH}"));
     assert_eq!(o.targets, vec![(None, "user@example.com".to_string())]);
     // ... unless it is an object id
-    let o = parse_o365(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{}/", SECRET_PATH));
+    let o = parse_o365(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{SECRET_PATH}/"));
     assert!(o.targets.is_empty());
 
     let o = parse_o365(&format!(
-      "o365://user@example.com/tenant/ab-cd-ef-gh/{}/email1@test.ca?cc=Jane%20Doe%20<cc@test.com>,cc2@test.com&bcc=bcc@test.com&reply_to=Me:reply@test.com&savesent=no",
-      SECRET_PATH
+      "o365://user@example.com/tenant/ab-cd-ef-gh/{SECRET_PATH}/email1@test.ca?cc=Jane%20Doe%20<cc@test.com>,cc2@test.com&bcc=bcc@test.com&reply_to=Me:reply@test.com&savesent=no"
     ));
     assert_eq!(o.cc.iter().cloned().collect::<Vec<_>>(), vec!["cc2@test.com", "cc@test.com"]);
     assert_eq!(o.names.get("cc@test.com").map(String::as_str), Some("Jane Doe"));
@@ -815,7 +814,7 @@ mod tests {
     assert_eq!(o.bcc.iter().cloned().collect::<Vec<_>>(), vec!["bcc@test.com"]);
     assert!(!o.save_sent);
 
-    assert!(parse_o365(&format!("o365://01234567-89ab-cdef-0123-456789abcdef/tenant/ab-cd-ef-gh/{}/", SECRET_PATH)).source_is_object_id);
+    assert!(parse_o365(&format!("o365://01234567-89ab-cdef-0123-456789abcdef/tenant/ab-cd-ef-gh/{SECRET_PATH}/")).source_is_object_id);
   }
 
   #[test]
@@ -913,7 +912,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path("/v1.0/users/hg-fe-dc-ba/sendMail")).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
 
-    let svc = from_url(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{}/email1@test.ca?cc=cc@test.ca,email1@test.ca&bcc=bcc@test.ca", SECRET_PATH)).unwrap();
+    let svc = from_url(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{SECRET_PATH}/email1@test.ca?cc=cc@test.ca,email1@test.ca&bcc=bcc@test.ca")).unwrap();
     let ctx = NotifyContext { title: "t".into(), body: "b".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -935,7 +934,7 @@ mod tests {
       .expect(0)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("o365://01234567-89ab-cdef-0123-456789abcdef/tenant/ab-cd-ef-gh/{}/email1@test.ca", SECRET_PATH)).unwrap();
+    let svc = from_url(&format!("o365://01234567-89ab-cdef-0123-456789abcdef/tenant/ab-cd-ef-gh/{SECRET_PATH}/email1@test.ca")).unwrap();
     let ctx = NotifyContext { body: "b".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -966,20 +965,20 @@ mod tests {
     mount_token(&server, "tenant123").await;
     let base = "/v1.0/users/sender@example.com";
     Mock::given(method("POST"))
-      .and(path(format!("{}/messages", base)))
+      .and(path(format!("{base}/messages")))
       .respond_with(ResponseTemplate::new(201).set_body_json(json!({"id": "draft1"})))
       .expect(1)
       .mount(&server)
       .await;
     Mock::given(method("POST"))
-      .and(path(format!("{}/message/draft1/attachments/createUploadSession", base)))
+      .and(path(format!("{base}/message/draft1/attachments/createUploadSession")))
       .respond_with(ResponseTemplate::new(201).set_body_json(json!({"uploadUrl": format!("{}/upload/session1", server.uri())})))
       .expect(1)
       .mount(&server)
       .await;
     Mock::given(method("PUT")).and(path("/upload/session1")).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     Mock::given(method("POST"))
-      .and(path(format!("{}/messages/draft1/send", base)))
+      .and(path(format!("{base}/messages/draft1/send")))
       .and(body_string("null"))
       .respond_with(ResponseTemplate::new(202))
       .expect(1)
@@ -993,14 +992,14 @@ mod tests {
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
     let reqs = server.received_requests().await.unwrap();
-    let session = json_bodies(&reqs, &format!("{}/message/draft1/attachments/createUploadSession", base));
+    let session = json_bodies(&reqs, &format!("{base}/message/draft1/attachments/createUploadSession"));
     assert_eq!(session[0], json!({"AttachmentItem": {"attachmentType": "file", "name": "big.bin", "contentType": "application/octet-stream", "size": size}}));
     let put = reqs.iter().find(|r| r.method.as_str() == "PUT" && r.url.path() == "/upload/session1").unwrap();
     assert_eq!(put.headers.get("content-range").unwrap(), format!("bytes 0-{}/{}", size - 1, size).as_str());
     assert_eq!(put.headers.get("authorization").unwrap(), "Bearer abcd1234");
     assert!(put.headers.get("content-type").is_none());
     // The draft carries no inline attachments
-    assert!(json_bodies(&reqs, &format!("{}/messages", base))[0]["message"].get("attachments").is_none());
+    assert!(json_bodies(&reqs, &format!("{base}/messages"))[0]["message"].get("attachments").is_none());
   }
 
   #[tokio::test]
@@ -1008,7 +1007,7 @@ mod tests {
     let ctx = NotifyContext { body: "b".into(), ..Default::default() };
 
     // No recipients
-    let svc = from_url(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{}/", SECRET_PATH)).unwrap();
+    let svc = from_url(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{SECRET_PATH}/")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
 
     // Token request rejected / malformed
@@ -1055,8 +1054,7 @@ mod tests {
       Mock::given(method("POST"))
         .and(path("/consumers/oauth2/v2.0/token"))
         .and(body_string(format!(
-          "grant_type=refresh_token&client_id=client123&refresh_token={}&scope=https%3A%2F%2Fgraph.microsoft.com%2FMail.Send+offline_access",
-          sent
+          "grant_type=refresh_token&client_id=client123&refresh_token={sent}&scope=https%3A%2F%2Fgraph.microsoft.com%2FMail.Send+offline_access"
         )))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!({"expires_in": 2000, "access_token": "token", "refresh_token": rotated})))
         .expect(1)
@@ -1072,7 +1070,7 @@ mod tests {
     for _ in 0..2 {
       // A fresh instance each time, as a new run would load it
       a.clear();
-      assert!(a.add(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{}/email1@test.ca", SECRET_PATH)));
+      assert!(a.add(&format!("o365://hg-fe-dc-ba/tenant/ab-cd-ef-gh/{SECRET_PATH}/email1@test.ca")));
       assert!(a.add("azure://sender@outlook.com/client123/seed/target@example.com"));
       assert!(crate::notify::with_test_base(server.uri(), a.notify(&ctx)).await.is_success());
     }

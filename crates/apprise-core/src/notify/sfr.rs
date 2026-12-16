@@ -48,7 +48,7 @@ fn py_json_dumps(fields: &[(&str, JsonValue<'_>)]) -> String {
         c if (c as u32) < 0x20 || !c.is_ascii() => {
           let mut units = [0u16; 2];
           for unit in c.encode_utf16(&mut units) {
-            out.push_str(&format!("\\u{:04x}", unit));
+            out.push_str(&format!("\\u{unit:04x}"));
           }
         }
         c => out.push(c),
@@ -225,7 +225,7 @@ impl Notify for Sfr {
         tracing::warn!(
           "Failed to send SFR notification to {}: {}error={}.",
           target,
-          status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+          status.canonical_reason().map_or_default(|r| format!("{r}, ")),
           status.as_u16()
         );
         tracing::debug!("Response Details: {}", text.chars().take(2000).collect::<String>());
@@ -236,8 +236,8 @@ impl Notify for Sfr {
         tracing::warn!(
           "SFR Notification to {} was not sent by the server: server_error={}, fatal={}.",
           target,
-          content.get("errorCode").map(|v| v.to_string()).unwrap_or_else(|| "UNKNOWN".into()),
-          content.get("fatal").map(|v| v.to_string()).unwrap_or_else(|| "True".into())
+          content.get("errorCode").map(ToString::to_string).unwrap_or_else(|| "UNKNOWN".into()),
+          content.get("fatal").map(ToString::to_string).unwrap_or_else(|| "True".into())
         );
         has_error = true;
         continue;
@@ -285,7 +285,7 @@ mod tests {
       "sfr://service_id:service_password@000/12345".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -298,7 +298,7 @@ mod tests {
       "sfr://service_id:service_password@000/0000000000",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -360,7 +360,7 @@ mod tests {
         .and(query_param("authenticate", r#"{"serviceId": "srv", "servicePassword": "pw", "spaceId": "spc", "lang": "en_US"}"#))
         .and(query_param(
           "messageUnitaire",
-          format!(r#"{{"media": "SMS", "textMsg": "T\u00e9st\r\nbody", "to": "{}", "from": "Me", "timeout": 10, "ttsVoice": "laura8k"}}"#, to),
+          format!(r#"{{"media": "SMS", "textMsg": "T\u00e9st\r\nbody", "to": "{to}", "from": "Me", "timeout": 10, "ttsVoice": "laura8k"}}"#),
         ))
         .respond_with(ResponseTemplate::new(200).set_body_string(GOOD))
         .expect(1)

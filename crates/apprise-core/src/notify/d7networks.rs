@@ -21,9 +21,9 @@ impl D7Networks {
     let (user, password) = (url.user.clone(), url.password.clone());
     let token = match (url.get("token").filter(|t| !t.is_empty()), user.filter(|u| !u.is_empty()), password.filter(|p| !p.is_empty())) {
       (Some(t), _, _) => t.to_string(),
-      (None, Some(u), Some(p)) => format!("{}:{}", u, p),
+      (None, Some(u), Some(p)) => format!("{u}:{p}"),
       (None, Some(u), None) => u,
-      (None, None, Some(p)) => format!(":{}", p),
+      (None, None, Some(p)) => format!(":{p}"),
       (None, None, None) => String::new(),
     };
     // validate_regex(): must start with a non-whitespace character
@@ -52,8 +52,8 @@ impl D7Networks {
     Some(Self {
       token,
       source,
-      unicode: url.get("unicode").map(parse_bool).unwrap_or(false),
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      unicode: url.get("unicode").is_some_and(parse_bool),
+      batch: url.get("batch").is_some_and(parse_bool),
       targets,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -218,7 +218,7 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["d7sms://", "d7sms://:@/", "d7sms://15551231234?token="] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -239,7 +239,7 @@ mod tests {
       "d7sms://token@33333333333333?batch=no".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

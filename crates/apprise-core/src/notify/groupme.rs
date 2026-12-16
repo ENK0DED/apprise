@@ -204,13 +204,13 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     let urls = [
-      format!("groupme://{}", BOT_ID),
-      format!("groupme://?bot_id={}", BOT_ID),
-      format!("groupme://{}/{}", BOT_ID, TOKEN),
-      format!("groupme://{}?token={}", BOT_ID, TOKEN),
+      format!("groupme://{BOT_ID}"),
+      format!("groupme://?bot_id={BOT_ID}"),
+      format!("groupme://{BOT_ID}/{TOKEN}"),
+      format!("groupme://{BOT_ID}?token={TOKEN}"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -218,21 +218,21 @@ mod tests {
   fn test_invalid_urls() {
     let urls = ["groupme://", "groupme://:@/", "groupme://not-a-valid-bot-id!"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
-    let g = parse(&format!("groupme://{}", BOT_ID));
+    let g = parse(&format!("groupme://{BOT_ID}"));
     assert_eq!(g.bot_id, BOT_ID);
     assert_eq!(g.token, None);
 
-    let g = parse(&format!("groupme://{}/{}", BOT_ID, TOKEN));
+    let g = parse(&format!("groupme://{BOT_ID}/{TOKEN}"));
     assert_eq!(g.token.as_deref(), Some(TOKEN));
 
     // ?token= and ?bot_id= override the path and host
-    let g = parse(&format!("groupme://abc/pathtoken?token={}&bot_id={}", TOKEN, BOT_ID));
+    let g = parse(&format!("groupme://abc/pathtoken?token={TOKEN}&bot_id={BOT_ID}"));
     assert_eq!(g.bot_id, BOT_ID);
     assert_eq!(g.token.as_deref(), Some(TOKEN));
   }
@@ -249,7 +249,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("groupme://{}", BOT_ID)).unwrap();
+    let svc = from_url(&format!("groupme://{BOT_ID}")).unwrap();
     let ctx = NotifyContext { body: "T\r\nB".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -259,14 +259,14 @@ mod tests {
     for code in [400u16, 401, 404, 429, 500, 999] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v3/bots/post")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("groupme://{}", BOT_ID)).unwrap();
+      let svc = from_url(&format!("groupme://{BOT_ID}")).unwrap();
       let ctx = NotifyContext { body: "Test".into(), ..Default::default() };
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err(), "code {}", code);
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err(), "code {code}");
     }
     // 200 is accepted as well as 202
     let server = MockServer::start().await;
     Mock::given(method("POST")).and(path("/v3/bots/post")).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
-    let svc = from_url(&format!("groupme://{}", BOT_ID)).unwrap();
+    let svc = from_url(&format!("groupme://{BOT_ID}")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.unwrap());
   }
 
@@ -294,7 +294,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("groupme://{}/{}", BOT_ID, TOKEN)).unwrap();
+    let svc = from_url(&format!("groupme://{BOT_ID}/{TOKEN}")).unwrap();
     let mut ctx = NotifyContext { body: "Test".into(), ..Default::default() };
     ctx.attachments.push(image("a.png"));
     // Non-image attachments are skipped
@@ -314,7 +314,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("groupme://{}", BOT_ID)).unwrap();
+    let svc = from_url(&format!("groupme://{BOT_ID}")).unwrap();
     let mut ctx = NotifyContext { body: "Test".into(), ..Default::default() };
     ctx.attachments.push(image("a.png"));
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -327,7 +327,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/pictures")).respond_with(reply).expect(1).mount(&server).await;
       Mock::given(method("POST")).and(path("/v3/bots/post")).respond_with(ResponseTemplate::new(202)).expect(0).mount(&server).await;
-      let svc = from_url(&format!("groupme://{}/{}", BOT_ID, TOKEN)).unwrap();
+      let svc = from_url(&format!("groupme://{BOT_ID}/{TOKEN}")).unwrap();
       let mut ctx = NotifyContext { body: "Test".into(), ..Default::default() };
       ctx.attachments.push(image("a.png"));
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -340,7 +340,7 @@ mod tests {
     assert_eq!(details.service_name, "GroupMe");
     assert_eq!(details.protocols, vec!["groupme"]);
     assert!(details.attachment_support);
-    let svc = parse(&format!("groupme://{}", BOT_ID));
+    let svc = parse(&format!("groupme://{BOT_ID}"));
     assert_eq!(svc.title_maxlen(), 0);
     assert_eq!(svc.body_maxlen(), 1000);
   }

@@ -247,7 +247,7 @@ mod tests {
       format!("https://webexapis.com/v1/webhooks/incoming/{}/x", a80),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -268,7 +268,7 @@ mod tests {
       "wxteams://abc".into(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -331,21 +331,21 @@ mod tests {
     for (format, expected) in [(NotifyFormat::Markdown, json!({ "markdown": "T\r\nB" })), (NotifyFormat::Text, json!({ "text": "T\r\nB" }))] {
       let server = MockServer::start().await;
       Mock::given(method("POST"))
-        .and(path(format!("/v1/webhooks/incoming//{}", a80)))
+        .and(path(format!("/v1/webhooks/incoming//{a80}")))
         .and(header("Content-Type", "application/json"))
         .and(body_json(expected))
         .respond_with(ResponseTemplate::new(204))
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("wxteams://{}", a80)).unwrap();
+      let svc = from_url(&format!("wxteams://{a80}")).unwrap();
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("T\r\nB", format))).await.unwrap());
     }
 
     for code in [500, 999] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path(format!("/v1/webhooks/incoming//{}", a80))).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("wxteams://{}", a80)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/v1/webhooks/incoming//{a80}"))).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
+      let svc = from_url(&format!("wxteams://{a80}")).unwrap();
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("B", NotifyFormat::Markdown))).await.is_err());
     }
   }
@@ -376,7 +376,7 @@ mod tests {
 
     // A failing room does not stop the next one
     let server = MockServer::start().await;
-    let first_room = |req: &Request| serde_json::from_slice::<serde_json::Value>(&req.body).map(|v| v["roomId"] == ROOM_ID).unwrap_or(false);
+    let first_room = |req: &Request| serde_json::from_slice::<serde_json::Value>(&req.body).is_ok_and(|v| v["roomId"] == ROOM_ID);
     Mock::given(method("POST")).and(path("/v1/messages")).and(first_room).respond_with(ResponseTemplate::new(500)).expect(1).mount(&server).await;
     Mock::given(method("POST")).and(path("/v1/messages")).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     let svc = from_url(&format!("wxteams://{}/{}/{}", bot_token(), ROOM_ID, ROOM_ID2)).unwrap();

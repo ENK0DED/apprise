@@ -171,7 +171,7 @@ impl RocketChat {
 
   fn api_url(&self, path: &str) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     format!("{}://{}{}/{}", schema, self.host, port_str, path)
   }
 
@@ -221,7 +221,7 @@ impl RocketChat {
       tracing::warn!("Could not authenticate {} with Rocket.Chat.", self.user.as_deref().unwrap_or(""));
       return None;
     }
-    let field = |k: &str| body.pointer(&format!("/data/{}", k)).and_then(Value::as_str).unwrap_or("").to_string();
+    let field = |k: &str| body.pointer(&format!("/data/{k}")).and_then(Value::as_str).unwrap_or("").to_string();
     Some((field("userId"), field("authToken")))
   }
 
@@ -268,7 +268,7 @@ impl Notify for RocketChat {
       payload["avatar"] = json!(image);
     }
 
-    let named: Vec<String> = self.users.iter().map(|u| format!("@{}", u)).chain(self.channels.iter().map(|c| format!("#{}", c))).collect();
+    let named: Vec<String> = self.users.iter().map(|u| format!("@{u}")).chain(self.channels.iter().map(|c| format!("#{c}"))).collect();
     let mut has_error = false;
 
     if self.mode == Mode::Webhook {
@@ -351,7 +351,7 @@ mod tests {
       "rocket://localhost/room/",
       "rockets://user:web/token@localhost/@user/?mode=invalid",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -382,7 +382,7 @@ mod tests {
       "rockets://localhost/@user/?mode=webhook&webhook=web/token",
       "rocket://user:pass@localhost:8083/#chan1/#chan2/room",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

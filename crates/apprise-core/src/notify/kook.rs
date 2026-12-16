@@ -96,7 +96,7 @@ impl Kook {
     // The host holds the bot token or webhook key; ?token= overrides it
     let token = match url.get("token").filter(|t| !t.is_empty()) {
       Some(t) => unquote(t),
-      None => url.host.as_deref().map(unquote).unwrap_or_default(),
+      None => url.host.as_deref().map_or_default(unquote),
     };
     if token.is_empty() {
       tracing::warn!("A Kook token must be specified.");
@@ -134,7 +134,7 @@ impl Kook {
         }
       } else {
         // The # of a channel is optional
-        let channel_id = target.strip_prefix('#').unwrap_or(&target);
+        let channel_id = target.trim_prefix('#');
         if is_target_id(channel_id) {
           channels.push(channel_id.to_string());
         } else {
@@ -427,7 +427,7 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["kook://".to_string(), format!("kook://{BOT_TOKEN}/?mode=invalid"), "kook://?token=".to_string()] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
     for url in [
       format!("kook://{WEBHOOK_KEY}/?mode=webhook"),
@@ -441,7 +441,7 @@ mod tests {
       format!("kook://{BOT_TOKEN}/{CHANNEL_ID}/?format=text"),
       "https://www.kookapp.cn/api/v3/incoming/nativekey123".to_string(),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
 
     let k = kook(&format!("kook://ignored/?token={WEBHOOK_KEY}&mode=web"));
@@ -504,7 +504,7 @@ mod tests {
     {
       let server = MockServer::start().await;
       reply(&server, "/api/v3/incoming/webhookkey456", status, body).await;
-      assert_eq!(send(&svc, &ctx("hello"), &server).await, ok, "{} {}", status, body);
+      assert_eq!(send(&svc, &ctx("hello"), &server).await, ok, "{status} {body}");
     }
     assert!(!with_test_base("http://127.0.0.1:1", svc.send(&ctx("hello"))).await.unwrap());
   }
@@ -591,7 +591,7 @@ mod tests {
       reply(&server, ASSET, status, body).await;
       let mut c = ctx("hello");
       c.attachments = vec![png()];
-      assert!(!send(&kook(&format!("kook://{BOT_TOKEN}/{CHANNEL_ID}")), &c, &server).await, "{} {}", status, body);
+      assert!(!send(&kook(&format!("kook://{BOT_TOKEN}/{CHANNEL_ID}")), &c, &server).await, "{status} {body}");
       assert_eq!(posts(&server).await.len(), 2);
     }
 

@@ -579,7 +579,7 @@ fn match_html_block_start(line: &[char]) -> Option<(HtmlBlockKind, usize)> {
   if line.get(i) != Some(&'<') {
     return None;
   }
-  let lower_at = |k: usize| line.get(k).map(|c| c.to_ascii_lowercase());
+  let lower_at = |k: usize| line.get(k).map(char::to_ascii_lowercase);
   if starts_with(line, i, "<!--") {
     return Some((HtmlBlockKind::Comment, i + 4));
   }
@@ -587,7 +587,7 @@ fn match_html_block_start(line: &[char]) -> Option<(HtmlBlockKind, usize)> {
     return Some((HtmlBlockKind::Pi, i + 2));
   }
   if line.get(i + 1) == Some(&'!') {
-    if line.get(i + 2).is_some_and(|c| c.is_ascii_alphabetic()) {
+    if line.get(i + 2).is_some_and(char::is_ascii_alphabetic) {
       return Some((HtmlBlockKind::Decl, i + 3));
     }
     // CDATA must be written exactly; a case-folded match is rejected.
@@ -604,7 +604,7 @@ fn match_html_block_start(line: &[char]) -> Option<(HtmlBlockKind, usize)> {
   if name_len == 0 {
     return None;
   }
-  let name: String = line[j..j + name_len].iter().map(|c| c.to_ascii_lowercase()).collect();
+  let name: String = line[j..j + name_len].iter().map(char::to_ascii_lowercase).collect();
   if !HTML_BLOCK_TAGS.contains(&name.as_str()) {
     return None;
   }
@@ -627,7 +627,7 @@ fn html_custom_tag(line: &[char]) -> bool {
   }
   i += 1;
   let tag_name = |i: &mut usize| -> bool {
-    if !line.get(*i).is_some_and(|c| c.is_ascii_alphabetic()) {
+    if !line.get(*i).is_some_and(char::is_ascii_alphabetic) {
       return false;
     }
     *i += 1;
@@ -1277,7 +1277,7 @@ pub fn commonmark_scan_paren_dest(text: &[char], i: usize, n: usize, mut budget:
 pub fn commonmark_scan_autolink_dest(text: &[char], i: usize, n: usize) -> (Option<usize>, bool) {
   // [A-Za-z][A-Za-z0-9+.\-]{1,31}:
   let s = i + 1;
-  if !text.get(s).is_some_and(|c| c.is_ascii_alphabetic()) {
+  if !text.get(s).is_some_and(char::is_ascii_alphabetic) {
     return (None, false);
   }
   let run = text[s + 1..].iter().take(32).take_while(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '.' | '-')).count();
@@ -1434,7 +1434,7 @@ fn substitute_placeholders(text: &str, sentinel: &str, mut replace: impl FnMut(u
   while let Some(p) = rest.find(sentinel) {
     out.push_str(&rest[..p]);
     let after = &rest[p + sentinel.len()..];
-    let digits = after.bytes().take_while(|b| b.is_ascii_digit()).count();
+    let digits = after.bytes().take_while(u8::is_ascii_digit).count();
     if digits > 0 && after[digits..].starts_with(sentinel) {
       let index: usize = after[..digits].parse().unwrap_or(usize::MAX);
       out.push_str(&replace(index));

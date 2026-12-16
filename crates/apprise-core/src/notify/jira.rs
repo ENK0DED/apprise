@@ -1,7 +1,7 @@
 //! Jira Service Management, through the alert API it took over from
 //! Opsgenie:
 //!
-//!   jira://[{user}@]{apikey}/[@{user}][/#{team}][/*{schedule}][/^{escalation}]
+//! - `jira://[{user}@]{apikey}/[@{user}][/#{team}][/*{schedule}][/^{escalation}]`
 //!
 //! Everything but the endpoint is shared with [`super::opsgenie`]. See
 //! <https://developer.atlassian.com/cloud/jira/service-desk-ops/rest/v1/api-group-integration-events/>.
@@ -72,14 +72,14 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in valid_urls("jira") {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in invalid_urls("jira") {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 

@@ -121,7 +121,7 @@ impl Notify for Threema {
       tracing::debug!("Threema Gateway GET URL: {} (cert_verify={})", base, self.verify_certificate);
       crate::notify::throttle().await;
       let result = client
-        .post(format!("{}?{}", base, query))
+        .post(format!("{base}?{query}"))
         .header("User-Agent", APP_ID)
         .header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8")
         .header("Accept", "*/*")
@@ -137,7 +137,7 @@ impl Notify for Threema {
           tracing::warn!(
             "Failed to send Threema Gateway notification to {}: {}error={}",
             target,
-            status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+            status.canonical_reason().map_or_default(|r| format!("{r}, ")),
             status.as_u16()
           );
           tracing::debug!("Response Details: {}", resp.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
@@ -176,7 +176,7 @@ mod tests {
       "threema:///?from=*THEGWID&to=16134442222",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -193,7 +193,7 @@ mod tests {
       "threema://*THEGWID@secret/16134443333",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

@@ -39,7 +39,7 @@ fn status_text(status: u16) -> &'static str {
 /// `validate_regex` returns it.
 fn validate_token(token: &str) -> Option<String> {
   // Python's `$` also matches before one final line break
-  let body = token.strip_suffix('\n').unwrap_or(token);
+  let body = token.trim_suffix('\n');
   (!body.is_empty() && body.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then(|| body.to_string())
 }
 

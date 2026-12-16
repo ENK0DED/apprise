@@ -167,14 +167,14 @@ mod tests {
       "signl4://secret?action=ack",
     ];
     for url in urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["signl4://", "signl4://:@/", "signl4://%20%20/", "signl4://secret?action=invalid"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

@@ -195,7 +195,7 @@ impl LaMetric {
     // Leading '#' and spaces are dropped, unless nothing else is left
     let icon = qsd("icon").map(|i| i.trim().to_lowercase()).filter(|i| !i.is_empty()).map(|i| {
       let stripped = i.trim_start_matches(|c: char| c == '#' || c.is_whitespace());
-      if stripped.is_empty() { i.chars().last().map(String::from).unwrap_or_default() } else { stripped.trim_end().to_string() }
+      if stripped.is_empty() { i.chars().last().map_or_default(String::from) } else { stripped.trim_end().to_string() }
     });
 
     let sound = qsd("sound").map(|s| s.trim().to_lowercase()).and_then(|s| {
@@ -206,7 +206,7 @@ impl LaMetric {
       found
     });
 
-    let cycles = qsd("cycles").and_then(|c| c.trim().parse::<i64>().ok()).map(|c| c.unsigned_abs()).filter(|c| *c > 0).unwrap_or(1);
+    let cycles = qsd("cycles").and_then(|c| c.trim().parse::<i64>().ok()).map(i64::unsigned_abs).filter(|c| *c > 0).unwrap_or(1);
 
     Some(Self { mode, priority, icon, icon_type, cycles, sound, verify_certificate: url.verify_certificate(), tags: url.tags() })
   }
@@ -341,7 +341,7 @@ mod tests {
       format!("lametric://{}@example.com/", UUID4),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -357,18 +357,18 @@ mod tests {
       "https://developer.lametric.com/api/v1/other".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_options() {
-    let obj = lametric(&format!("lametric://{}@192.168.1.2/?icon=%23Heart&sound=bike&cycles=-3&priority=Warning&icon_type=ALERT", UUID4));
+    let obj = lametric(&format!("lametric://{UUID4}@192.168.1.2/?icon=%23Heart&sound=bike&cycles=-3&priority=Warning&icon_type=ALERT"));
     assert_eq!((obj.icon.as_deref(), obj.sound, obj.cycles), (Some("heart"), Some(("notifications", "bicycle")), 3));
     assert_eq!((obj.priority, obj.icon_type), ("warning", "alert"));
-    assert_eq!(lametric(&format!("lametric://{}@h/?icon=%23%20%20%20", UUID4)).icon.as_deref(), Some("#"));
-    assert_eq!(lametric(&format!("lametric://{}@h/?icon=%23230", UUID4)).icon.as_deref(), Some("230"));
-    assert_eq!(lametric(&format!("lametric://{}@h/?cycles=0", UUID4)).cycles, 1);
+    assert_eq!(lametric(&format!("lametric://{UUID4}@h/?icon=%23%20%20%20")).icon.as_deref(), Some("#"));
+    assert_eq!(lametric(&format!("lametric://{UUID4}@h/?icon=%23230")).icon.as_deref(), Some("230"));
+    assert_eq!(lametric(&format!("lametric://{UUID4}@h/?cycles=0")).cycles, 1);
     assert_eq!(sound_lookup("a1"), Some(("alarms", "alarm13")));
     assert_eq!(sound_lookup("alarm1"), Some(("alarms", "alarm13")));
     assert_eq!(sound_lookup("a01"), Some(("alarms", "alarm1")));
@@ -385,7 +385,7 @@ mod tests {
     assert_eq!((app_id.as_str(), app_ver.as_str()), ("ABCD123", "3"));
     // A path entry is the app version, which selects cloud mode
     assert!(matches!(lametric(&format!("lametric://{}==@abcd/4", "A".repeat(88))).mode, Mode::Cloud { .. }));
-    assert!(matches!(lametric(&format!("lametric://{}@h_x/", UUID4)).mode, Mode::Device { .. }));
+    assert!(matches!(lametric(&format!("lametric://{UUID4}@h_x/")).mode, Mode::Device { .. }));
     let Mode::Device { user, apikey, port, .. } = lametric("lametric://192.168.2.8/?mode=device&apikey=abc123").mode else { panic!() };
     assert_eq!((user.as_str(), apikey.as_str(), port), ("dev", "abc123", 8080));
   }
@@ -396,7 +396,7 @@ mod tests {
     let server = MockServer::builder().start().await;
     Mock::given(method("POST"))
       .and(path("/api/v2/device/notifications"))
-      .and(header("authorization", format!("Basic {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, format!("root:{}", UUID4))).as_str()))
+      .and(header("authorization", format!("Basic {}", base64::Engine::encode(&base64::engine::general_purpose::STANDARD, format!("root:{UUID4}"))).as_str()))
       .and(header("cache-control", "no-cache"))
       .and(body_json(json!({"priority": "critical", "icon_type": "alert", "lifetime": 120000, "model": {"cycles": 3, "frames": [{"icon": "heart", "text": "T\r\nB"}], "sound": {"category": "notifications", "id": "bicycle", "repeat": 1}}})))
       .respond_with(ResponseTemplate::new(201))
@@ -441,7 +441,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("https://developer.lametric.com/api/v1/dev/widget/update/com.lametric.ABCD123/2?token={}", token)).unwrap();
+    let svc = from_url(&format!("https://developer.lametric.com/api/v1/dev/widget/update/com.lametric.ABCD123/2?token={token}")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }

@@ -196,7 +196,7 @@ mod tests {
       format!("sinch://{}:{}@{}", a32, "z".repeat(32), "5".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -218,7 +218,7 @@ mod tests {
       format!("sinch://_?spi={}&token={}&from={}&to={}", a32, b32, "5".repeat(11), "7".repeat(13)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -256,15 +256,15 @@ mod tests {
     let b32 = "b".repeat(32);
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/xms/v1/{}/batches", a32)))
-      .and(header("Authorization", format!("Bearer {}", b32).as_str()))
+      .and(path(format!("/xms/v1/{a32}/batches")))
+      .and(header("Authorization", format!("Bearer {b32}").as_str()))
       .and(header("Content-Type", "application/json"))
       .and(body_json(json!({"body": "title\r\nbody", "from": "+15551231234", "to": ["+15551232000"]})))
       .respond_with(ResponseTemplate::new(201))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("sinch://{}:{}@15551231234/15551232000?region=eu", a32, b32)).unwrap();
+    let svc = from_url(&format!("sinch://{a32}:{b32}@15551231234/15551232000?region=eu")).unwrap();
     let ctx = NotifyContext { body: "title\r\nbody".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }

@@ -164,7 +164,7 @@ mod tests {
       // No channels: loads, but has nothing to notify
       "signalgrid://CLIENTKEY",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -217,7 +217,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST"))
         .and(path("/v1/push"))
-        .and(body_string(format!("client_key=CLIENTKEY&channel=CHANNEL&title=Test&body=Test&type={}&critical=false", expected)))
+        .and(body_string(format!("client_key=CLIENTKEY&channel=CHANNEL&title=Test&body=Test&type={expected}&critical=false")))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)
@@ -260,7 +260,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/push")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let svc = from_url("signalgrid://CLIENTKEY/CHANNEL").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("T", "B", NotifyType::Info))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("T", "B", NotifyType::Info))).await.unwrap(), "status {status}");
     }
 
     let svc = from_url("signalgrid://CLIENTKEY/CHANNEL").unwrap();

@@ -64,7 +64,7 @@ impl PagerTree {
 
     let action = arg(url, "action").and_then(|a| ACTIONS.iter().copied().find(|v| *v == a)).unwrap_or("create");
     let urgency = arg(url, "urgency").and_then(|u| URGENCIES.iter().copied().find(|v| *v == u));
-    let alert_tags = arg(url, "tags").map(|t| parse_list([t], true, true)).unwrap_or_default();
+    let alert_tags = arg(url, "tags").map_or_default(|t| parse_list([t], true, true));
 
     Some(Self {
       integration,
@@ -185,7 +185,7 @@ mod tests {
       format!("pagertree://{INTEGRATION_ID}?+pagertree-token=123&:env=prod&-m=v"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -201,7 +201,7 @@ mod tests {
       format!("pagertree://int_{}", "a".repeat(15)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

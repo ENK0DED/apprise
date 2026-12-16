@@ -27,7 +27,7 @@ pub fn unquote(s: &str) -> String {
     out.push(bytes[i]);
     i += 1;
   }
-  String::from_utf8_lossy(&out).into_owned()
+  String::from_utf8_lossy_owned(out)
 }
 
 /// Upstream `validate_regex(value)` with its default pattern: the value must
@@ -57,7 +57,7 @@ pub fn quote(s: &str, safe: &str) -> String {
     } else {
       let mut buf = [0u8; 4];
       for b in c.encode_utf8(&mut buf).bytes() {
-        out.push_str(&format!("%{:02X}", b));
+        out.push_str(&format!("%{b:02X}"));
       }
     }
   }

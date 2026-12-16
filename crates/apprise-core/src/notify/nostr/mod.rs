@@ -103,7 +103,7 @@ fn normalize_relay(value: &str) -> Option<String> {
     return None;
   }
   // Python's `$` also matches before one final newline
-  let value = value.strip_suffix('\n').unwrap_or(value);
+  let value = value.trim_suffix('\n');
   let lower = value.to_ascii_lowercase();
   let (schema, rest) = if lower.starts_with("wss://") {
     ("wss://", &value[6..])
@@ -135,7 +135,7 @@ fn normalize_relay(value: &str) -> Option<String> {
   if !crate::utils::validate::is_hostname(&host.to_lowercase()) {
     return None;
   }
-  Some(format!("{}{}{}", schema, authority, path))
+  Some(format!("{schema}{authority}{path}"))
 }
 
 /// Python's `str.lower().startswith("wss://")` for a relay list entry.
@@ -220,7 +220,7 @@ fn npub(pubkey: &str) -> String {
 }
 
 fn tag(values: &[&str]) -> Vec<String> {
-  values.iter().map(|s| s.to_string()).collect()
+  values.iter().map(ToString::to_string).collect()
 }
 
 /// Join the message text and file links, one per line, skipping blanks.
@@ -274,14 +274,14 @@ impl Nostr {
     }
     if relays.is_empty() {
       // Fall back to some well known public relays
-      relays = NOSTR_DEFAULT_RELAYS.iter().map(|s| s.to_string()).collect();
+      relays = NOSTR_DEFAULT_RELAYS.iter().map(ToString::to_string).collect();
     }
 
     // An optional Blossom server for attachments; https:// is assumed
     let blossom = url.get("blossom").map(py_strip).filter(|b| !b.is_empty()).map(|b| {
       let b = b.trim_end_matches('/');
       let lower = b.to_ascii_lowercase();
-      if lower.starts_with("http://") || lower.starts_with("https://") { b.to_string() } else { format!("https://{}", b) }
+      if lower.starts_with("http://") || lower.starts_with("https://") { b.to_string() } else { format!("https://{b}") }
     });
 
     // Recipients are found in the path, and in ?to=
@@ -365,7 +365,7 @@ impl Nostr {
   /// Send an older style NIP-04 direct message to `pubkey`.
   async fn send_nip04(&self, pubkey: &str, body: &str, links: &[String]) -> bool {
     // A retry resends the same message so relays can spot the duplicate
-    let memo = format!("nip04|{}", pubkey);
+    let memo = format!("nip04|{pubkey}");
     let event = match recall::<Event>(&memo, false) {
       Some(event) => event,
       None => {
@@ -396,7 +396,7 @@ impl Nostr {
     let to_self = pubkey == own_key;
 
     // A retry resends the same messages so relays can spot duplicates
-    let memo = format!("nip17|{}", pubkey);
+    let memo = format!("nip17|{pubkey}");
     let wraps = match recall::<Wraps>(&memo, false) {
       Some(wraps) => wraps,
       None => {
@@ -531,13 +531,13 @@ impl Nostr {
     if !answered {
       return None;
     }
-    Some(event.map(|e| e.tags.into_iter().filter(|t| t.len() > 1 && t[0] == name).map(|t| t[1].clone()).collect()).unwrap_or_default())
+    Some(event.map_or_default(|e| e.tags.into_iter().filter(|t| t.len() > 1 && t[0] == name).map(|t| t[1].clone()).collect()))
   }
 
   /// The relays `pubkey` reads direct messages from (kind 10050). An empty
   /// list means none are listed; `None` means the lookup failed.
   async fn inbox_relays(&self, pubkey: &str) -> Option<Vec<String>> {
-    let cache_key = format!("inbox_{}", pubkey);
+    let cache_key = format!("inbox_{pubkey}");
     if let Some(cached) = store_get(&cache_key).and_then(|v| serde_json::from_value::<Vec<String>>(v).ok()) {
       return Some(cached);
     }
@@ -593,13 +593,13 @@ impl Nostr {
     if is_hex_key(target) {
       return Some(target.to_string());
     }
-    let cache_key = format!("nip05_{}", target);
+    let cache_key = format!("nip05_{target}");
     if let Some(pubkey) = store_get(&cache_key).and_then(|v| v.as_str().filter(|s| !s.is_empty()).map(str::to_string)) {
       return Some(pubkey);
     }
 
     let (name, domain) = target.split_once('@')?;
-    let url = format!("{}/.well-known/nostr.json", crate::notify::service_base(&format!("https://{}", domain)));
+    let url = format!("{}/.well-known/nostr.json", crate::notify::service_base(&format!("https://{domain}")));
     tracing::debug!("Nostr address lookup: {} (cert_verify={})", url, self.verify);
 
     // Always throttle before any remote server i/o is made
@@ -641,7 +641,7 @@ impl Nostr {
     let mut tags = Vec::new();
     for (index, attachment) in attachments.iter().enumerate() {
       // A retry reuses files that were already uploaded
-      let memo = format!("upload|{}", index);
+      let memo = format!("upload|{index}");
       let blob = match recall::<Blob>(&memo, true) {
         Some(blob) => blob,
         None => {
@@ -668,7 +668,7 @@ impl Nostr {
     let mut files = Vec::new();
     for (index, attachment) in attachments.iter().enumerate() {
       // A retry reuses files that were already uploaded
-      let memo = format!("encrypted|{}", index);
+      let memo = format!("encrypted|{index}");
       let blob = match recall::<Blob>(&memo, true) {
         Some(blob) => blob,
         None => {
@@ -766,7 +766,7 @@ impl Nostr {
           if status_str.is_empty() { "" } else { ", " },
           status.as_u16()
         );
-        let details = reason.unwrap_or_else(|| reply.map(|r| String::from_utf8_lossy(&r).into_owned()).unwrap_or_default());
+        let details = reason.unwrap_or_else(|| reply.map_or_default(String::from_utf8_lossy_owned));
         tracing::debug!("Response Details:\r\n{}", details);
         None
       }

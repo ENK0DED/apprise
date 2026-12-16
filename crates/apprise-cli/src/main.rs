@@ -452,7 +452,7 @@ fn dry_run_lines(apprise: &Apprise, columns: usize) -> (Vec<String>, ResultStatu
   }
   if unresolved > 0 {
     lines.push(String::new());
-    lines.push(format!("{} of {} matched entries could not be resolved and would not be sent. Check the log for the reason.", unresolved, listed));
+    lines.push(format!("{unresolved} of {listed} matched entries could not be resolved and would not be sent. Check the log for the reason."));
   }
   let status = match (listed, unresolved) {
     (0, _) => ResultStatus::NoMatch,
@@ -492,7 +492,7 @@ fn storage(
   // The loaded services' namespaces, in load order.
   let services: Vec<Arc<dyn Notify>> = if tagged { apprise.find().collect() } else { apprise.services().collect() };
   let mut uids: Vec<(String, Vec<&dyn Notify>, StoreState, u64)> = Vec::new();
-  for svc in services.iter().map(|s| s.as_ref()) {
+  for svc in services.iter().map(AsRef::as_ref) {
     let Some(id) = apprise.url_id(svc) else { continue };
     if !uid_filters.is_empty() && !uid_filters.iter().any(|u| id.starts_with(u.as_str())) {
       tracing::trace!("Storage: plugin uid '{}' excluded by filter {:?}", id, uid_filters);
@@ -677,7 +677,7 @@ mod tests {
               return;
             }
             data.extend_from_slice(&buf[..n]);
-            let text = String::from_utf8_lossy(&data).into_owned();
+            let text = String::from_utf8_lossy(&data);
             let Some((head, body)) = text.split_once("\r\n\r\n") else { continue };
             let length = head.lines().find_map(|l| l.to_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)));
             if body.len() >= length.unwrap_or(0) {
@@ -820,7 +820,7 @@ mod tests {
     for (storage, logout) in [(["-SM", "memory"], true), (["-S", &path], false)] {
       let (address, seen) = fake_homeserver().await;
       let url = format!("matrix://user:pass@{address}/!r:localhost?e2ee=no");
-      let argv: Vec<String> = storage.iter().chain(&["-b", "hi", &url]).map(|s| s.to_string()).collect();
+      let argv: Vec<String> = storage.iter().chain(&["-b", "hi", &url]).map(ToString::to_string).collect();
       assert_eq!(run(&argv).await, 0, "{argv:?}");
       let lines = seen.lock().unwrap().clone();
       assert_eq!(lines.first().map(String::as_str), Some("POST /_matrix/client/v3/login"), "{lines:?}");

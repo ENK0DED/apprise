@@ -202,7 +202,7 @@ impl Fluxer {
       thread_name: url.get("thread_name").map(unquote).filter(|t| !t.is_empty()),
       markdown_implied,
       markdown,
-      ping: url.get("ping").map(|p| parse_list([unquote(p)], true, true)).unwrap_or_default(),
+      ping: url.get("ping").map_or_default(|p| parse_list([unquote(p)], true, true)),
       ratelimit: Mutex::new(RateLimit { remaining: DEFAULT_DELAY_SEC, reset: Instant::now() }),
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -238,7 +238,7 @@ impl Fluxer {
       Mode::Cloud => service_base("https://api.fluxer.app"),
       Mode::Private => {
         let schema = if self.secure { "https" } else { "http" };
-        let port = self.port.map(|p| format!(":{p}")).unwrap_or_default();
+        let port = self.port.map_or_default(|p| format!(":{p}"));
         format!("{schema}://{}{port}{}", self.host, self.fullpath.trim_end_matches('/'))
       }
     }
@@ -247,7 +247,7 @@ impl Fluxer {
   /// How long to wait before the next request when an earlier 429 has
   /// blocked us.
   fn rate_limit_wait(&self) -> Option<Duration> {
-    let mut rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if rl.remaining > 0.0 {
       return None;
     }
@@ -262,7 +262,7 @@ impl Fluxer {
 
   /// Block until `delay` seconds from now.
   fn block_for(&self, delay: f64) {
-    let mut rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     rl.remaining = 0.0;
     rl.reset = Instant::now() + Duration::try_from_secs_f64(delay).unwrap_or(Duration::from_secs_f64(DEFAULT_DELAY_SEC));
   }
@@ -336,7 +336,7 @@ impl Fluxer {
       }
 
       tracing::info!("Sent Fluxer notification.");
-      let mut rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+      let mut rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
       rl.reset = Instant::now();
       rl.remaining = DEFAULT_DELAY_SEC;
       return true;
@@ -592,7 +592,7 @@ mod tests {
       format!("fluxer://{ID}/{}!", &TOKEN[..20]),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -620,7 +620,7 @@ mod tests {
       format!("fluxer://{ID}/{TOKEN}?avatar_url=http://localhost/test.jpg"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     assert_eq!(fluxer(&format!("https://api.fluxer.app/v1/webhooks/{ID}/{TOKEN}?footer=yes&botname=joe")).user.as_deref(), Some("joe"));
     assert_eq!(fluxer(&format!("fluxer://{ID}/{TOKEN}?mode=private&host=example.ca&name=jack")).user.as_deref(), Some("jack"));
@@ -651,10 +651,10 @@ mod tests {
     ];
     for (url, mode, fullpath, endpoint) in cases {
       let f = fluxer(&url);
-      assert_eq!(f.mode, mode, "{}", url);
-      assert_eq!(f.fullpath, fullpath, "{}", url);
-      assert_eq!(f.webhook_url(), endpoint, "{}", url);
-      assert_eq!(f.loggable_url(), endpoint.replace(&format!("{ID}/{TOKEN}"), "0...0/B...B"), "{}", url);
+      assert_eq!(f.mode, mode, "{url}");
+      assert_eq!(f.fullpath, fullpath, "{url}");
+      assert_eq!(f.webhook_url(), endpoint, "{url}");
+      assert_eq!(f.loggable_url(), endpoint.replace(&format!("{ID}/{TOKEN}"), "0...0/B...B"), "{url}");
     }
 
     // Leading and trailing slashes are normalized
@@ -765,7 +765,7 @@ mod tests {
       assert!(send(&format!("fluxer://{ID}/{TOKEN}/?ping=@joe,<@321>,<@%26654>&format={format}"), &ctx("", body), &server).await);
       let p = json_body(&posts(&server).await[0]);
       let s = |v: Vec<&str>| v.into_iter().map(String::from).collect::<Vec<_>>();
-      assert_eq!((mentions(&p, "users"), mentions(&p, "roles"), mentions(&p, "parse")), (s(users), s(roles), s(parse)), "{}", format);
+      assert_eq!((mentions(&p, "users"), mentions(&p, "roles"), mentions(&p, "parse")), (s(users), s(roles), s(parse)), "{format}");
       if format != "markdown" {
         let content = p["content"].as_str().unwrap();
         assert!(content.starts_with(body) && content.contains("<@321>") && content.contains("<@&654>") && content.contains("@joe"));

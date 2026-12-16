@@ -167,7 +167,7 @@ mod tests {
       format!("clickatell://{}/?from=123", "a".repeat(32)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -188,7 +188,7 @@ mod tests {
       format!("clickatell://_?apikey={}&from={}&to={},{}", k, p, p, p),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

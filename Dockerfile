@@ -1,5 +1,5 @@
 # Multi-stage build for minimal Docker image
-FROM rust:1.100-alpine3.25 AS builder
+FROM rust:1.100.1-alpine3.25 AS builder
 
 RUN apk add --no-cache musl-dev perl make gcc g++ upx
 

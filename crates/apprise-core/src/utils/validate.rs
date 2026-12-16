@@ -1,20 +1,19 @@
 //! Host and address checks, ported from upstream `apprise/utils/parse.py`
 //! (`is_hostname()` and `is_ipaddr()`).
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex_lite::Regex;
 
 /// Upstream's IPv4 expression; it accepts leading zeros (`010.0.0.1`).
 fn ipv4_re() -> &'static Regex {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$").unwrap())
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^((25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\.){3}(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$").unwrap());
+  &RE
 }
 
 /// Upstream's IPv6 expression, anchored at both ends (upstream 4f69f00a).
 fn ipv6_re() -> &'static Regex {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  RE.get_or_init(|| {
+  static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
       r"(?i)^(([0-9a-f]{1,4}:){7,7}[0-9a-f]{1,4}|([0-9a-f]{1,4}:)",
       r"{1,7}:|([0-9a-f]{1,4}:){1,6}:[0-9a-f]{1,4}|([0-9a-f]{1,4}:){1,5}",
@@ -31,7 +30,8 @@ fn ipv6_re() -> &'static Regex {
       r"1{0,1}[0-9]){0,1}[0-9]))$",
     ))
     .unwrap()
-  })
+  });
+  &RE
 }
 
 /// Validate an IPv4 or IPv6 address.
@@ -52,7 +52,7 @@ pub fn verify_ipaddr(addr: &str, ipv4: bool, ipv6: bool) -> Option<String> {
       _ => return None,
     };
     if ipv6_re().is_match(ip) {
-      return Some(format!("[{}]", ip));
+      return Some(format!("[{ip}]"));
     }
   }
 
@@ -75,7 +75,7 @@ pub fn verify_hostname(hostname: &str, ipv4: bool, ipv6: bool, underscore: bool)
     return None;
   }
 
-  let hostname = hostname.strip_suffix('.').unwrap_or(hostname);
+  let hostname = hostname.trim_suffix('.');
   let labels: Vec<&str> = hostname.split('.').collect();
 
   let numeric = hostname.chars().all(|c| c.is_ascii_digit() || c == '.');
@@ -184,7 +184,7 @@ mod tests {
   #[test]
   fn test_ipaddr_ipv4() {
     for ip in ["127.0.0.1", "0.0.0.0", "255.255.255.255", "192.168.1.1", "010.0.0.1"] {
-      assert_eq!(verify_ipaddr(ip, true, true).as_deref(), Some(ip), "{}", ip);
+      assert_eq!(verify_ipaddr(ip, true, true).as_deref(), Some(ip), "{ip}");
     }
     for ip in ["", "example.com", "999.999.999.999", "192.168.1", "1.2.3.4.5", "256.0.0.1"] {
       assert!(!is_ipaddr(ip), "{}", ip);
@@ -194,7 +194,7 @@ mod tests {
   #[test]
   fn test_ipaddr_ipv6() {
     for ip in ["::1", "fe80::1", "2001:db8::1", "::", "2001:0db8:85a3:0000:0000:8a2e:0370:7334", "::ffff:192.0.2.128", "fe80::7:8%eth0"] {
-      assert_eq!(verify_ipaddr(ip, true, true), Some(format!("[{}]", ip)), "{}", ip);
+      assert_eq!(verify_ipaddr(ip, true, true), Some(format!("[{ip}]")), "{ip}");
     }
     assert_eq!(verify_ipaddr("[2001:db8::1]", true, true).as_deref(), Some("[2001:db8::1]"));
     // A compressed address must never come back shortened

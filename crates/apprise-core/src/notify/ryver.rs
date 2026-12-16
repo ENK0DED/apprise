@@ -39,7 +39,7 @@ impl Ryver {
       return None;
     }
 
-    let mode = match url.get("mode").map(|m| m.to_lowercase()) {
+    let mode = match url.get("mode").map(str::to_lowercase) {
       None => Mode::Ryver,
       Some(m) if m == "ryver" => Mode::Ryver,
       Some(m) if m == "slack" => Mode::Slack,
@@ -79,7 +79,7 @@ impl Ryver {
     };
     let avatar = if self.include_image { ctx.image_url(NotifyImageSize::Xy72) } else { None };
     json!({
-      "body": if title.is_empty() { body } else { format!("**{}**\r\n{}", title, body) },
+      "body": if title.is_empty() { body } else { format!("**{title}**\r\n{body}") },
       "createSource": {
         "displayName": self.botname,
         "avatar": avatar,
@@ -148,7 +148,7 @@ mod tests {
       "ryver://apprise/ckhrjW8w672m6HG",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -156,7 +156,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["ryver://", "ryver://:@/", "ryver://apprise", "ryver://apprise/ckhrjW8w672m6HG?mode=invalid", "ryver://x/ckhrjW8w672m6HG?mode=slack"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

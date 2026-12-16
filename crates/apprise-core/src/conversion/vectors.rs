@@ -102,7 +102,7 @@ fn render_emphasis(body: &str) -> String {
 
 /// Compute the port's answer for one vector; `None` for unknown groups.
 fn evaluate(group: &str, a: &Value) -> Option<Value> {
-  let name = group.strip_prefix("rec_").unwrap_or(group);
+  let name = group.trim_prefix("rec_");
   Some(match name {
     "html_to_text" => html_to_text(s(&a["content"])).into(),
     "html_to_markdown" => html_to_markdown(s(&a["content"])).into(),
@@ -220,7 +220,7 @@ fn evaluate(group: &str, a: &Value) -> Option<Value> {
 }
 
 fn expected(group: &str, row: &Value) -> Value {
-  let name = group.strip_prefix("rec_").unwrap_or(group);
+  let name = group.trim_prefix("rec_");
   match name {
     "repair_chain" => {
       Value::Array(row["result"].as_array().unwrap().iter().map(|step| serde_json::json!([step[0], step[1], step[2], normalize_state(&step[3])])).collect())

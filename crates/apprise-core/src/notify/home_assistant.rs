@@ -296,19 +296,19 @@ mod tests {
       "hassios://user:password@localhost:80/long.lived.token/",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["hassio://:@/", "hassio://", "hassios://", "hassio://user@localhost", "hassios://localhost/long.lived.token?nid=!%"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   fn svc(domain: &str, service: &str, targets: &[&str]) -> Service {
-    Service { domain: domain.into(), service: service.into(), targets: targets.iter().map(|t| t.to_string()).collect() }
+    Service { domain: domain.into(), service: service.into(), targets: targets.iter().map(ToString::to_string).collect() }
   }
 
   fn ha(url: &str) -> HomeAssistant {

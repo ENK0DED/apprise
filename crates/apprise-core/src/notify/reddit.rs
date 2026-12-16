@@ -146,7 +146,7 @@ impl Reddit {
   }
 
   fn session(&self) -> std::sync::MutexGuard<'_, Session> {
-    self.session.lock().unwrap_or_else(|e| e.into_inner())
+    self.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
   fn auth_url() -> String {
@@ -443,7 +443,7 @@ mod tests {
       "reddit://user:password@app%id/app_secret/apprise",
       "reddit://user:password@app-id/app-secret/apprise?kind=invalid",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -458,7 +458,7 @@ mod tests {
       "reddit://?user=l2g&pass=pass&app_secret=abc123&app_id=54321&to=sub1,sub2",
       "reddit://user:pass@id/secret/sub7/sub6/sub5/?flair_id=wonder&flair_text=not%20for%20you",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -568,7 +568,7 @@ mod tests {
     // kind=self is kept even for a link
     assert_eq!(field(post, "kind").as_deref(), Some("self"));
     for (key, value) in [("ad", "True"), ("nsfw", "True"), ("resubmit", "True"), ("sendreplies", "False"), ("spoiler", "True")] {
-      assert_eq!(field(post, key).as_deref(), Some(value), "{}", key);
+      assert_eq!(field(post, key).as_deref(), Some(value), "{key}");
     }
   }
 
@@ -741,7 +741,7 @@ mod tests {
     let mut apprise = crate::Apprise::new();
     assert!(apprise.add("reddit://user:password@app-id/app-secret/a/b?retry=1&wait=0"));
     let result = with_test_base(server.uri(), apprise.notify(&ctx("", "test", NotifyFormat::Markdown))).await;
-    assert!(result.is_success(), "{:?}", result);
+    assert!(result.is_success(), "{result:?}");
     let posts = requests_to(&server, "POST", SUBMIT).await;
     let srs: Vec<String> = posts.iter().filter_map(|p| field(p, "sr")).collect();
     assert_eq!(srs, vec!["b", "a", "a"]);

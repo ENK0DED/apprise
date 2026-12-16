@@ -154,7 +154,7 @@ impl WhatsApp {
       if let Some(phone) = is_phone_no(&target, 10) {
         targets.push(format!("+{}", phone.full));
       } else if let Some(gid) = group_id(&target) {
-        targets.push(format!("#{}", gid));
+        targets.push(format!("#{gid}"));
       } else {
         tracing::warn!("Dropped invalid WhatsApp target ({}) specified.", target);
       }
@@ -262,7 +262,7 @@ impl Notify for WhatsApp {
         crate::delivery::mark_delivered(target, false);
         continue;
       }
-      let error = resp.json::<serde_json::Value>().await.ok().map(|v| v["error"].clone()).unwrap_or_default();
+      let error = resp.json::<serde_json::Value>().await.ok().map_or_default(|v| v["error"].clone());
       tracing::warn!(
         "Failed to send WhatsApp notification to {}: {} error={}.",
         target,
@@ -313,7 +313,7 @@ mod tests {
       format!("whatsapp://{}@12a45", e),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -339,7 +339,7 @@ mod tests {
       format!("whatsapp://{}@12345/4?lang=1x", e),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -353,27 +353,26 @@ mod tests {
     assert_eq!(w.targets, vec![format!("+{}", "4".repeat(11))]);
 
     // user:password means template:token
-    let w = parse(&format!("whatsapp://tmpl:{}@12345?lang=fr_CA", e));
+    let w = parse(&format!("whatsapp://tmpl:{e}@12345?lang=fr_CA"));
     assert_eq!(w.template.as_deref(), Some("tmpl"));
     assert_eq!(w.token, e);
     assert_eq!(w.language, "fr_CA");
 
     // ?language= wins over ?lang=, ?source= over ?from=, and the default is en_US
-    let w = parse(&format!("whatsapp://_?token={}&from=111&source=222&template=t&lang=xx&language=yy", e));
+    let w = parse(&format!("whatsapp://_?token={e}&from=111&source=222&template=t&lang=xx&language=yy"));
     assert_eq!(w.phone_id, "222");
     assert_eq!(w.language, "yy");
-    assert_eq!(parse(&format!("whatsapp://t:{}@1", e)).language, "en_US");
+    assert_eq!(parse(&format!("whatsapp://t:{e}@1")).language, "en_US");
   }
 
   #[test]
   fn test_targets() {
     let e = "e".repeat(32);
-    let w =
-      parse(&format!("whatsapp://{}@1/+1%20(555)%20987-6543/%23{}/{}@g.us/%23{}@G.US/bad/%23badgroupid/123?to=4444444444,5555555555", e, GROUP, GROUP, GROUP));
-    let group = format!("#{}", GROUP);
+    let w = parse(&format!("whatsapp://{e}@1/+1%20(555)%20987-6543/%23{GROUP}/{GROUP}@g.us/%23{GROUP}@G.US/bad/%23badgroupid/123?to=4444444444,5555555555"));
+    let group = format!("#{GROUP}");
     assert_eq!(w.targets, vec!["+15559876543".to_string(), group.clone(), group.clone(), group, "+4444444444".into(), "+5555555555".into()]);
     // Whitespace-only entries are skipped
-    assert!(parse(&format!("whatsapp://{}@1/%20%20/", e)).targets.is_empty());
+    assert!(parse(&format!("whatsapp://{e}@1/%20%20/")).targets.is_empty());
   }
 
   #[test]
@@ -383,8 +382,8 @@ mod tests {
     assert_eq!(parse_phone_no(["+1 (555) 987-6543"]), vec!["+1 (555) 987-6543"]);
     assert_eq!(parse_phone_no(["4444444444,5555555555 +16666666666"]), vec!["4444444444", "5555555555", "+16666666666"]);
     // A '#' prefix is dropped by the pattern; '@g.us' keeps the whole entry
-    assert_eq!(parse_phone_no([format!("#{}", GROUP).as_str()]), vec![GROUP]);
-    assert_eq!(parse_phone_no([format!("{}@g.us", GROUP).as_str()]), vec![format!("{}@g.us", GROUP)]);
+    assert_eq!(parse_phone_no([format!("#{GROUP}").as_str()]), vec![GROUP]);
+    assert_eq!(parse_phone_no([format!("{GROUP}@g.us").as_str()]), vec![format!("{GROUP}@g.us")]);
     assert_eq!(parse_phone_no(["abc, def"]), vec!["abc", "def"]);
     // Reference results from upstream parse_phone_no()
     assert_eq!(parse_phone_no(["(+1) 555 1234567, +44 20 1234 5678"]), vec!["(+1) 555 1234567", "+44 20 1234 5678"]);
@@ -417,10 +416,10 @@ mod tests {
   async fn test_send_text_per_target() {
     let e = "e".repeat(32);
     let server = MockServer::start().await;
-    for (to, kind) in [("+4444444444", "individual"), (&*format!("{}@g.us", GROUP), "group")] {
+    for (to, kind) in [("+4444444444", "individual"), (&*format!("{GROUP}@g.us"), "group")] {
       Mock::given(method("POST"))
         .and(path("/v21.0/12345/messages"))
-        .and(header("Authorization", format!("Bearer {}", e).as_str()))
+        .and(header("Authorization", format!("Bearer {e}").as_str()))
         .and(header("Accept", "application/json"))
         .and(header("Content-Type", "application/json"))
         .and(body_json(json!({ "messaging_product": "whatsapp", "to": to, "recipient_type": kind, "type": "text", "text": { "body": "T\r\nB" } })))
@@ -429,7 +428,7 @@ mod tests {
         .mount(&server)
         .await;
     }
-    let svc = from_url(&format!("whatsapp://{}@12345/4444444444/%23{}", e, GROUP)).unwrap();
+    let svc = from_url(&format!("whatsapp://{e}@12345/4444444444/%23{GROUP}")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("T\r\nB", NotifyType::Info))).await.unwrap());
   }
 
@@ -458,7 +457,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("whatsapp://template:{}@12345/+1%20(555)%20987-6543?:type=2&:1=Hello&:body=3&lang=fr_CA", e)).unwrap();
+    let svc = from_url(&format!("whatsapp://template:{e}@12345/+1%20(555)%20987-6543?:type=2&:1=Hello&:body=3&lang=fr_CA")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("T\r\nB", NotifyType::Warning))).await.unwrap());
 
     // Without components the template is sent bare
@@ -473,7 +472,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("whatsapp://tmpl:{}@12345/15559876543", e)).unwrap();
+    let svc = from_url(&format!("whatsapp://tmpl:{e}@12345/15559876543")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("B", NotifyType::Info))).await.unwrap());
   }
 
@@ -481,11 +480,11 @@ mod tests {
   async fn test_send_failures() {
     let e = "e".repeat(32);
     // No targets: nothing is sent
-    assert!(!from_url(&format!("whatsapp://{}@12345", e)).unwrap().send(&ctx("B", NotifyType::Info)).await.unwrap());
+    assert!(!from_url(&format!("whatsapp://{e}@12345")).unwrap().send(&ctx("B", NotifyType::Info)).await.unwrap());
 
     // A failing target does not stop the others, but fails the send
     let server = MockServer::start().await;
-    let failing = |req: &wiremock::Request| serde_json::from_slice::<serde_json::Value>(&req.body).map(|v| v["to"] == "+4444444444").unwrap_or(false);
+    let failing = |req: &wiremock::Request| serde_json::from_slice::<serde_json::Value>(&req.body).is_ok_and(|v| v["to"] == "+4444444444");
     Mock::given(method("POST"))
       .and(path("/v21.0/12345/messages"))
       .and(failing)
@@ -494,13 +493,13 @@ mod tests {
       .mount(&server)
       .await;
     Mock::given(method("POST")).and(path("/v21.0/12345/messages")).respond_with(ResponseTemplate::new(201)).expect(1).mount(&server).await;
-    let svc = from_url(&format!("whatsapp://{}@12345/4444444444/5555555555", e)).unwrap();
+    let svc = from_url(&format!("whatsapp://{e}@12345/4444444444/5555555555")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B", NotifyType::Info))).await.unwrap());
 
     for code in [500, 999] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v21.0/12345/messages")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("whatsapp://{}@12345/%23{}", e, GROUP)).unwrap();
+      let svc = from_url(&format!("whatsapp://{e}@12345/%23{GROUP}")).unwrap();
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B", NotifyType::Info))).await.unwrap());
     }
   }

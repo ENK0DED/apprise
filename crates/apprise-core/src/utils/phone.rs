@@ -24,7 +24,7 @@ pub fn is_phone_no(phone: &str, min_len: usize) -> Option<PhoneNo> {
     return None;
   }
 
-  let full: String = phone.chars().filter(|c| c.is_ascii_digit()).collect();
+  let full: String = phone.chars().filter(char::is_ascii_digit).collect();
   if full.len() > 14 || full.len() < min_len {
     return None;
   }
@@ -38,10 +38,10 @@ pub fn is_phone_no(phone: &str, min_len: usize) -> Option<PhoneNo> {
 
   let mut pretty = String::new();
   if !country.is_empty() {
-    pretty.push_str(&format!("+{} ", country));
+    pretty.push_str(&format!("+{country} "));
   }
   if !area.is_empty() {
-    pretty.push_str(&format!("{}-", area));
+    pretty.push_str(&format!("{area}-"));
   }
   if line.len() >= 7 {
     pretty.push_str(&format!("{}-{}", &line[..3], &line[3..]));
@@ -144,13 +144,13 @@ fn match_number_at(chars: &[char], start: usize, prefix: bool) -> Option<usize> 
     leads.push(pos);
 
     for &digit_at in &leads {
-      if !chars.get(digit_at).is_some_and(|c| c.is_ascii_digit()) {
+      if !chars.get(digit_at).is_some_and(char::is_ascii_digit) {
         continue;
       }
       let run = chars[digit_at + 1..].iter().take(32).take_while(|c| is_middle(**c)).count();
       for k in (1..=run).rev() {
         let last = digit_at + 1 + k;
-        if !chars.get(last).is_some_and(|c| c.is_ascii_digit()) {
+        if !chars.get(last).is_some_and(char::is_ascii_digit) {
           continue;
         }
         let end = last + 1;
@@ -170,7 +170,7 @@ fn lookahead_ok(chars: &[char], at: usize, prefix: bool) -> bool {
   }
   let separated = |from: usize| {
     let run = chars[from..].iter().take_while(|c| is_separator(**c)).count();
-    run > 0 && chars.get(from + run).is_some_and(|c| c.is_ascii_digit())
+    run > 0 && chars.get(from + run).is_some_and(char::is_ascii_digit)
   };
   if prefix
     && let Some(end) = label_end(chars, at)

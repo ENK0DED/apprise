@@ -88,8 +88,7 @@ impl Notify for ParsePlatform {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let path = if self.fullpath.is_empty() { String::new() } else { format!("/{}", self.fullpath) };
-    let url =
-      format!("{}://{}{}{}/parse/push/", if self.secure { "https" } else { "http" }, self.host, self.port.map(|p| format!(":{}", p)).unwrap_or_default(), path);
+    let url = format!("{}://{}{}{}/parse/push/", if self.secure { "https" } else { "http" }, self.host, self.port.map_or_default(|p| format!(":{p}")), path);
     let payload = json!({
       "where": { "deviceType": { "$in": self.devices } },
       "data": { "title": ctx.title, "alert": ctx.body },
@@ -132,18 +131,18 @@ mod tests {
       "parsep://app_id:master_key@localhost:8080?device=ios".to_string(),
       "parseps://app_id:master_key@localhost".to_string(),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
     for url in [
       "parsep://".to_string(),
       "parsep://:@/".to_string(),
-      format!("parsep://{}", a),
-      format!("parsep://app_id@{}", a),
-      format!("parseps://:master_key@{}", a),
+      format!("parsep://{a}"),
+      format!("parsep://app_id@{a}"),
+      format!("parseps://:master_key@{a}"),
       "parsep://app_id:master_key@localhost?device=invalid".to_string(),
       "parsep://app_id:master_key@localhost?device=IOS".to_string(),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
     let obj = ParsePlatform::from_url(&ParsedUrl::parse("parsep://a:b@localhost").unwrap()).unwrap();
     assert_eq!(obj.devices, vec!["ios", "android"]);

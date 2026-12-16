@@ -75,7 +75,7 @@ impl Smtp2Go {
       bcc,
       names,
       headers: url.qsd_add.iter().map(|(k, v)| (unquote(k), unquote(v))).collect(),
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").is_some_and(parse_bool),
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
     })
@@ -216,7 +216,7 @@ mod tests {
   }
 
   fn parse(url: &str) -> Smtp2Go {
-    Smtp2Go::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Smtp2Go::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   async fn mock(status: u16) -> MockServer {
@@ -240,10 +240,10 @@ mod tests {
       "smtp2go://".to_string(),
       "smtp2go://:@/".to_string(),
       "smtp2go://user@localhost.localdomain".to_string(),
-      format!("smtp2go://localhost.localdomain/{}", k),
-      format!("smtp2go://\"@localhost.localdomain/{}", k),
+      format!("smtp2go://localhost.localdomain/{k}"),
+      format!("smtp2go://\"@localhost.localdomain/{k}"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -251,23 +251,22 @@ mod tests {
   fn test_valid_urls() {
     let k = key();
     for url in [
-      format!("smtp2go://user@localhost.localdomain/{}", k),
-      format!("smtp2go://user@localhost.localdomain/{}?format=markdown", k),
-      format!("smtp2go://user@localhost.localdomain/{}?format=html", k),
-      format!("smtp2go://user@localhost.localdomain/{}?format=text", k),
-      format!("smtp2go://user@localhost.localdomain/{}?+X-Customer-Campaign-ID=Apprise", k),
-      format!("smtp2go://user@localhost.localdomain/{}?bcc=user@example.com&cc=user2@example.com", k),
-      format!("smtp2go://user@localhost.localdomain/{}/test@example.com", k),
-      format!("smtp2go://user@localhost.localdomain/{}?to=test@example.com", k),
-      format!("smtp2go://user@localhost.localdomain/{}/test@example.com?name=\"Frodo\"", k),
+      format!("smtp2go://user@localhost.localdomain/{k}"),
+      format!("smtp2go://user@localhost.localdomain/{k}?format=markdown"),
+      format!("smtp2go://user@localhost.localdomain/{k}?format=html"),
+      format!("smtp2go://user@localhost.localdomain/{k}?format=text"),
+      format!("smtp2go://user@localhost.localdomain/{k}?+X-Customer-Campaign-ID=Apprise"),
+      format!("smtp2go://user@localhost.localdomain/{k}?bcc=user@example.com&cc=user2@example.com"),
+      format!("smtp2go://user@localhost.localdomain/{k}/test@example.com"),
+      format!("smtp2go://user@localhost.localdomain/{k}?to=test@example.com"),
+      format!("smtp2go://user@localhost.localdomain/{k}/test@example.com?name=\"Frodo\""),
       // Loads, but has no valid recipient
-      format!("smtp2go://user@localhost.localdomain/{}/invalid", k),
+      format!("smtp2go://user@localhost.localdomain/{k}/invalid"),
       format!(
-        "smtp2go://user@example.com/{}/user1@example.com/invalid/User2:user2@example.com?bcc=user3@example.com,i@v,User1:user1@example.com&cc=user4@example.com,g@r@b,Da:user5@example.com",
-        k
+        "smtp2go://user@example.com/{k}/user1@example.com/invalid/User2:user2@example.com?bcc=user3@example.com,i@v,User1:user1@example.com&cc=user4@example.com,g@r@b,Da:user5@example.com"
       ),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -362,7 +361,7 @@ mod tests {
     for status in [500u16, 999, 429] {
       let server = mock(status).await;
       let svc = parse(&format!("smtp2go://user@localhost.localdomain/{}", key()));
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {status}");
     }
     let server = mock(200).await;
     let svc = parse(&format!("smtp2go://user@localhost.localdomain/{}/invalid", key()));

@@ -171,7 +171,7 @@ impl PgpController {
   }
 
   fn cache(&self) -> std::sync::MutexGuard<'_, HashMap<String, (CachedKey, Instant)>> {
-    self.lookup.lock().unwrap_or_else(|e| e.into_inner())
+    self.lookup.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
   /// Public key file names to look for, best first (upstream
@@ -179,10 +179,10 @@ impl PgpController {
   /// recipient address is given.
   pub fn pub_key_candidates(&self, emails: &[&str]) -> Vec<String> {
     let addresses: Vec<&str> = if emails.is_empty() { self.email.as_deref().into_iter().collect() } else { emails.to_vec() };
-    let mut names: Vec<String> = ["pgp-public.asc", "pgp-pub.asc", "public.asc", "pub.asc"].iter().map(|s| s.to_string()).collect();
+    let mut names: Vec<String> = ["pgp-public.asc", "pgp-pub.asc", "public.asc", "pub.asc"].iter().map(ToString::to_string).collect();
     for email in addresses {
       let local = email.split('@').next().unwrap_or_default().to_lowercase();
-      names.insert(0, format!("{}-pub.asc", local));
+      names.insert(0, format!("{local}-pub.asc"));
       names.insert(0, format!("{}-pub.asc", email.to_lowercase()));
     }
     names
@@ -191,7 +191,7 @@ impl PgpController {
   /// Private key file names to look for, best first (upstream
   /// `_prv_key_candidates`).
   pub fn prv_key_candidates(&self) -> Vec<String> {
-    let mut names: Vec<String> = ["pgp-private.asc", "pgp-prv.asc", "private.asc", "prv.asc"].iter().map(|s| s.to_string()).collect();
+    let mut names: Vec<String> = ["pgp-private.asc", "pgp-prv.asc", "private.asc", "prv.asc"].iter().map(ToString::to_string).collect();
     if let Some(email) = &self.email {
       names.insert(0, format!("{}-prv.asc", email.split('@').next().unwrap_or_default().to_lowercase()));
       names.insert(0, format!("{}-prv.asc", email.to_lowercase()));
@@ -225,7 +225,7 @@ impl PgpController {
         Err(e) => Err(e),
       };
       return match loaded {
-        Ok(att) => KeySource::Found(att.data, format!("{}{}", prefix, source)),
+        Ok(att) => KeySource::Found(att.data, format!("{prefix}{source}")),
         Err(crate::error::AttachError::TooLarge { .. }) => {
           tracing::warn!("PGP key {} exceeds the {} byte limit", cwe312_loggable(source, true), max);
           KeySource::Inaccessible
@@ -248,8 +248,8 @@ impl PgpController {
   }
 
   fn searched(&self, candidates: &[String]) -> String {
-    let ns = self.path.as_deref().and_then(Path::file_name).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let shown: Vec<String> = candidates.iter().take(4).map(|c| format!("'{}/{}'", ns, c)).collect();
+    let ns = self.path.as_deref().and_then(Path::file_name).map_or_default(|n| n.to_string_lossy().to_string());
+    let shown: Vec<String> = candidates.iter().take(4).map(|c| format!("'{ns}/{c}'")).collect();
     format!("{}{}", shown.join(", "), if candidates.len() > 4 { ", ..." } else { "" })
   }
 
@@ -392,8 +392,8 @@ impl PgpController {
     let Some(email) = email.or(self.email.as_deref()).map(str::to_string) else { return false };
     let dir = self.path.clone().expect("checked above");
     let prefix = email.split('@').next().unwrap_or_default().to_lowercase();
-    let pub_path = dir.join(format!("{}-pub.asc", prefix));
-    let prv_path = dir.join(format!("{}-prv.asc", prefix));
+    let pub_path = dir.join(format!("{prefix}-pub.asc"));
+    let prv_path = dir.join(format!("{prefix}-prv.asc"));
     if pub_path.is_file() && !force {
       tracing::debug!("PGP generation skipped; Public Key already exists: {}", pub_path.display());
       return true;
@@ -446,7 +446,7 @@ impl PgpController {
     let keydata = base64::engine::general_purpose::STANDARD.encode(&exported);
     let folded: Vec<&str> = keydata.as_bytes().chunks(AUTOCRYPT_FOLD_WIDTH).map(|c| std::str::from_utf8(c).expect("base64 is ASCII")).collect();
     let header = format!("addr={}; prefer-encrypt=mutual; keydata={}", email, folded.join("\r\n "));
-    let size = format!("Autocrypt: {}", header).len();
+    let size = format!("Autocrypt: {header}").len();
     if size > MAX_AUTOCRYPT_HEADER_SIZE {
       tracing::debug!("Autocrypt header ({} bytes) exceeds the {} byte spec limit; omitting", size, MAX_AUTOCRYPT_HEADER_SIZE);
       return None;
@@ -606,7 +606,7 @@ fn issued_by_primary(sig: &Signature, primary: &impl KeyDetails) -> bool {
 }
 
 fn expired(sig: &Signature) -> bool {
-  match (sig.created(), sig.signature_expiration_time().and_then(|expiry| expiry.as_secs())) {
+  match (sig.created(), sig.signature_expiration_time().and_then(pgp::types::ExpirationDuration::as_secs)) {
     (Some(created), Some(expires)) => {
       let until = std::time::UNIX_EPOCH + Duration::from_secs(u64::from(created.as_secs()) + u64::from(expires));
       until < std::time::SystemTime::now()
@@ -617,19 +617,19 @@ fn expired(sig: &Signature) -> bool {
 
 /// The newest binding signature among `signatures`.
 fn latest_binding(signatures: &[Signature]) -> Option<&Signature> {
-  signatures.iter().filter(|s| s.typ() == Some(SignatureType::SubkeyBinding) && !expired(s)).max_by_key(|s| s.created().map(|c| c.as_secs()))
+  signatures.iter().filter(|s| s.typ() == Some(SignatureType::SubkeyBinding) && !expired(s)).max_by_key(|s| s.created().map(pgp::types::Timestamp::as_secs))
 }
 
 /// The self-signature carrying the primary key's preferences and flags:
 /// the primary user ID's (or the first user ID's) newest certification.
 fn primary_binding(details: &pgp::composed::SignedKeyDetails) -> Option<&Signature> {
   fn newest_certification(user: &pgp::types::SignedUser) -> Option<&Signature> {
-    user.signatures.iter().filter(|s| s.is_certification() && !expired(s)).max_by_key(|s| s.created().map(|c| c.as_secs()))
+    user.signatures.iter().filter(|s| s.is_certification() && !expired(s)).max_by_key(|s| s.created().map(pgp::types::Timestamp::as_secs))
   }
   details
     .users
     .iter()
-    .find(|u| u.signatures.iter().any(|s| s.is_primary()))
+    .find(|u| u.signatures.iter().any(pgp::packet::Signature::is_primary))
     .or(details.users.first())
     .and_then(newest_certification)
     .or_else(|| details.direct_signatures.first())
@@ -656,7 +656,7 @@ fn may_encrypt(binding: Option<&Signature>, algorithm: pgp::crypto::public_key::
 /// The signing hash: the key's first preferred SHA-2 hash, else SHA-256
 /// (PGPy picks the first supported preference).
 fn preferred_hash(key: &SignedSecretKey) -> HashAlgorithm {
-  let prefs = primary_binding(&key.details).map(Signature::preferred_hash_algs).unwrap_or_default();
+  let prefs = primary_binding(&key.details).map_or_default(Signature::preferred_hash_algs);
   prefs
     .iter()
     .copied()
@@ -677,7 +677,7 @@ fn hash_name(hash: HashAlgorithm) -> &'static str {
 /// cipher, else AES-256.
 fn preferred_cipher(key: &SignedPublicKey) -> SymmetricKeyAlgorithm {
   use SymmetricKeyAlgorithm as S;
-  let prefs = primary_binding(&key.details).map(Signature::preferred_symmetric_algs).unwrap_or_default();
+  let prefs = primary_binding(&key.details).map_or_default(Signature::preferred_symmetric_algs);
   prefs
     .iter()
     .copied()

@@ -101,14 +101,14 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["freemobile://", "freemobile://:@/", "freemobile://user@", "freemobile://password"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_valid_urls() {
     for url in ["freemobile://user@password", "freemobile://?user=user&pass=password", "freemobile://password?user=user"] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

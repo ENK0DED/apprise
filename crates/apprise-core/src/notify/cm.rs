@@ -53,11 +53,11 @@ impl Cm {
     let source = url.get("from").filter(|s| !s.is_empty()).map(str::to_string).or_else(|| url.user.clone());
     let source = source.map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
 
-    let batch = url.get("batch").filter(|b| !b.is_empty()).map(parse_bool).unwrap_or(false);
+    let batch = url.get("batch").filter(|b| !b.is_empty()).is_some_and(parse_bool);
 
     // Upstream parse_list() de-duplicates and sorts the channels before
     // they are matched without regard to case.
-    let mut requested = url.get("channels").map(parse_list).unwrap_or_default();
+    let mut requested = url.get("channels").map_or_default(parse_list);
     if requested.is_empty() {
       requested.push("sms".to_string());
     }
@@ -102,7 +102,7 @@ impl Cm {
   /// Send one batch. Returns whether every recipient in it was accepted.
   async fn send_batch(&self, client: &reqwest::Client, targets: &[String], body: &str, sender: &str) -> bool {
     // CM.com wants each number as 00 followed by the country code
-    let recipients: Vec<(String, &String)> = targets.iter().map(|t| (format!("00{}", t), t)).collect();
+    let recipients: Vec<(String, &String)> = targets.iter().map(|t| (format!("00{t}"), t)).collect();
     let channels: Vec<&str> = self.channels.iter().map(|c| CHANNELS.iter().find(|(key, _)| key == c).map(|(_, name)| *name).unwrap_or("SMS")).collect();
     let payload = json!({
       "messages": {
@@ -159,7 +159,7 @@ impl Cm {
 
     // Some recipients were refused, so look at each one. A recipient missing
     // from the response confirms nothing and counts as a refusal.
-    let results: Vec<&Value> = content.get("messages").and_then(Value::as_array).map(|m| m.iter().filter(|m| m.is_object()).collect()).unwrap_or_default();
+    let results: Vec<&Value> = content.get("messages").and_then(Value::as_array).map_or_default(|m| m.iter().filter(|m| m.is_object()).collect());
     let mut ok = true;
     for (no, target) in &recipients {
       let result = results.iter().rev().find(|m| m.get("to").and_then(Value::as_str) == Some(no.as_str()));
@@ -314,7 +314,7 @@ mod tests {
       format!("cm://{TOKEN}/123"),
       format!("cm://{}/15551234567", TOKEN.to_uppercase()),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -323,7 +323,7 @@ mod tests {
     for url in
       ["cm://".to_string(), "cm://abcd/15551234567".to_string(), format!("cm://{TOKEN}/15551234567?channels=pigeon"), format!("cm://{TOKEN}x/15551234567")]
     {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -477,7 +477,7 @@ mod tests {
     for (status, body) in [(400, r#"{"details": "Bad token"}"#), (500, "not json"), (999, "")] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1.0/message")).respond_with(ResponseTemplate::new(status).set_body_string(body)).expect(1).mount(&server).await;
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {status}");
     }
 
     // Unreadable 200 responses rely on the status code

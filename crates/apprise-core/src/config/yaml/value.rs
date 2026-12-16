@@ -82,11 +82,11 @@ pub fn python_float(f: f64) -> String {
   // Rust's Debug output is the shortest form that reads back, switching
   // to an exponent where Python does; Python writes the exponent with a
   // sign and at least two digits.
-  let s = format!("{:?}", f);
+  let s = format!("{f:?}");
   match s.split_once('e') {
     Some((mantissa, exp)) => {
       let (sign, digits) = exp.strip_prefix('-').map_or(("+", exp), |d| ("-", d));
-      format!("{}e{}{:0>2}", mantissa, sign, digits)
+      format!("{mantissa}e{sign}{digits:0>2}")
     }
     None => s,
   }
@@ -515,12 +515,12 @@ mod tests {
   fn map(content: &str) -> Mapping {
     match load(content).unwrap() {
       Value::Mapping(m) => m,
-      other => panic!("not a mapping: {:?}", other),
+      other => panic!("not a mapping: {other:?}"),
     }
   }
 
   fn scalar(text: &str) -> Value {
-    map(&format!("v: {}\n", text)).get("v").unwrap().clone()
+    map(&format!("v: {text}\n")).get("v").unwrap().clone()
   }
 
   fn s(v: &str) -> Value {
@@ -585,7 +585,7 @@ mod tests {
       ("abc", s("abc")),
     ];
     for (text, want) in cases {
-      assert_eq!(&scalar(text), want, "{}", text);
+      assert_eq!(&scalar(text), want, "{text}");
     }
     assert!(matches!(scalar(".NaN"), Value::Float(f) if f.is_nan()));
     assert_eq!(scalar("-.nan"), s("-.nan"));

@@ -195,7 +195,7 @@ impl Notify for Pinglet {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}{}{}/{}", schema, self.host, port, self.fullpath, self.namespace, self.topic);
 
     let payload = serde_json::to_string(&Payload {
@@ -262,7 +262,7 @@ mod tests {
       "pinglet://abc123@hostname/acme/deploys?:CPU=95%25&+region=eu-west",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -280,7 +280,7 @@ mod tests {
       "pinglet://token@hostname/%20acme/deploys",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -303,7 +303,7 @@ mod tests {
     assert_eq!(p.fullpath, "/a/b c/");
 
     for (priority, expected) in [("silent", "silent"), ("S", "silent"), ("normal", "normal"), ("urgent", "urgent"), ("u", "urgent"), ("bogus", "normal")] {
-      assert_eq!(parse(&format!("pinglet://abc123@hostname/acme/deploys?priority={}", priority)).priority, expected, "priority={}", priority);
+      assert_eq!(parse(&format!("pinglet://abc123@hostname/acme/deploys?priority={priority}")).priority, expected, "priority={priority}");
     }
   }
 

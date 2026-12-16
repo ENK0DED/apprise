@@ -4,8 +4,8 @@
 //! publisher needs, with the same settings: one confirming channel, so every
 //! message waits for the broker's ack, and mandatory messages nobody can
 //! receive count as failures.
-//! See https://www.rabbitmq.com/amqp-0-9-1-reference and
-//! https://www.rabbitmq.com/docs/confirms
+//! See <https://www.rabbitmq.com/amqp-0-9-1-reference> and
+//! <https://www.rabbitmq.com/docs/confirms>
 
 use std::time::Duration;
 
@@ -97,7 +97,7 @@ impl Publisher {
     let start = conn.expect(CONNECTION_START, cfg.read_timeout).await?;
     let mechanisms = parse_start_mechanisms(&start)?;
     if !mechanisms.split(' ').any(|m| m == "PLAIN") {
-      return Err(amqp_error(format!("the broker does not offer PLAIN authentication ({})", mechanisms)));
+      return Err(amqp_error(format!("the broker does not offer PLAIN authentication ({mechanisms})")));
     }
 
     // pika logs in as guest/guest when no user is given
@@ -108,7 +108,7 @@ impl Publisher {
     let mut args = Vec::new();
     put_table(&mut args, &client_properties());
     put_shortstr(&mut args, "PLAIN");
-    put_longstr(&mut args, format!("\0{}\0{}", user, password).as_bytes());
+    put_longstr(&mut args, format!("\0{user}\0{password}").as_bytes());
     put_shortstr(&mut args, "en_US");
     conn.send_method(0, CONNECTION_START_OK, &args).await?;
 
@@ -234,7 +234,7 @@ impl Connection {
         Some((CONNECTION_CLOSE, args)) => {
           let reason = close_reason(args);
           let _ = self.send_method(0, CONNECTION_CLOSE_OK, &[]).await;
-          return Err(amqp_error(format!("the broker closed the connection: {}", reason)));
+          return Err(amqp_error(format!("the broker closed the connection: {reason}")));
         }
         _ => {}
       }
@@ -277,12 +277,12 @@ impl Connection {
         let reason = close_reason(args);
         self.channel_open = false;
         self.send_method(CHANNEL, CHANNEL_CLOSE_OK, &[]).await?;
-        Ok(Some(Failure::Channel(amqp_error(format!("the broker closed the channel: {}", reason)))))
+        Ok(Some(Failure::Channel(amqp_error(format!("the broker closed the channel: {reason}")))))
       }
       Some((CONNECTION_CLOSE, args)) if frame.channel == 0 => {
         let reason = close_reason(args);
         let _ = self.send_method(0, CONNECTION_CLOSE_OK, &[]).await;
-        Ok(Some(Failure::Connection(amqp_error(format!("the broker closed the connection: {}", reason)))))
+        Ok(Some(Failure::Connection(amqp_error(format!("the broker closed the connection: {reason}")))))
       }
       _ => Ok(None),
     }
@@ -324,7 +324,7 @@ impl Connection {
           Some((BASIC_RETURN, args)) => returned = Some(close_reason(args)),
           Some((BASIC_ACK, args)) if acknowledges(args, tag) => {
             return match returned.take() {
-              Some(reason) => Err(Failure::Channel(amqp_error(format!("the message could not be routed: {}", reason)))),
+              Some(reason) => Err(Failure::Channel(amqp_error(format!("the message could not be routed: {reason}")))),
               None => Ok(()),
             };
           }
@@ -358,8 +358,8 @@ fn close_reason(args: &[u8]) -> String {
   }
   let code = u16::from_be_bytes([args[0], args[1]]);
   let len = usize::from(args[2]);
-  let text = args.get(3..3 + len).map(String::from_utf8_lossy).unwrap_or_default();
-  format!("{} {}", code, text)
+  let text = args.get(3..3 + len).map_or_default(String::from_utf8_lossy);
+  format!("{code} {text}")
 }
 
 /// The mechanisms offered by Connection.Start.
@@ -715,7 +715,7 @@ mod tests {
   #[tokio::test]
   async fn test_send() {
     let (port, log) = broker(Script { frame_max: 131_072, ..Default::default() }).await;
-    let svc = from_url(&format!("amqp://user:pass@127.0.0.1:{}/q1/q2?exchange=ex&vhost=home&priority=4&ttl=100&+source=nas&rto=3", port)).unwrap();
+    let svc = from_url(&format!("amqp://user:pass@127.0.0.1:{port}/q1/q2?exchange=ex&vhost=home&priority=4&ttl=100&+source=nas&rto=3")).unwrap();
     assert!(svc.send(&ctx("Title\r\nBody")).await.unwrap());
 
     assert_eq!(
@@ -758,7 +758,7 @@ mod tests {
     assert_eq!(u64::from_be_bytes(header[4..12].try_into().unwrap()), 11);
     let props = String::from_utf8_lossy(header);
     for expected in ["text/plain; charset=utf-8", "source", "nas", "100", "Apprise"] {
-      assert!(props.contains(expected), "{} missing from {:?}", expected, props);
+      assert!(props.contains(expected), "{expected} missing from {props:?}");
     }
     assert_eq!(bodies[0].payload, b"Title\r\nBody");
     assert_eq!(method_args(&log, CONNECTION_CLOSE)[0], b"\x00\xc8\x0fNormal shutdown\x00\x00\x00\x00");
@@ -767,7 +767,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_defaults() {
     let (port, log) = broker(Script { frame_max: 4096, ..Default::default() }).await;
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/q?rto=0.2", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/q?rto=0.2")).unwrap();
     let body = "x".repeat(10_000);
     assert!(svc.send(&ctx(&body)).await.unwrap());
 
@@ -786,7 +786,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_exchange_only() {
     let (port, log) = broker(Script { frame_max: 131_072, ..Default::default() }).await;
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/?exchange=amq.fanout&mandatory=no", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/?exchange=amq.fanout&mandatory=no")).unwrap();
     assert!(svc.send(&ctx("Body")).await.unwrap());
     assert_eq!(method_args(&log, BASIC_PUBLISH), vec![b"\x00\x00\x0aamq.fanout\x00\x00".to_vec()]);
   }
@@ -795,7 +795,7 @@ mod tests {
   async fn test_refused_messages() {
     let script = Script { frame_max: 131_072, unroutable: vec!["a"], nacked: vec!["b"], missing: vec!["c"], ..Default::default() };
     let (port, log) = broker(script).await;
-    let cfg = from_url_config(&format!("amqp://127.0.0.1:{}/x", port));
+    let cfg = from_url_config(&format!("amqp://127.0.0.1:{port}/x"));
     let mut publisher = Publisher::new(cfg);
     publisher.connect().await.unwrap();
 
@@ -813,7 +813,7 @@ mod tests {
 
     // Through the plugin: one bad target fails the send, the rest are still tried
     let (port, log) = broker(Script { frame_max: 131_072, unroutable: vec!["bad"], ..Default::default() }).await;
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/bad/good", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/bad/good")).unwrap();
     assert!(!svc.send(&ctx("Body")).await.unwrap());
     assert_eq!(method_args(&log, BASIC_PUBLISH).len(), 2);
   }
@@ -822,12 +822,12 @@ mod tests {
   async fn test_connect_failures() {
     // Login refused
     let (port, _) = broker(Script { frame_max: 131_072, refuse_login: true, ..Default::default() }).await;
-    let svc = from_url(&format!("amqp://user:bad@127.0.0.1:{}/q", port)).unwrap();
+    let svc = from_url(&format!("amqp://user:bad@127.0.0.1:{port}/q")).unwrap();
     assert!(svc.send(&ctx("Body")).await.is_err());
 
     // A broker that never answers is given up on
     let (port, _) = broker(Script { silent: true, ..Default::default() }).await;
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/q?cto=0.2&rto=0.2", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/q?cto=0.2&rto=0.2")).unwrap();
     let started = std::time::Instant::now();
     assert!(svc.send(&ctx("Body")).await.is_err());
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -852,9 +852,9 @@ mod tests {
     });
 
     // The self-signed certificate is refused unless verify=no
-    let svc = from_url(&format!("amqps://localhost:{}/q", port)).unwrap();
+    let svc = from_url(&format!("amqps://localhost:{port}/q")).unwrap();
     assert!(svc.send(&ctx("Body")).await.is_err());
-    let svc = from_url(&format!("amqps://localhost:{}/q?verify=no", port)).unwrap();
+    let svc = from_url(&format!("amqps://localhost:{port}/q?verify=no")).unwrap();
     assert!(svc.send(&ctx("Body")).await.unwrap());
     assert_eq!(method_args(&log, BASIC_PUBLISH).len(), 1);
   }

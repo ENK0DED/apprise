@@ -89,7 +89,7 @@ impl Emby {
       user,
       password: url.password.clone().filter(|p| !p.is_empty()),
       secure: url.schema.ends_with('s'),
-      modal: url.get("modal").map(parse_bool).unwrap_or(false),
+      modal: url.get("modal").is_some_and(parse_bool),
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
     })
@@ -112,7 +112,7 @@ impl Emby {
     if logged_in {
       args.push(("UserId", self.user.as_str()));
     }
-    args.iter().map(|(k, v)| format!("{}=\"{}\"", k, v)).collect::<Vec<_>>().join(", ")
+    args.iter().map(|(k, v)| format!("{k}=\"{v}\"")).collect::<Vec<_>>().join(", ")
   }
 
   fn request(&self, client: &reqwest::Client, method: reqwest::Method, url: &str, ctx: &NotifyContext, login: Option<&Login>) -> reqwest::RequestBuilder {
@@ -269,10 +269,10 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["emby://", "embys://", "emby://localhost", "emby://:@/", "emby://:pass@localhost"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in ["emby://l2g@localhost", "embys://l2g:password@localhost", "emby://l2g:pass@localhost:1234?modal=yes"] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     let e = Emby::from_url(&ParsedUrl::parse("embys://l2g:password@localhost").unwrap()).unwrap();
     assert_eq!(e.base_url(), "https://localhost:8096");
@@ -314,7 +314,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let logged_in = format!("{}{}\", UserId=\"l2g\"", AUTH, version);
+    let logged_in = format!("{AUTH}{version}\", UserId=\"l2g\"");
     Mock::given(method("GET"))
       .and(path("/Sessions"))
       .and(query_param("ControllableByUserId", "uid"))
@@ -325,7 +325,7 @@ mod tests {
       .await;
     for s in ["s1", "s2"] {
       Mock::given(method("POST"))
-        .and(path(format!("/Sessions/{}/Message", s)))
+        .and(path(format!("/Sessions/{s}/Message")))
         .and(header("X-MediaBrowser-Token", "tok"))
         .and(body_json(json!({"Header": "title", "Text": "body", "TimeoutMs": 60000})))
         .respond_with(ResponseTemplate::new(204))
@@ -346,7 +346,7 @@ mod tests {
     // wiremock splits header values on commas, so compare these directly
     let auth = |r: &wiremock::Request| r.headers.get("X-Emby-Authorization").unwrap().to_str().unwrap().to_string();
     let login = requests_to(&server, "POST", "/Users/AuthenticateByName").await;
-    assert_eq!(auth(&login[0]), format!("{}{}\"", AUTH, version));
+    assert_eq!(auth(&login[0]), format!("{AUTH}{version}\""));
     for (m, p) in [("GET", "/Sessions"), ("POST", "/Sessions/s1/Message"), ("POST", "/Sessions/s2/Message"), ("POST", "/Sessions/Logout")] {
       let requests = requests_to(&server, m, p).await;
       assert_eq!(requests.len(), 1, "{m} {p}");

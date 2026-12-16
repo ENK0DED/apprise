@@ -9,15 +9,15 @@ mod table;
 const MAX_NAME_LEN: usize = 64;
 
 fn emoji_map() -> &'static HashMap<&'static str, &'static str> {
-  static MAP: std::sync::OnceLock<HashMap<&str, &str>> = std::sync::OnceLock::new();
-  MAP.get_or_init(|| {
+  static MAP: std::sync::LazyLock<HashMap<&str, &str>> = std::sync::LazyLock::new(|| {
     let mut m = HashMap::with_capacity(table::EMOJIS.len());
     for &(name, emoji) in table::EMOJIS {
       // Upstream tries its keys in order, so the first one wins.
       m.entry(name).or_insert(emoji);
     }
     m
-  })
+  });
+  &MAP
 }
 
 /// Replace `:emoji_name:` shortcodes with their Unicode emoji. Names match

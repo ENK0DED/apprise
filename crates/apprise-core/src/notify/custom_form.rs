@@ -172,7 +172,7 @@ impl Notify for Form {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}{}", schema, self.host, port_str, self.fullpath);
 
     if !self.attach_as.numbered && ctx.attachments.len() > 1 {
@@ -270,14 +270,14 @@ mod tests {
       "form://localhost/?attach-as=",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["form://:@/", "form://", "forms://", "form://user@localhost?method=invalid", "form://localhost/?attach-as={", "form://localhost/?attach-as=*"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

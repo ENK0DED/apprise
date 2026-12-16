@@ -122,7 +122,7 @@ impl Exotel {
 
     // An empty ?unicode= turns it off, as upstream's parse_bool("") does
     let unicode = url.get("unicode").map(parse_bool).unwrap_or(true);
-    let batch = url.get("batch").map(parse_bool).unwrap_or(false);
+    let batch = url.get("batch").is_some_and(parse_bool);
 
     Some(Self { sid, token, apikey, source, targets, region, priority, unicode, batch, verify_certificate: url.verify_certificate(), tags: url.tags() })
   }
@@ -276,7 +276,7 @@ mod tests {
       format!("exotel://_?sid={a}&token={b}&source={n11}"),
       format!("exotel://_?sid={a}&token={b}&from={n11}&to={}", "7".repeat(13)),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -294,7 +294,7 @@ mod tests {
       format!("exotel://_?sid={a}&token={b}&from={n11}&region=invalid"),
       format!("exotel://_?sid={a}&token={b}&from={n11}&priority=invalid"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -409,7 +409,7 @@ mod tests {
     for status in [202, 400, 500, 999] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/Accounts/sid/Sms/send")).respond_with(ResponseTemplate::new(status)).expect(2).mount(&server).await;
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {status}");
     }
 
     // Nothing to notify

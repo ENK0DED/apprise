@@ -6,7 +6,7 @@ use crate::utils::parse::{ParsedUrl, parse_list, unquote};
 use async_trait::async_trait;
 use base64::Engine;
 use serde_json::{Value, json};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 /// `?method=` values; the first is the default.
 const METHODS: &[&str] = &["form", "json"];
@@ -31,8 +31,8 @@ pub(crate) fn uuid4() -> String {
 /// Identifies this process to Apprise API servers so they can spot relay
 /// loops (upstream `AppriseAsset._uid`, one UUID4 per process).
 fn apprise_uid() -> &'static str {
-  static UID: OnceLock<String> = OnceLock::new();
-  UID.get_or_init(uuid4)
+  static UID: LazyLock<String> = LazyLock::new(uuid4);
+  &UID
 }
 
 /// A token of 1 to `max` letters, digits, `_` or `-`.
@@ -106,7 +106,7 @@ impl AppriseApi {
       method,
       version,
       headers: custom_args(url, '+'),
-      relay_tags: url.get("tags").map(parse_list).unwrap_or_default(),
+      relay_tags: url.get("tags").map_or_default(parse_list),
       format: url.get("format").and_then(|f| f.parse().ok()),
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -126,7 +126,7 @@ impl AppriseApi {
 
   fn notify_url(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let path = if self.fullpath.is_empty() { String::new() } else { format!("/{}", self.fullpath) };
     let token = if self.version == "1" { format!("/{}", self.token) } else { String::new() };
     format!("{}://{}{}{}/notify{}", schema, self.host, port_str, path, token)
@@ -307,7 +307,7 @@ mod tests {
       "apprises://localhost:8080/path?+HeaderKey=HeaderValue".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -324,7 +324,7 @@ mod tests {
       "apprises://localhost:8080/abc123/?method=invalid".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     // Native URLs take a token of at most 32 characters
     assert!(from_url(&format!("http://example.com/notify/{}", "d".repeat(33))).is_none());
@@ -482,7 +482,7 @@ mod tests {
       assert!(apprise.notify(&markdown).await.is_success(), "{}", url);
       let requests = requests_to(&server, "POST", "/notify").await;
       let body: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
-      assert_eq!((body["body"].as_str(), body["format"].as_str()), (Some("**b**"), Some("markdown")), "{}", url);
+      assert_eq!((body["body"].as_str(), body["format"].as_str()), (Some("**b**"), Some("markdown")), "{url}");
     }
   }
 

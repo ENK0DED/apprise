@@ -1,5 +1,5 @@
 //! Discord webhooks (upstream `NotifyDiscord`). Guilded subclasses it
-//! upstream and reuses everything here through a [`Flavor`].
+//! upstream and reuses everything here through a `Flavor`.
 //!
 //! A webhook URL `https://discord.com/api/webhooks/WEBHOOK_ID/WEBHOOK_TOKEN`
 //! is written `discord://WEBHOOK_ID/WEBHOOK_TOKEN`.
@@ -165,7 +165,7 @@ impl Discord {
       href: href.filter(|h| !h.is_empty()).map(str::to_string),
       thread_id: thread_id.filter(|t| !t.is_empty()),
       flags,
-      ping: url.get("ping").map(|p| parse_list([p], true, true)).unwrap_or_default(),
+      ping: url.get("ping").map_or_default(|p| parse_list([p], true, true)),
       template,
       tokens: url.qsd_colon.clone(),
       batch: qsd_bool(url, "batch", true),
@@ -230,7 +230,7 @@ impl Discord {
 
   /// How long to wait for Discord's rate limit to reset, if it is used up.
   fn rate_limit_wait(&self) -> Option<Duration> {
-    let rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+    let rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if rl.remaining > 0.0 {
       return None;
     }
@@ -243,7 +243,7 @@ impl Discord {
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim);
     let remaining = header("X-RateLimit-Remaining").and_then(|v| v.parse::<f64>().ok()).filter(|v| v.is_finite());
     let reset = header("X-RateLimit-Reset").and_then(|v| v.parse::<u64>().ok()).and_then(|s| UNIX_EPOCH.checked_add(Duration::from_secs(s)));
-    let mut rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+    let mut rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if retrying && (reset.is_none() || remaining.is_none_or(|n| n > 0.0)) {
       let now = SystemTime::now();
       rl.remaining = 0.0;
@@ -878,7 +878,7 @@ mod tests {
       format!("discord://{}/{}/", "a".repeat(24), "b".repeat(64)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -896,7 +896,7 @@ mod tests {
       format!("discord://{i}/{t}?template=invalid://template.json"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

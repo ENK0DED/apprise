@@ -92,7 +92,7 @@ impl AfricasTalking {
       apikey,
       sender,
       mode,
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").is_some_and(parse_bool),
       targets,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -160,7 +160,7 @@ fn accepted(content: &[u8], batch: &[String]) -> Vec<String> {
       "Africas Talking rejected {}: {}statusCode={}.",
       raw_number,
       recipient_status(code),
-      obj.get("statusCode").map(|v| v.to_string()).unwrap_or_default()
+      obj.get("statusCode").map_or_default(ToString::to_string)
     );
   }
 
@@ -321,7 +321,7 @@ mod tests {
       "atalk://user@apikey/+44444444444?mode=invalid",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -339,7 +339,7 @@ mod tests {
       "atalk://user@apikey/11111111111/",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -401,7 +401,7 @@ mod tests {
         .and(header("apiKey", "my-api-key"))
         .and(header("Accept", "application/json"))
         .and(header("Content-Type", "application/x-www-form-urlencoded"))
-        .and(body_string(format!("username=my-app-user&to={}&from=AFRICASTKNG&message=title%0D%0Abody", to)))
+        .and(body_string(format!("username=my-app-user&to={to}&from=AFRICASTKNG&message=title%0D%0Abody")))
         .respond_with(ResponseTemplate::new(200))
         .expect(expect)
         .mount(&server)
@@ -496,7 +496,7 @@ mod tests {
 
   #[test]
   fn test_accepted_matching() {
-    let batch = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let batch = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
 
     // A number from another country never marks a local one delivered
     let reply = br#"{"SMSMessageData": {"Recipients": [

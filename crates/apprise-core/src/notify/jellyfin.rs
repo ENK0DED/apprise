@@ -49,10 +49,10 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["jellyfin://", "jellyfins://", "jellyfin://localhost", "jellyfin://:@/"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in ["jellyfin://l2g:l2gpass@localhost", "jellyfins://l2g:l2gpass@localhost", "jellyfin://l2g@localhost:8096?modal=yes"] {
-      let svc = from_url(url).unwrap_or_else(|| panic!("Should parse: {}", url));
+      let svc = from_url(url).unwrap_or_else(|| panic!("Should parse: {url}"));
       assert_eq!(svc.service_name(), "Jellyfin");
     }
     let details = Jellyfin::static_details();

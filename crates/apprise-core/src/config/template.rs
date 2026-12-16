@@ -13,7 +13,7 @@
 //! order.
 
 use std::collections::{BTreeSet, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock};
 
 use indexmap::IndexMap;
 use regex_lite::Regex;
@@ -66,8 +66,8 @@ impl std::fmt::Display for TemplateError {
 
 /// `${NAME}` with a 1-32 character name.
 fn template_var_re() -> &'static Regex {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"\$\{(?P<name>[A-Za-z0-9_]{1,32})\}").unwrap())
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\$\{(?P<name>[A-Za-z0-9_]{1,32})\}").unwrap());
+  &RE
 }
 
 /// Whether `name` is a valid variable name on its own.
@@ -83,10 +83,10 @@ pub fn normalize_name(name: &str) -> String {
 /// Check a value and return it as text (upstream `validate_value()`).
 pub fn validate_value(name: &str, value: &str) -> Result<String, TemplateError> {
   if value.chars().count() > MAX_TEMPLATE_VALUE_LEN {
-    return Err(TemplateError::for_var(format!("Template variable '{}' exceeds {} characters.", name, MAX_TEMPLATE_VALUE_LEN), name));
+    return Err(TemplateError::for_var(format!("Template variable '{name}' exceeds {MAX_TEMPLATE_VALUE_LEN} characters."), name));
   }
   if value.chars().any(|c| ('\x00'..='\x1f').contains(&c) || c == '\x7f' || c == '\u{2028}' || c == '\u{2029}') {
-    return Err(TemplateError::for_var(format!("Template variable '{}' contains a control character.", name), name));
+    return Err(TemplateError::for_var(format!("Template variable '{name}' contains a control character."), name));
   }
   Ok(value.to_string())
 }
@@ -97,11 +97,11 @@ pub fn validate_overrides(values: &HashMap<String, String>) -> Result<(), Templa
   let mut seen = BTreeSet::new();
   for key in values.keys() {
     if !is_template_name(key) {
-      return Err(TemplateError::new(format!("Invalid template variable name {:?}.", key)));
+      return Err(TemplateError::new(format!("Invalid template variable name {key:?}.")));
     }
     if !seen.insert(normalize_name(key)) {
       let name = normalize_name(key);
-      return Err(TemplateError::for_var(format!("Template variable '{}' was supplied more than once.", name), &name));
+      return Err(TemplateError::for_var(format!("Template variable '{name}' was supplied more than once."), &name));
     }
   }
   Ok(())
@@ -144,7 +144,7 @@ impl TemplateSchema {
       };
       let key = normalize_name(&name);
       if variables.contains_key(&key) {
-        return Err(TemplateError::for_var(format!("Template variable '{}' is declared more than once.", key), &key));
+        return Err(TemplateError::for_var(format!("Template variable '{key}' is declared more than once."), &key));
       }
       let default = match default {
         Value::Null => None,
@@ -152,7 +152,7 @@ impl TemplateSchema {
         Value::Bool(b) => Some(if b { "yes" } else { "no" }.to_string()),
         Value::Int(n) => Some(validate_value(&key, &n.to_string())?),
         Value::Float(f) => Some(validate_value(&key, &super::yaml::python_float(f))?),
-        _ => return Err(TemplateError::for_var(format!("Template variable '{}' must be text.", key), &key)),
+        _ => return Err(TemplateError::for_var(format!("Template variable '{key}' must be text."), &key)),
       };
       variables.insert(key, default);
     }
@@ -206,8 +206,8 @@ impl PlaceholderMap {
   pub fn new(schema: TemplateSchema, content: &str) -> Result<Self, TemplateError> {
     for _ in 0..PLACEHOLDER_ATTEMPTS {
       let nonce: String = (0..8).map(|_| format!("{:02x}", rand::random::<u8>())).collect();
-      if !content.contains(&format!("a{}", nonce)) {
-        let pattern = Regex::new(&format!(r"a{}t[0-9]{{1,10}}z", nonce)).unwrap();
+      if !content.contains(&format!("a{nonce}")) {
+        let pattern = Regex::new(&format!(r"a{nonce}t[0-9]{{1,10}}z")).unwrap();
         return Ok(Self { schema, nonce, placeholders: Default::default(), pattern });
       }
     }
@@ -446,7 +446,7 @@ pub fn resolve_values(
       results.insert(name.clone(), validate_value(name, env)?);
       continue;
     }
-    return Err(TemplateError::for_var(format!("No value available for template variable '{}'.", name), name));
+    return Err(TemplateError::for_var(format!("No value available for template variable '{name}'."), name));
   }
   Ok(results)
 }
@@ -574,7 +574,7 @@ impl TemplateEntry {
       }
     };
     let key = values_key(&values);
-    let mut built = self.built.lock().unwrap_or_else(|e| e.into_inner());
+    let mut built = self.built.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(index) = built.iter().position(|(k, _)| *k == key) {
       let entry = built.remove(index);
       let service = entry.1.clone();
@@ -668,7 +668,7 @@ mod tests {
   #[test]
   fn test_resolve_values_precedence() {
     let s = schema(&[("a", Some("default-a")), ("b", None), ("c", None)]);
-    let names: BTreeSet<String> = ["a", "b"].iter().map(|s| s.to_string()).collect();
+    let names: BTreeSet<String> = ["a", "b"].iter().map(ToString::to_string).collect();
     let env = |k: &str| (k == "APPRISE_TEMPLATE_B").then(|| " from-env ".to_string());
 
     // default beats the environment; environment fills a required value

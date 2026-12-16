@@ -23,7 +23,7 @@ impl Kumulos {
       tracing::warn!("An invalid Kumulos API Key was specified.");
       return None;
     }
-    let serverkey = url.path_parts.first().map(|k| k.trim().to_string()).unwrap_or_default();
+    let serverkey = url.path_parts.first().map_or_default(|k| k.trim().to_string());
     if serverkey.len() != 36 || !serverkey.chars().all(|c| c.is_ascii_alphanumeric() || c == '+') {
       tracing::warn!("An invalid Kumulos Server Key was specified.");
       return None;
@@ -111,26 +111,26 @@ mod tests {
   fn test_urls() {
     for key in ["w", "x", "y", "z"] {
       let url = format!("kumulos://{}/{}/", UUID4, key.repeat(36));
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
     assert!(from_url(&format!("kumulos://{}/{}+/", UUID4, "a".repeat(35))).is_some());
     let invalid = [
       "kumulos://".to_string(),
       "kumulos://:@/".to_string(),
       "kumulos://abcd/".to_string(),
-      format!("kumulos://{}/", UUID4),
-      format!("kumulos://{}/short/", UUID4),
+      format!("kumulos://{UUID4}/"),
+      format!("kumulos://{UUID4}/short/"),
       format!("kumulos://abcd/{}/", "w".repeat(36)),
     ];
     for url in &invalid {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[tokio::test]
   async fn test_send() {
     let serverkey = "w".repeat(36);
-    let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", UUID4, serverkey)));
+    let auth = format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{UUID4}:{serverkey}")));
     let server = MockServer::builder().start().await;
     Mock::given(method("POST"))
       .and(path("/v2/notifications"))
@@ -141,7 +141,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("kumulos://{}/{}/", UUID4, serverkey)).unwrap();
+    let svc = from_url(&format!("kumulos://{UUID4}/{serverkey}/")).unwrap();
     assert_eq!((svc.title_maxlen(), svc.body_maxlen()), (64, 240));
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());

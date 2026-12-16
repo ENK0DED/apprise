@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 fn parse_channel(target: &str) -> Option<u64> {
   let t = target.trim_start();
   let t = t.strip_prefix('#').or_else(|| t.strip_prefix("%35")).unwrap_or(t);
-  let digits: String = t.chars().take_while(|c| c.is_ascii_digit()).collect();
+  let digits: String = t.chars().take_while(char::is_ascii_digit).collect();
   digits.parse().ok()
 }
 
@@ -49,10 +49,10 @@ fn find_mentions(body: &str) -> Mentions {
       if r > start {
         let id = body[start..r].to_string();
         if role {
-          m.content.push(format!("<@&{}>", id));
+          m.content.push(format!("<@&{id}>"));
           m.roles.push(id);
         } else {
-          m.content.push(format!("<@{}>", id));
+          m.content.push(format!("<@{id}>"));
           m.users.push(id);
         }
         pos = if r < b.len() && b[r] == b'>' { r + 1 } else { r };
@@ -272,7 +272,7 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["notifiarr://:@/", "notifiarr://", "notifiarr://apikey/1234/?event=invalid"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in [
       "notifiarr://apikey",
@@ -289,7 +289,7 @@ mod tests {
       "notifiarr://123/325/?apikey=myapikey",
       "notifiarr://apikey/123/",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

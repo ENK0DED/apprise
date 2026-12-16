@@ -140,8 +140,8 @@ impl SessionOgs {
 
   /// POST one message to one room.
   async fn post(&self, client: &reqwest::Client, room: &str, body: &str) -> bool {
-    let path = format!("/room/{}/message", room);
-    let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or_default();
+    let path = format!("/room/{room}/message");
+    let timestamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or_default(|d| d.as_secs());
     let mut req = client.post(format!("{}{}", self.base_url(), path)).header("User-Agent", APP_ID).header("Content-Type", "application/json");
     for (name, value) in self.auth_headers("POST", &path, body.as_bytes(), rand::random(), timestamp) {
       req = req.header(name, value);
@@ -314,7 +314,7 @@ mod tests {
   }
 
   fn vector_target() -> SessionOgs {
-    parse(&format!("sogs://{}:{}@sogs.example.com/general", VECTOR_PUBLIC_KEY, VECTOR_SEED)).unwrap()
+    parse(&format!("sogs://{VECTOR_PUBLIC_KEY}:{VECTOR_SEED}@sogs.example.com/general")).unwrap()
   }
 
   fn nonce() -> [u8; 16] {
@@ -324,19 +324,19 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
-      format!("sessions://{}:{}@open.getsession.org/{}", PUBLIC_KEY, SEED, ROOM),
-      format!("sessions://{}:{}@open.getsession.org?to={}", PUBLIC_KEY, SEED, ROOM),
-      format!("sessions://{}:{}@open.getsession.org:8443/{}", PUBLIC_KEY, SEED, ROOM),
-      format!("session://{}:{}@open.getsession.org/{}", PUBLIC_KEY, SEED, ROOM),
-      format!("sogs://{}:{}@open.getsession.org/{}", PUBLIC_KEY, SEED, ROOM),
-      format!("sessions://{}:{}@open.getsession.org/{}/other_room", PUBLIC_KEY, SEED, ROOM),
-      format!("sessions://open.getsession.org/{}?key={}&seed={}", ROOM, PUBLIC_KEY, SEED),
-      format!("sessions://open.getsession.org/{}?public_key={}&seed={}", ROOM, PUBLIC_KEY, SEED),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@open.getsession.org/{ROOM}"),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@open.getsession.org?to={ROOM}"),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@open.getsession.org:8443/{ROOM}"),
+      format!("session://{PUBLIC_KEY}:{SEED}@open.getsession.org/{ROOM}"),
+      format!("sogs://{PUBLIC_KEY}:{SEED}@open.getsession.org/{ROOM}"),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@open.getsession.org/{ROOM}/other_room"),
+      format!("sessions://open.getsession.org/{ROOM}?key={PUBLIC_KEY}&seed={SEED}"),
+      format!("sessions://open.getsession.org/{ROOM}?public_key={PUBLIC_KEY}&seed={SEED}"),
       format!("sessions://{}:{}@open.getsession.org/{}", PUBLIC_KEY.to_uppercase(), SEED.to_uppercase(), ROOM),
       // One valid room is enough; invalid ones are dropped
-      format!("sessions://{}:{}@open.getsession.org/{}/!!!bad!!!", PUBLIC_KEY, SEED, ROOM),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@open.getsession.org/{ROOM}/!!!bad!!!"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -344,16 +344,16 @@ mod tests {
   fn test_invalid_urls() {
     for url in [
       "sessions://".to_string(),
-      format!("sessions://host/{}", ROOM),
-      format!("sessions://{}@host/{}", PUBLIC_KEY, ROOM),
-      format!("sessions://{}:{}@host/{}", BAD_KEY, SEED, ROOM),
-      format!("sessions://{}:{}@host", PUBLIC_KEY, SEED),
-      format!("sessions://{}:{}@host/{}", PUBLIC_KEY, BAD_KEY, ROOM),
+      format!("sessions://host/{ROOM}"),
+      format!("sessions://{PUBLIC_KEY}@host/{ROOM}"),
+      format!("sessions://{BAD_KEY}:{SEED}@host/{ROOM}"),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@host"),
+      format!("sessions://{PUBLIC_KEY}:{BAD_KEY}@host/{ROOM}"),
       format!("sessions://{}:{}@host/{}", PUBLIC_KEY, "g".repeat(64), ROOM),
-      format!("sessions://{}:{}@host/!!!bad!!!", PUBLIC_KEY, SEED),
+      format!("sessions://{PUBLIC_KEY}:{SEED}@host/!!!bad!!!"),
       format!("sessions://{}:{}@host/{}", PUBLIC_KEY, SEED, "a".repeat(65)),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -365,7 +365,7 @@ mod tests {
 
   #[test]
   fn test_parse_fields() {
-    let obj = parse(&format!("sessions://{}:{}@open.getsession.org/Room-B/{}", PUBLIC_KEY, SEED, ROOM)).unwrap();
+    let obj = parse(&format!("sessions://{PUBLIC_KEY}:{SEED}@open.getsession.org/Room-B/{ROOM}")).unwrap();
     assert_eq!(hex::encode(obj.public_key), PUBLIC_KEY);
     // Rooms are lowercased after sorting
     assert_eq!(obj.rooms, vec!["room-b", ROOM]);
@@ -374,22 +374,22 @@ mod tests {
 
     // ?public_key= wins over ?key=, which wins over the user field
     let other = "d".repeat(64);
-    let obj = parse(&format!("sessions://{}:{}@host/{}?key={}&public_key={}", BAD_KEY, SEED, ROOM, PUBLIC_KEY, other)).unwrap();
+    let obj = parse(&format!("sessions://{BAD_KEY}:{SEED}@host/{ROOM}?key={PUBLIC_KEY}&public_key={other}")).unwrap();
     assert_eq!(hex::encode(obj.public_key), other);
     // ?seed= wins over the password field
-    let obj = parse(&format!("sessions://{}:{}@host/{}?seed={}", PUBLIC_KEY, BAD_KEY, ROOM, VECTOR_SEED)).unwrap();
+    let obj = parse(&format!("sessions://{PUBLIC_KEY}:{BAD_KEY}@host/{ROOM}?seed={VECTOR_SEED}")).unwrap();
     assert_eq!(obj.signing_key.to_bytes(), vector_target().signing_key.to_bytes());
 
     // Only a non-default port is part of the address
-    assert_eq!(parse(&format!("session://{}:{}@host:80/{}", PUBLIC_KEY, SEED, ROOM)).unwrap().base_url(), "http://host");
-    assert_eq!(parse(&format!("sessions://{}:{}@host:443/{}", PUBLIC_KEY, SEED, ROOM)).unwrap().base_url(), "https://host");
-    assert_eq!(parse(&format!("sessions://{}:{}@host:8443/{}", PUBLIC_KEY, SEED, ROOM)).unwrap().base_url(), "https://host:8443");
-    assert_eq!(parse(&format!("sogs://{}:{}@host:80/{}", PUBLIC_KEY, SEED, ROOM)).unwrap().base_url(), "https://host:80");
+    assert_eq!(parse(&format!("session://{PUBLIC_KEY}:{SEED}@host:80/{ROOM}")).unwrap().base_url(), "http://host");
+    assert_eq!(parse(&format!("sessions://{PUBLIC_KEY}:{SEED}@host:443/{ROOM}")).unwrap().base_url(), "https://host");
+    assert_eq!(parse(&format!("sessions://{PUBLIC_KEY}:{SEED}@host:8443/{ROOM}")).unwrap().base_url(), "https://host:8443");
+    assert_eq!(parse(&format!("sogs://{PUBLIC_KEY}:{SEED}@host:80/{ROOM}")).unwrap().base_url(), "https://host:80");
   }
 
   #[test]
   fn test_service_attributes() {
-    let svc = from_url(&format!("sogs://{}:{}@host/{}", PUBLIC_KEY, SEED, ROOM)).unwrap();
+    let svc = from_url(&format!("sogs://{PUBLIC_KEY}:{SEED}@host/{ROOM}")).unwrap();
     assert_eq!(svc.body_maxlen(), 2000);
     assert_eq!(svc.title_maxlen(), 0);
     assert!(!svc.attachment_support());
@@ -459,7 +459,7 @@ mod tests {
     let server = MockServer::start().await;
     for (room, status, body) in rooms {
       Mock::given(method("POST"))
-        .and(path(format!("/room/{}/message", room)))
+        .and(path(format!("/room/{room}/message")))
         .respond_with(ResponseTemplate::new(*status).set_body_string(*body))
         .mount(&server)
         .await;
@@ -476,7 +476,7 @@ mod tests {
   async fn test_send_success() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/room/{}/message", ROOM)))
+      .and(path(format!("/room/{ROOM}/message")))
       .and(header("User-Agent", APP_ID))
       .and(header("Content-Type", "application/json"))
       .respond_with(ResponseTemplate::new(201).set_body_string(r#"{"id": 1}"#))
@@ -523,14 +523,14 @@ mod tests {
     for status in [400u16, 401, 404, 425, 500, 999, 204] {
       let server = mock_rooms(&[(ROOM, status, "")]).await;
       let svc = from_url(&url_for(&server, ROOM)).unwrap();
-      assert!(!svc.send(&NotifyContext { body: "B".into(), ..Default::default() }).await.unwrap(), "status {}", status);
+      assert!(!svc.send(&NotifyContext { body: "B".into(), ..Default::default() }).await.unwrap(), "status {status}");
     }
     // An unreadable body on success is fine
     let server = mock_rooms(&[(ROOM, 201, "not-json")]).await;
     let svc = from_url(&url_for(&server, ROOM)).unwrap();
     assert!(svc.send(&NotifyContext { body: "B".into(), ..Default::default() }).await.unwrap());
 
-    let svc = from_url(&format!("session://{}:{}@127.0.0.1:1/{}", PUBLIC_KEY, SEED, ROOM)).unwrap();
+    let svc = from_url(&format!("session://{PUBLIC_KEY}:{SEED}@127.0.0.1:1/{ROOM}")).unwrap();
     assert!(!svc.send(&NotifyContext { body: "B".into(), ..Default::default() }).await.unwrap());
   }
 

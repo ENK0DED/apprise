@@ -153,14 +153,13 @@ fn run_cases(data: &str) -> (usize, Vec<String>) {
 }
 
 fn report(passed: usize, failures: &[String]) {
-  if !failures.is_empty() {
-    panic!(
-      "{} of {} cases differ from upstream:\n{}",
-      failures.len(),
-      passed + failures.len(),
-      failures.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
-    );
-  }
+  assert!(
+    failures.is_empty(),
+    "{} of {} cases differ from upstream:\n{}",
+    failures.len(),
+    passed + failures.len(),
+    failures.iter().take(10).cloned().collect::<Vec<_>>().join("\n")
+  );
 }
 
 #[test]

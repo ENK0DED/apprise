@@ -37,7 +37,7 @@ impl Seven {
     }
     // Upstream unquotes the source once more
     let source = qs("from").or_else(|| qs("source")).map(unquote);
-    let flash = url.get("flash").map(parse_bool).unwrap_or(false);
+    let flash = url.get("flash").is_some_and(parse_bool);
     let label = url.get("label").map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
     Some(Self { apikey, targets, source, flash, label, verify_certificate: url.verify_certificate(), tags: url.tags() })
   }
@@ -121,7 +121,7 @@ impl Notify for Seven {
           tracing::warn!(
             "Failed to send seven notification to {}: {}error={}.",
             target,
-            status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+            status.canonical_reason().map_or_default(|r| format!("{r}, ")),
             status.as_u16()
           );
           tracing::debug!("Response Details: {}", resp.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
@@ -166,7 +166,7 @@ mod tests {
       format!("seven://{}/15551232000?from=AR&flash=yes&label=123&verify=no", "3".repeat(14)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -174,14 +174,14 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["seven://"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
     let apikey = "a".repeat(25);
-    let s = seven(&format!("seven://{}/15551232000/+1%20(555)%20123-2001?to=15551232002", apikey));
+    let s = seven(&format!("seven://{apikey}/15551232000/+1%20(555)%20123-2001?to=15551232002"));
     assert_eq!(s.apikey, apikey);
     assert_eq!(s.targets, vec!["15551232000", "15551232001", "15551232002"]);
     assert_eq!(s.source, None);
@@ -189,15 +189,15 @@ mod tests {
     assert_eq!(s.label, None);
 
     // from= wins over source=
-    let s = seven(&format!("seven://{}/15551232000?from=AR&source=XX&flash=yes&label=123", apikey));
+    let s = seven(&format!("seven://{apikey}/15551232000?from=AR&source=XX&flash=yes&label=123"));
     assert_eq!(s.source.as_deref(), Some("AR"));
     assert!(s.flash);
     assert_eq!(s.label.as_deref(), Some("123"));
-    let s = seven(&format!("seven://{}/15551232000?source=XX&label=", apikey));
+    let s = seven(&format!("seven://{apikey}/15551232000?source=XX&label="));
     assert_eq!(s.source.as_deref(), Some("XX"));
     assert_eq!(s.label, None);
 
-    assert!(seven(&format!("seven://{}/15551", apikey)).targets.is_empty());
+    assert!(seven(&format!("seven://{apikey}/15551")).targets.is_empty());
   }
 
   #[test]

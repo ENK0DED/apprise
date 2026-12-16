@@ -145,7 +145,7 @@ mod tests {
       ("?priority=low&urgency=high", 2),
       ("?urgency=&priority=high", 2),
     ] {
-      assert_eq!(parse_urgency(&url(&format!("dbus://{}", query))), expected, "{}", query);
+      assert_eq!(parse_urgency(&url(&format!("dbus://{query}"))), expected, "{query}");
     }
   }
 
@@ -188,12 +188,12 @@ mod tests {
       ("windows://", "Windows Notification", cfg!(windows)),
     ] {
       let loaded = from_url(url);
-      assert_eq!(loaded.is_some(), expected, "{}", url);
+      assert_eq!(loaded.is_some(), expected, "{url}");
       if let Some(svc) = loaded {
         assert_eq!(svc.service_name(), name);
       }
       let listed = crate::notify::registry::all_service_details().iter().any(|d| d.service_name == name);
-      assert_eq!(listed, expected, "{}", name);
+      assert_eq!(listed, expected, "{name}");
     }
 
     // Bad options still refuse to load

@@ -472,7 +472,7 @@ impl MarkdownConverter {
       None
     } else {
       let kind = if ctx.quote_depth > 0 { MarkerKind::Quote } else { MarkerKind::Indent };
-      content = content.split('\n').collect::<Vec<_>>().join(&format!("\n{}", prefix));
+      content = content.split('\n').collect::<Vec<_>>().join(&format!("\n{prefix}"));
       Some(MdItem::Marker(kind, prefix))
     };
     self.emit(fence.clone());
@@ -703,7 +703,7 @@ fn escape_line_start(content: &str) -> String {
   }
   // An unordered-list marker: ^[-+](?=[ \t]|$)
   if matches!(b.first(), Some(b'-' | b'+')) && matches!(b.get(1), None | Some(b' ' | b'\t')) {
-    return format!("\\{}", content);
+    return format!("\\{content}");
   }
   // A thematic break or setext underline.
   let trimmed = pystr::strip_chars(content, ASCII_WHITESPACE);
@@ -843,8 +843,8 @@ impl HtmlHandler for MarkdownConverter {
       }
       let indent = self.indent(ctx.depth);
       let marker_text = match (ctx.list_type, ctx.counter) {
-        (Some("ol"), Some(c)) => format!("{}{}. ", indent, c),
-        _ => format!("{}- ", indent),
+        (Some("ol"), Some(c)) => format!("{indent}{c}. "),
+        _ => format!("{indent}- "),
       };
       let do_store = ctx.list_do_store;
       let mut frame = self.make_frame(tag);
@@ -965,7 +965,7 @@ impl HtmlHandler for MarkdownConverter {
     match tag {
       "br" => {
         let prefix = self.ctx_prefix(&ctx);
-        self.emit(format!("  \n{}", prefix));
+        self.emit(format!("  \n{prefix}"));
       }
       "hr" => {
         self.open_line_boundary(&ctx, true);
@@ -1002,7 +1002,7 @@ impl HtmlHandler for MarkdownConverter {
           safe.push(c);
         }
         let mut frame = self.make_frame(tag);
-        frame.href = Some(format!("<{}>", safe));
+        frame.href = Some(format!("<{safe}>"));
         if self.push_frame(frame) {
           self.emit("[".into());
         }
@@ -1018,7 +1018,7 @@ impl HtmlHandler for MarkdownConverter {
       let href = self.stack.iter().rev().find(|f| f.tag_is("a")).and_then(|f| f.href.clone());
       self.pop_to(tag);
       if let Some(href) = href {
-        self.emit(format!("]({})", href));
+        self.emit(format!("]({href})"));
       }
       return;
     }
@@ -1133,7 +1133,7 @@ fn sanitize_href(href: &str) -> String {
   let cleaned = pystr::strip(&cleaned);
   // ^([a-zA-Z][a-zA-Z0-9+.-]*):
   let b = cleaned.as_bytes();
-  if b.first().is_some_and(|c| c.is_ascii_alphabetic()) {
+  if b.first().is_some_and(u8::is_ascii_alphabetic) {
     let len = b.iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'.' | b'-')).count();
     if b.get(len) == Some(&b':') && UNSAFE_HREF_SCHEMES.contains(&cleaned[..len].to_ascii_lowercase().as_str()) {
       return "#".to_string();
@@ -1313,7 +1313,7 @@ impl HtmlTagReducer {
 
   /// Write a supported tag and remember it so it gets closed.
   pub fn open(&mut self, source: &str, tag: &str, attrs: &str) {
-    self.out.push(format!("<{}{}>", tag, attrs));
+    self.out.push(format!("<{tag}{attrs}>"));
     self.open_tags.push((source.to_string(), tag.to_string()));
     *self.open_count.entry(source.to_string()).or_insert(0) += 1;
   }
@@ -1327,7 +1327,7 @@ impl HtmlTagReducer {
       if let Some(c) = self.open_count.get_mut(&opened) {
         *c = c.saturating_sub(1);
       }
-      self.out.push(format!("</{}>", tag));
+      self.out.push(format!("</{tag}>"));
       if opened == source {
         break;
       }
@@ -1432,9 +1432,9 @@ pub fn reducer_start<R: TagReducer + ?Sized>(r: &mut R, tag: &str, attrs: &Attrs
     let depth = s.lists.len().min(LIST_DEPTH_MAX);
     let indent = "  ".repeat(depth.saturating_sub(1));
     match number {
-      None => s.out.push(format!("{}- ", indent)),
+      None => s.out.push(format!("{indent}- ")),
       Some(n) => {
-        s.out.push(format!("{}{}. ", indent, n));
+        s.out.push(format!("{indent}{n}. "));
         if let Some(last) = s.lists.last_mut() {
           *last = Some(n + 1);
         }
@@ -1553,7 +1553,7 @@ pub fn reduce_with<R: TagReducer + ?Sized>(r: &mut R, html: &str) -> String {
   }
   // Close any tag still open so the message stays balanced.
   while let Some((_, tag)) = s.open_tags.pop() {
-    s.out.push(format!("</{}>", tag));
+    s.out.push(format!("</{tag}>"));
   }
   s.out.concat()
 }

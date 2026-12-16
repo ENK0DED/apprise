@@ -152,7 +152,7 @@ mod tests {
       "line://token/target",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -160,7 +160,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["line://", "line://%20/"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -278,7 +278,7 @@ mod tests {
   }
 
   fn body_json_to(target: &'static str) -> impl wiremock::Match {
-    move |req: &wiremock::Request| serde_json::from_slice::<serde_json::Value>(&req.body).map(|v| v["to"] == target).unwrap_or(false)
+    move |req: &wiremock::Request| serde_json::from_slice::<serde_json::Value>(&req.body).is_ok_and(|v| v["to"] == target)
   }
 
   /// A YAML `token:` replaces the access token, as upstream's constructor

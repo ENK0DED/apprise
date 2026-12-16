@@ -97,7 +97,7 @@ pub fn sign(req: &SigV4Request<'_>, now: DateTime<Utc>) -> SigV4Headers {
   let mut canonical_headers = format!("content-type:{}\nhost:{}\nx-amz-date:{}\n", req.content_type, req.host, datetime);
   let mut signed_headers = String::from("content-type;host;x-amz-date");
   if let Some(token) = req.session_token {
-    canonical_headers.push_str(&format!("x-amz-security-token:{}\n", token));
+    canonical_headers.push_str(&format!("x-amz-security-token:{token}\n"));
     signed_headers.push_str(";x-amz-security-token");
   }
 

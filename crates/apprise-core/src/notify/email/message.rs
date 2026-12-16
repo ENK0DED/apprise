@@ -69,13 +69,13 @@ impl FromName {
 /// Python's `formataddr()` raises on a non-ASCII address.
 fn address(name: Option<&str>, addr: &str) -> Result<String, PrepareError> {
   if !addr.is_ascii() {
-    return Err(PrepareError(format!("Non-ASCII email address: {}", addr)));
+    return Err(PrepareError(format!("Non-ASCII email address: {addr}")));
   }
   Ok(formataddr(name, addr))
 }
 
 fn attachment_name(attachment: &Attachment, no: usize) -> String {
-  if attachment.name.is_empty() { format!("file{:03}.dat", no) } else { attachment.name.clone() }
+  if attachment.name.is_empty() { format!("file{no:03}.dat") } else { attachment.name.clone() }
 }
 
 fn attachment_mime(attachment: &Attachment) -> &str {
@@ -98,7 +98,7 @@ fn format_date(tz: Option<&Timezone>, now: chrono::DateTime<chrono::Utc>) -> Str
 
 /// `email.utils.make_msgid(domain=...)`.
 fn make_msgid(domain: &str) -> String {
-  let centis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() / 10).unwrap_or_default();
+  let centis = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or_default(|d| d.as_millis() / 10);
   format!("<{}.{}.{}@{}>", centis, std::process::id(), rand::random::<u64>(), domain)
 }
 
@@ -161,7 +161,7 @@ pub(crate) async fn prepare_email(spec: &MessageSpec<'_>, to_name: Option<&str>,
       let images: Vec<&String> = spec.attachments.iter().zip(&names).filter(|(a, _)| is_image(a)).map(|(_, n)| n).collect();
       if !images.is_empty() {
         body.push('\n');
-        body.push_str(&images.iter().map(|n| format!("[Image: {}]", n)).collect::<Vec<_>>().join("\n"));
+        body.push_str(&images.iter().map(|n| format!("[Image: {n}]")).collect::<Vec<_>>().join("\n"));
       }
     }
   }
@@ -185,11 +185,11 @@ pub(crate) async fn prepare_email(spec: &MessageSpec<'_>, to_name: Option<&str>,
       let mut app = Part::application(&attachment.data);
       app.set_type(attachment_mime(attachment));
       if cid_refs.contains(&filename) {
-        app.add_header("Content-Disposition", &format!("inline; filename=\"{}\"", filename));
+        app.add_header("Content-Disposition", &format!("inline; filename=\"{filename}\""));
         // The Content-ID matches the (space-encoded) cid: reference
         app.add_header("Content-ID", &format!("<{}>", filename.replace(' ', "%20")));
       } else {
-        app.add_header("Content-Disposition", &format!("attachment; filename=\"{}\"", filename));
+        app.add_header("Content-Disposition", &format!("attachment; filename=\"{filename}\""));
       }
       mixed.attach(app);
     }

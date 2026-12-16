@@ -438,7 +438,7 @@ fn unescape_attrvalue(s: &str) -> String {
         i += 1;
         continue;
       }
-    } else if b.get(j).is_some_and(|c| c.is_ascii_alphabetic()) {
+    } else if b.get(j).is_some_and(u8::is_ascii_alphabetic) {
       numeric = false;
       j += 1;
       while j < b.len() && b[j].is_ascii_alphanumeric() {
@@ -474,16 +474,16 @@ mod tests {
 
   impl HtmlHandler for Recorder {
     fn handle_starttag(&mut self, tag: &str, attrs: &Attrs) {
-      self.0.push(format!("start {} {:?}", tag, attrs));
+      self.0.push(format!("start {tag} {attrs:?}"));
     }
     fn handle_startendtag(&mut self, tag: &str, attrs: &Attrs) {
-      self.0.push(format!("startend {} {:?}", tag, attrs));
+      self.0.push(format!("startend {tag} {attrs:?}"));
     }
     fn handle_endtag(&mut self, tag: &str) {
-      self.0.push(format!("end {}", tag));
+      self.0.push(format!("end {tag}"));
     }
     fn handle_data(&mut self, data: &str) {
-      self.0.push(format!("data {:?}", data));
+      self.0.push(format!("data {data:?}"));
     }
   }
 

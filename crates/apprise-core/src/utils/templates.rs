@@ -62,7 +62,7 @@ fn escape_json(content: &str) -> String {
       c if !(' '..='~').contains(&c) => {
         let mut units = [0u16; 2];
         for unit in c.encode_utf16(&mut units) {
-          s.push_str(&format!("\\u{:04x}", unit));
+          s.push_str(&format!("\\u{unit:04x}"));
         }
       }
       c => s.push(c),

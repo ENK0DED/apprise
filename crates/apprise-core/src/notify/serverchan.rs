@@ -82,7 +82,7 @@ mod tests {
   fn test_valid_urls() {
     let urls = vec!["schan://12345678".to_string(), format!("schan://{}", "a".repeat(8)), "schan://abc/def/".into(), "schan://abc?x=y".into()];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -90,7 +90,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["schan://", "schan://a_bd_/", "schan://_abc", "schan://?token=abc"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

@@ -61,8 +61,8 @@ pub(crate) fn fullpath(url: &ParsedUrl) -> String {
 pub(crate) fn header_map(base: &[(&str, &str)], overrides: &[(String, String)]) -> Result<HeaderMap, NotifyError> {
   let mut map = HeaderMap::new();
   for (k, v) in base.iter().map(|(k, v)| (*k, *v)).chain(overrides.iter().map(|(k, v)| (k.as_str(), v.as_str()))) {
-    let name = HeaderName::from_bytes(k.as_bytes()).map_err(|_| NotifyError::InvalidParam(format!("invalid header name: {}", k)))?;
-    let value = HeaderValue::from_str(v).map_err(|_| NotifyError::InvalidParam(format!("invalid value for header {}", k)))?;
+    let name = HeaderName::from_bytes(k.as_bytes()).map_err(|_| NotifyError::InvalidParam(format!("invalid header name: {k}")))?;
+    let value = HeaderValue::from_str(v).map_err(|_| NotifyError::InvalidParam(format!("invalid value for header {k}")))?;
     map.insert(name, value);
   }
   Ok(map)
@@ -95,7 +95,7 @@ pub(crate) fn apply_payload_extras(payload: &mut Map<String, Value>, extras: &[(
 
 /// The filename upstream sends for attachment `no` (1-based).
 pub(crate) fn attachment_filename(att: &Attachment, no: usize) -> String {
-  if att.name.is_empty() { format!("file{:03}.dat", no) } else { att.name.clone() }
+  if att.name.is_empty() { format!("file{no:03}.dat") } else { att.name.clone() }
 }
 
 /// The requests a test mock server received for `method` and `path`, in
@@ -227,7 +227,7 @@ impl Notify for Json {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}{}", schema, self.host, port_str, self.fullpath);
 
     let headers = header_map(&[("User-Agent", APP_ID), ("Content-Type", "application/json")], &self.headers)?;
@@ -289,7 +289,7 @@ mod tests {
       "json://user:pass@localhost:8083",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -297,7 +297,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["json://:@/", "json://", "jsons://", "json://user@localhost?method=invalid"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -386,7 +386,7 @@ mod tests {
       assert!(apprise.notify(&markdown).await.is_success(), "{}", url);
       let requests = requests_to(&server, "POST", "/notify").await;
       let body: Value = serde_json::from_slice(&requests.last().unwrap().body).unwrap();
-      assert_eq!(body["message"], expected, "{}", url);
+      assert_eq!(body["message"], expected, "{url}");
     }
   }
 
@@ -540,7 +540,7 @@ mod tests {
         assert_eq!(status, 500);
         assert_eq!(body, "boom");
       }
-      other => panic!("unexpected: {:?}", other),
+      other => panic!("unexpected: {other:?}"),
     }
   }
 

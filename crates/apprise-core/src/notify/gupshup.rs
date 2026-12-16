@@ -257,7 +257,7 @@ fn py_json_str(s: &str) -> String {
       ' '..='~' => out.push(c),
       _ => {
         for unit in c.encode_utf16(&mut [0; 2]) {
-          out.push_str(&format!("\\u{:04x}", unit));
+          out.push_str(&format!("\\u{unit:04x}"));
         }
       }
     }
@@ -329,7 +329,7 @@ mod tests {
       format!("{}/15551234567/123", base()),
       format!("{}/123", base()),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -342,7 +342,7 @@ mod tests {
       format!("gupshup://{APP}:{APIKEY}@abcd/15551234567"),
       format!("{}/15551234567?template={TEMPLATE}&:abc=1", base()),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -450,7 +450,7 @@ mod tests {
     for (status, body) in [(200, r#"{"status": "error", "message": "Authentication Failed"}"#), (401, ""), (500, "not json"), (999, "")] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/wa/api/v1/msg")).respond_with(ResponseTemplate::new(status).set_body_string(body)).expect(1).mount(&server).await;
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {status}");
     }
 
     // A 2xx answer that is not JSON relies on the status code

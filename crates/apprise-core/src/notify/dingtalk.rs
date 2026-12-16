@@ -24,11 +24,11 @@ fn is_token(s: &str) -> bool {
 /// Upstream `IS_PHONE_NO`: an optional `+`, then digits, spaces, `(`, `)`,
 /// `+` and `-`. Returns the digits when there are 11 to 14 of them.
 fn phone_digits(target: &str) -> Option<String> {
-  let rest = target.strip_prefix('+').unwrap_or(target).trim_end();
+  let rest = target.trim_prefix('+').trim_end();
   if rest.is_empty() || !rest.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || matches!(c, '(' | ')' | '+' | '-')) {
     return None;
   }
-  let digits: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
+  let digits: String = rest.chars().filter(char::is_ascii_digit).collect();
   (11..=14).contains(&digits.len()).then_some(digits)
 }
 
@@ -38,7 +38,7 @@ fn signature(secret: &str, timestamp: &str) -> String {
   use base64::Engine;
   use hmac::{Hmac, KeyInit, Mac};
   let mut mac = Hmac::<sha2::Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC accepts any key length");
-  mac.update(format!("{}\n{}", timestamp, secret).as_bytes());
+  mac.update(format!("{timestamp}\n{secret}").as_bytes());
   let digest = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
   urlencoding::encode(&digest).into_owned()
 }
@@ -194,7 +194,7 @@ mod tests {
       format!("dingtalk://{}?format=markdown", "a".repeat(8)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -209,7 +209,7 @@ mod tests {
       format!("dingtalk://a_b@{}", "a".repeat(8)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -352,7 +352,7 @@ mod tests {
         let q: std::collections::HashMap<String, String> = req.url.query_pairs().into_owned().collect();
         // The sign value is percent-encoded once more by the query string,
         // exactly as upstream passes its already-quoted signature to requests
-        let ok = q.get("sign").map(|s| s.as_str()) == Some(signature("secret", &q["timestamp"]).as_str());
+        let ok = q.get("sign").map(String::as_str) == Some(signature("secret", &q["timestamp"]).as_str());
         ResponseTemplate::new(if ok { 200 } else { 400 })
       })
       .expect(1)

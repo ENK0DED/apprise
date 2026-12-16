@@ -63,7 +63,7 @@ pub struct FireHydrant {
 /// Upstream `validate_regex(token, r"^[A-Z0-9_.=-]+$", "i")`: Python's `$`
 /// also matches before a final newline, and the match is returned stripped.
 fn valid_token(value: &str) -> Option<String> {
-  let core = value.strip_suffix('\n').unwrap_or(value);
+  let core = value.trim_suffix('\n');
   let ok = !core.is_empty() && core.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '=' | '-'));
   ok.then(|| pystr::strip(value).to_string())
 }
@@ -109,7 +109,7 @@ impl FireHydrant {
       dedup: stripped(url, "dedup"),
       // A link back to wherever the alert came from
       click: stripped(url, "click"),
-      event_tags: arg(url, "tags").map(|t| parse_list(&t)).unwrap_or_default(),
+      event_tags: arg(url, "tags").map_or_default(|t| parse_list(&t)),
       include_image: qsd_bool(url, "image", true),
       // Extra details the alert rules can match on
       annotations: incident::unquoted_map(&url.qsd_add),
@@ -263,7 +263,7 @@ mod tests {
       format!("https://signals.firehydrant.com/v1/process/{TOKEN}/?priority=high"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -281,7 +281,7 @@ mod tests {
       "https://signals.firehydrant.com/v1/process/abc?".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

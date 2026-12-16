@@ -34,7 +34,7 @@ impl FileSource {
     if path.is_empty() {
       return Err(AttachError::Other(format!("Unparseable URL {url}.")));
     }
-    let path = urlencoding::decode(path).map(|p| p.into_owned()).unwrap_or_else(|_| path.to_string());
+    let path = urlencoding::decode(path).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| path.to_string());
     let qsd: HashMap<String, String> = parse_query(query).into_iter().map(|(k, v)| (k.to_lowercase(), v)).collect();
     let opts = CommonOptions::from_query(&qsd)?;
     Ok(Self { path: path_decode(&path), name: opts.name, mime: opts.mime, max_file_size: MAX_FILE_SIZE, display: url.to_string() })
@@ -44,7 +44,7 @@ impl FileSource {
   /// before reading it.
   pub async fn load(&self) -> Result<Attachment, AttachError> {
     let limit = self.max_file_size;
-    let meta = tokio::fs::metadata(&self.path).await.ok().filter(|m| m.is_file()).ok_or_else(|| AttachError::NotFound(self.display.clone()))?;
+    let meta = tokio::fs::metadata(&self.path).await.ok().filter(std::fs::Metadata::is_file).ok_or_else(|| AttachError::NotFound(self.display.clone()))?;
     if exceeds(meta.len(), limit) {
       tracing::error!("Content exceeds allowable maximum file length ({}KB): {}", limit / 1024, self.display);
       return Err(AttachError::TooLarge { source_url: self.display.clone(), limit });

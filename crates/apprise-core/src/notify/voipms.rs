@@ -166,7 +166,7 @@ impl Notify for VoipMs {
         tracing::warn!(
           "Failed to send VoIPms SMS notification to {}: {}error={}.",
           target,
-          status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+          status.canonical_reason().map_or_default(|r| format!("{r}, ")),
           status.as_u16()
         );
         tracing::debug!("Response Details: {}", text.chars().take(2000).collect::<String>());
@@ -178,7 +178,7 @@ impl Notify for VoipMs {
         Ok(Value::Null) => (true, String::new(), String::new()),
         Ok(Value::Object(o)) => {
           let api_status = o.get("status").and_then(Value::as_str).unwrap_or("unknown").to_string();
-          (api_status == "success", api_status, o.get("message").map(|m| m.as_str().map(str::to_string).unwrap_or_else(|| m.to_string())).unwrap_or_default())
+          (api_status == "success", api_status, o.get("message").map_or_default(|m| m.as_str().map(str::to_string).unwrap_or_else(|| m.to_string())))
         }
         _ => (false, "unknown".to_string(), String::new()),
       };
@@ -225,7 +225,7 @@ mod tests {
       "voipms://password:user@host/16134448888".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -239,7 +239,7 @@ mod tests {
       "voipms://password:user@example.com/?from=16138884444&to=16134448888",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -302,7 +302,7 @@ mod tests {
     ] {
       let server = MockServer::start().await;
       Mock::given(method("GET")).and(path("/api/v1/rest.php")).respond_with(ResponseTemplate::new(status).set_body_string(body)).expect(1).mount(&server).await;
-      assert_eq!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), expected, "{} {}", status, body);
+      assert_eq!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), expected, "{status} {body}");
     }
     // All targets dropped
     assert!(!voipms("voipms://password:user@example.com/16134448888/26134442222/").send(&ctx).await.unwrap());

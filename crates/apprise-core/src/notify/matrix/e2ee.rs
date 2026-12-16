@@ -197,9 +197,8 @@ impl OlmAccount {
   /// The record [`OlmAccount::from_value`] reads.
   pub(super) fn to_value(&self) -> Value {
     let pickle = serde_json::to_value(self.account.pickle()).unwrap_or_default();
-    let bytes = |v: Option<&Value>| -> Vec<u8> {
-      v.and_then(Value::as_array).map(|a| a.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect()).unwrap_or_default()
-    };
+    let bytes =
+      |v: Option<&Value>| -> Vec<u8> { v.and_then(Value::as_array).map_or_default(|a| a.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect()) };
     let ik = bytes(pickle.get("diffie_hellman_key"));
     let sk = bytes(pickle.get("signing_key").and_then(|k| k.get("Normal")));
     json!({
@@ -311,9 +310,8 @@ impl Megolm {
   /// The record [`Megolm::from_value`] reads.
   pub(super) fn to_value(&self) -> Value {
     let pickle = serde_json::to_value(self.session.pickle()).unwrap_or_default();
-    let bytes = |v: Option<&Value>| -> Vec<u8> {
-      v.and_then(Value::as_array).map(|a| a.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect()).unwrap_or_default()
-    };
+    let bytes =
+      |v: Option<&Value>| -> Vec<u8> { v.and_then(Value::as_array).map_or_default(|a| a.iter().filter_map(|b| b.as_u64().map(|b| b as u8)).collect()) };
     let inner = bytes(pickle.get("ratchet").and_then(|r| r.get("inner")));
     let sk = bytes(pickle.get("signing_key").and_then(|k| k.get("Normal")));
     json!({

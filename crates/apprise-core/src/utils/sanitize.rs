@@ -59,7 +59,7 @@ fn summarize_str(s: &str, opts: &SanitizeOptions, blob_mode: bool) -> serde_json
   if blob_mode && opts.aggressive_blob_keys {
     let head: String = s.chars().take(opts.preview).collect();
     let tail: String = if len >= opts.preview { s.chars().skip(len.saturating_sub(opts.preview)).collect() } else { s.to_string() };
-    return serde_json::Value::String(format!("<string len={} blob head={:?} tail={:?}>", len, head, tail));
+    return serde_json::Value::String(format!("<string len={len} blob head={head:?} tail={tail:?}>"));
   }
 
   if len <= opts.max_str_len {
@@ -68,7 +68,7 @@ fn summarize_str(s: &str, opts: &SanitizeOptions, blob_mode: bool) -> serde_json
 
   let head: String = s.chars().take(opts.preview).collect();
   let tail: String = if len >= opts.preview { s.chars().skip(len.saturating_sub(opts.preview)).collect() } else { s.to_string() };
-  serde_json::Value::String(format!("<string len={} head={:?} tail={:?}>", len, head, tail))
+  serde_json::Value::String(format!("<string len={len} head={head:?} tail={tail:?}>"))
 }
 
 fn is_blob_key(k: &str) -> bool {
@@ -147,7 +147,7 @@ mod tests {
     let payload = json!({"base64": "short"});
     let result = sanitize_payload(&payload);
     let val = result["base64"].as_str().unwrap();
-    assert!(val.contains("blob"), "blob key should be marked: {}", val);
+    assert!(val.contains("blob"), "blob key should be marked: {val}");
   }
 
   #[test]

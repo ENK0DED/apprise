@@ -84,8 +84,8 @@ impl Kaleyra {
       None => None,
     };
 
-    let flash = url.get("flash").map(parse_bool).unwrap_or(false);
-    let batch = url.get("batch").map(parse_bool).unwrap_or(false);
+    let flash = url.get("flash").is_some_and(parse_bool);
+    let batch = url.get("batch").is_some_and(parse_bool);
 
     let mut entries = url.path_parts.clone();
     if let Some(to) = qsd("to") {
@@ -284,7 +284,7 @@ mod tests {
       format!("kaleyra://{SID}:{APIKEY}@{SENDER}/15551234567/123"),
       format!("kaleyra://{SID}:{APIKEY}@{SENDER}/123"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -298,7 +298,7 @@ mod tests {
       format!("kaleyra://{SID}:{APIKEY}@{SENDER}/15551234567?region=us"),
       format!("kaleyra://{SID}:{APIKEY}@{SENDER}/15551234567?type=invalid"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -406,7 +406,7 @@ mod tests {
     ] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/S/messages")).respond_with(ResponseTemplate::new(status).set_body_string(body)).expect(1).mount(&server).await;
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {status}");
     }
 
     // A 2xx answer that is not JSON relies on the status code

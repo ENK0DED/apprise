@@ -113,7 +113,7 @@ impl SmsEagle {
       }
     }
 
-    let flag = |key: &str| url.get(key).map(parse_bool).unwrap_or(false);
+    let flag = |key: &str| url.get(key).is_some_and(parse_bool);
     Some(Self {
       host,
       port: url.port,
@@ -212,7 +212,7 @@ impl Notify for SmsEagle {
     }
 
     let client = build_client(self.verify_certificate)?;
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/jsonrpc/sms", if self.secure { "https" } else { "http" }, self.host, port);
     let batch_size = if self.batch { DEFAULT_BATCH_SIZE } else { 1 };
     let mut has_error = false;
@@ -225,7 +225,7 @@ impl Notify for SmsEagle {
     for (category, rpc_method, target_key, targets) in categories {
       for (index, chunk) in targets.chunks(batch_size).enumerate() {
         // A retry skips batches that already accepted the message
-        let key = format!("{}:{}", category, index);
+        let key = format!("{category}:{index}");
         if crate::delivery::is_delivered(&key, false) {
           continue;
         }
@@ -264,7 +264,7 @@ impl Notify for SmsEagle {
           has_error = true;
           continue;
         }
-        tracing::info!("Sent {} SMSEagle {} notification{}.", chunk.len(), category, if batch_size == 1 { format!(" {}", to) } else { "(s)".into() });
+        tracing::info!("Sent {} SMSEagle {} notification{}.", chunk.len(), category, if batch_size == 1 { format!(" {to}") } else { "(s)".into() });
         crate::delivery::mark_delivered(&key, false);
       }
     }
@@ -331,7 +331,7 @@ mod tests {
       format!("smseagles://token@localhost/{}/?test=yes&status=yes", "3".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -347,7 +347,7 @@ mod tests {
       "smseagle://token@localhost/@user/?priority=2",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -464,7 +464,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/jsonrpc/sms")).respond_with(ResponseTemplate::new(status).set_body_string(body)).expect(1).mount(&server).await;
       let svc = from_url(&mock_url(&server, "@user")).unwrap();
-      assert!(!svc.send(&ctx).await.unwrap(), "{} {}", status, body);
+      assert!(!svc.send(&ctx).await.unwrap(), "{status} {body}");
     }
 
     // One failed category does not stop the others

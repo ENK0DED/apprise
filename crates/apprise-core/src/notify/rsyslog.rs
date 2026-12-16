@@ -115,7 +115,7 @@ impl RSyslog {
   fn payload(&self, ctx: &NotifyContext, pid: u32) -> String {
     let body = if ctx.title.is_empty() { ctx.body.clone() } else { format!("{}: {}", ctx.title, ctx.body) };
     let priority = self.facility as u16 + severity(&ctx.notify_type) as u16;
-    if self.log_pid { format!("<{}>- {} {}", priority, pid, body) } else { format!("<{}>- {}", priority, body) }
+    if self.log_pid { format!("<{priority}>- {pid} {body}") } else { format!("<{priority}>- {body}") }
   }
 
   async fn send_datagram(&self, payload: &[u8]) -> Result<usize, String> {
@@ -202,14 +202,14 @@ mod tests {
       "rsyslog://syslog.example.com:1514",
       "rsyslog://localhost:garbage",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["rsyslog://localhost/?facility=invalid", "rsyslog://localhost/invalid"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -261,8 +261,8 @@ mod tests {
       ("local0", NotifyType::Info, 134),
       ("local7", NotifyType::Failure, 186),
     ] {
-      let rs = parse(&format!("rsyslog://localhost/{}?logpid=no", facility)).unwrap();
-      assert_eq!(rs.payload(&ctx("", "test", notify_type), 1), format!("<{}>- test", priority));
+      let rs = parse(&format!("rsyslog://localhost/{facility}?logpid=no")).unwrap();
+      assert_eq!(rs.payload(&ctx("", "test", notify_type), 1), format!("<{priority}>- test"));
     }
   }
 
@@ -290,11 +290,11 @@ mod tests {
     let server = tokio::net::UdpSocket::bind("127.0.0.1:0").await.unwrap();
     let port = server.local_addr().unwrap().port();
 
-    let svc = from_url(&format!("rsyslog://127.0.0.1:{}/local7", port)).unwrap();
+    let svc = from_url(&format!("rsyslog://127.0.0.1:{port}/local7")).unwrap();
     assert!(svc.send(&ctx("Title", "Body", NotifyType::Failure)).await.unwrap());
     assert_eq!(recv_syslog(&server).await, format!("<186>- {} Title: Body", std::process::id()).as_bytes());
 
-    let svc = from_url(&format!("rsyslog://127.0.0.1:{}/?facility=d&logpid=no", port)).unwrap();
+    let svc = from_url(&format!("rsyslog://127.0.0.1:{port}/?facility=d&logpid=no")).unwrap();
     assert!(svc.send(&ctx("", "multi\nline", NotifyType::Warning)).await.unwrap());
     assert_eq!(recv_syslog(&server).await, b"<28>- multi\nline");
   }

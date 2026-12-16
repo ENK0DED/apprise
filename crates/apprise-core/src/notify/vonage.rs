@@ -142,7 +142,7 @@ impl Notify for Vonage {
           tracing::warn!(
             "Failed to send Vonage notification to {}: {}error={}.",
             target,
-            status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+            status.canonical_reason().map_or_default(|r| format!("{r}, ")),
             status.as_u16()
           );
           tracing::debug!("Response Details: {}", resp.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
@@ -185,7 +185,7 @@ mod tests {
         format!("{}://A_C:{}@{}", schema, "e".repeat(16), "3".repeat(11)),
       ];
       for url in &urls {
-        assert!(from_url(url).is_none(), "Should not parse: {}", url);
+        assert!(from_url(url).is_none(), "Should not parse: {url}");
       }
     }
   }
@@ -202,7 +202,7 @@ mod tests {
         format!("{}://AC{}:{}@{}?ttl=abc", schema, "h".repeat(8), "i".repeat(16), "5".repeat(11)),
       ];
       for url in &urls {
-        assert!(from_url(url).is_some(), "Should parse: {}", url);
+        assert!(from_url(url).is_some(), "Should parse: {url}");
       }
     }
   }

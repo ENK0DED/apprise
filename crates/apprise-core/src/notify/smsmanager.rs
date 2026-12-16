@@ -48,7 +48,7 @@ impl SmsManager {
     }
     // Sender names are capped at 11 characters
     let sender = qs("from").or_else(|| qs("sender")).map(|s| unquote(s).chars().take(11).collect());
-    let batch = url.get("batch").map(parse_bool).unwrap_or(false);
+    let batch = url.get("batch").is_some_and(parse_bool);
 
     // The host is the first target
     let mut entries = parse_phone_no(url.host.as_slice());
@@ -133,7 +133,7 @@ impl Notify for SmsManager {
           tracing::warn!(
             "Failed to send SMS Manager notification to {}: {}error={}.",
             p_target,
-            status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+            status.canonical_reason().map_or_default(|r| format!("{r}, ")),
             status.as_u16()
           );
           tracing::debug!("Response Details: {}", resp.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
@@ -165,7 +165,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["smsmgr://".to_string(), "smsmgr://:@/".to_string(), format!("smsmgr://{}@{}?gateway=invalid", "a".repeat(10), "1".repeat(11))];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -183,7 +183,7 @@ mod tests {
       format!("smsmanager://{}@{}", "a".repeat(10), "1".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

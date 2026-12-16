@@ -75,7 +75,7 @@ impl Notica {
       None => format!("{}/?{}", service_base("https://notica.us"), self.token),
       Some(host) => {
         let schema = if self.secure { "https" } else { "http" };
-        let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+        let port_str = self.port.map_or_default(|p| format!(":{p}"));
         format!("{}://{}{}{}?token={}", schema, host, port_str, self.fullpath, self.token)
       }
     }
@@ -138,7 +138,7 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["notica://", "notica://:@/", "https://notica.us/", "https://sub.notica.us/?abc"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     let urls = vec![
       format!("https://notica.us/?{}", "z".repeat(6)),
@@ -153,7 +153,7 @@ mod tests {
       format!("notica://localhost:8080//{}/?+HeaderKey=HeaderValue", "7".repeat(6)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

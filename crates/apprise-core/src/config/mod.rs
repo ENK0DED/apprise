@@ -24,7 +24,7 @@ pub mod yaml;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use indexmap::IndexMap;
 use regex_lite::Regex;
@@ -120,7 +120,7 @@ impl Origin {
   /// `config_path`: the file's directory, else the working directory).
   fn config_dir(&self) -> PathBuf {
     match self {
-      Origin::File(path) => path.parent().map(Path::to_path_buf).unwrap_or_default(),
+      Origin::File(path) => path.parent().map_or_default(Path::to_path_buf),
       _ => std::env::current_dir().unwrap_or_default(),
     }
   }
@@ -135,8 +135,7 @@ pub(crate) fn loggable(url: &str, asset: &AppriseAsset) -> String {
 /// in directly, from its first line that is not a comment. `None` when a
 /// line matches neither format.
 pub fn detect_config_format(content: &str) -> Option<ConfigFormat> {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  let re = RE.get_or_init(|| {
+  static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
       r"(?i)^\s*(?P<line>([;#]+(?P<comment>.*))|(?P<text>((?P<tag>[ \t,a-z0-9_:-]+)=)?[a-z0-9]+://.*)|((?P<yaml>[a-z0-9]+):.*)|(?P<assign>[ \t,a-z0-9_:-]+=[a-z0-9, \t_-]+))?$",
     )
@@ -145,7 +144,7 @@ pub fn detect_config_format(content: &str) -> Option<ConfigFormat> {
 
   let mut format = None;
   for (no, line) in split_lines(content).enumerate() {
-    let Some(c) = re.captures(line) else {
+    let Some(c) = RE.captures(line) else {
       tracing::error!("Undetectable Apprise configuration found based on line {}.", no + 1);
       return None;
     };
@@ -249,7 +248,7 @@ fn resolve_source(source: &str, parent: Option<&Origin>, opts: &LoadOptions) -> 
   let parsed = match schema.as_str() {
     "file" => ParsedUrl::parse(source),
     "http" | "https" => ParsedUrl::parse_with(source, crate::utils::parse::ParseOptions { verify_host: true, ..Default::default() }),
-    other => return Err(ConfigError::Other(format!("Unsupported schema {}.", other))),
+    other => return Err(ConfigError::Other(format!("Unsupported schema {other}."))),
   };
   let Some(parsed) = parsed else {
     return Err(ConfigError::Other(format!("Unparseable URL {}.", loggable(source, &opts.asset))));
@@ -268,7 +267,7 @@ fn resolve_source(source: &str, parent: Option<&Origin>, opts: &LoadOptions) -> 
     && let Ok(n) = cache.trim().parse::<i64>()
     && n < 0
   {
-    return Err(ConfigError::Other(format!("A negative cache value ({}) was specified.", cache)));
+    return Err(ConfigError::Other(format!("A negative cache value ({cache}) was specified.")));
   }
 
   let kind = if schema == "file" {
@@ -279,7 +278,7 @@ fn resolve_source(source: &str, parent: Option<&Origin>, opts: &LoadOptions) -> 
       return Err(ConfigError::Other(format!("Unparseable URL {}.", loggable(source, &opts.asset))));
     }
     let path = absolute(&crate::utils::disk::path_decode(&unquote(raw_path)));
-    let encoding = parsed.get("encoding").map(|e| e.to_string()).unwrap_or_else(|| "utf-8".into());
+    let encoding = parsed.get("encoding").map(ToString::to_string).unwrap_or_else(|| "utf-8".into());
     SourceKind::File { path, encoding }
   } else {
     SourceKind::Http { parsed: Box::new(parsed) }
@@ -377,9 +376,8 @@ pub(crate) fn is_valid_token(key: &str) -> bool {
 /// Whether a raw tag carries a retry count (`tag:3`), which a service tag
 /// may not (upstream `AppriseTag.parse(t).retry is not None`).
 pub(crate) fn tag_has_retry(tag: &str) -> bool {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  let re = RE.get_or_init(|| Regex::new(r"(?i)^(?:(?P<priority>[0-9]+):)?(?P<tag>[a-z0-9][a-z0-9_-]*)(?::(?P<retry>[0-9]+))?$").unwrap());
-  re.captures(tag.trim()).is_some_and(|c| c.name("retry").is_some())
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(?:(?P<priority>[0-9]+):)?(?P<tag>[a-z0-9][a-z0-9_-]*)(?::(?P<retry>[0-9]+))?$").unwrap());
+  RE.captures(tag.trim()).is_some_and(|c| c.name("retry").is_some())
 }
 
 /// Group name -> member tags, in the order groups were first defined.

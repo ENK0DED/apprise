@@ -1,6 +1,6 @@
 //! GoAlert, the self-hosted on-call platform, through its Generic API:
 //!
-//!   goalert(s)://{host}[:{port}][/{path}]/{integration_key}[/{key2}...]
+//! - `goalert(s)://{host}[:{port}][/{path}]/{integration_key}[/{key2}...]`
 //!
 //! Each integration key (a UUID) belongs to one GoAlert service; any other
 //! path entries are where GoAlert is hosted on the server. See
@@ -131,7 +131,7 @@ impl GoAlert {
       "{}://{}{}/{}{}",
       if self.secure { "https" } else { "http" },
       self.host,
-      self.port.map(|p| format!(":{}", p)).unwrap_or_default(),
+      self.port.map_or_default(|p| format!(":{p}")),
       if self.fullpath.is_empty() { String::new() } else { quote(&format!("{}/", self.fullpath), URL_PATH_SAFE_CHARS) },
       API_PATH
     )
@@ -209,7 +209,7 @@ impl Notify for GoAlert {
         continue;
       }
       // The key is passed as a bearer token, never in the URL
-      let request = client.post(&url).header("User-Agent", APP_ID).header("Authorization", format!("Bearer {}", key)).json(&payload);
+      let request = client.post(&url).header("User-Agent", APP_ID).header("Authorization", format!("Bearer {key}")).json(&payload);
       match incident::exchange(request, "GoAlert notification", &[200, 201, 202, 204], HTTP_ERRORS).await {
         Ok(reply) if reply.delivered => crate::delivery::mark_delivered(key, false),
         Ok(_) => has_error = true,
@@ -258,7 +258,7 @@ mod tests {
       format!("goalerts://localhost/{KEY1}?action=trigger&+env=prod"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -266,7 +266,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = ["goalert://".to_string(), format!("goalerts://localhost/{KEY1}?action=invalid"), format!("goalert://bad_host!/{KEY1}")];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

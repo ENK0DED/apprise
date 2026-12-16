@@ -143,7 +143,7 @@ pub fn choose(offered: &[String], can_bind: bool) -> Option<Mechanism> {
 
 /// SASL PLAIN: an empty authorization identity, the user and the password.
 pub fn plain(username: &str, password: &str) -> Vec<u8> {
-  format!("\0{}\0{}", username, password).into_bytes()
+  format!("\0{username}\0{password}").into_bytes()
 }
 
 /// RFC 5802 `saslname`: `,` and `=` are escaped.
@@ -174,7 +174,7 @@ impl Scram {
   fn with_nonce(hash: ScramHash, username: &str, password: &str, gs2_flag: &str, channel_binding: Vec<u8>, nonce: &str) -> Self {
     Self {
       hash,
-      gs2_header: format!("{},,", gs2_flag),
+      gs2_header: format!("{gs2_flag},,"),
       channel_binding,
       client_first_bare: format!("n={},r={}", saslname(username), nonce),
       client_nonce: nonce.to_string(),
@@ -259,7 +259,7 @@ mod tests {
 
   #[test]
   fn test_choose() {
-    let offered = |names: &[&str]| names.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let offered = |names: &[&str]| names.iter().map(ToString::to_string).collect::<Vec<_>>();
     let all = offered(&["PLAIN", "SCRAM-SHA-1", "SCRAM-SHA-1-PLUS", "SCRAM-SHA-256", "SCRAM-SHA-256-PLUS", "SCRAM-SHA-512", "DIGEST-MD5"]);
     assert_eq!(choose(&all, true), Some(Mechanism::Scram { hash: ScramHash::Sha256, plus: true }));
     assert_eq!(choose(&all, false), Some(Mechanism::Scram { hash: ScramHash::Sha512, plus: false }));

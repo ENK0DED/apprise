@@ -206,7 +206,7 @@ impl Notify for Gorush {
     }
 
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/api/push", schema, self.host, port);
     // Skip devices an earlier attempt already reached. A failed attempt
     // always leaves at least one device for the retry.
@@ -295,7 +295,7 @@ mod tests {
       "gorush://localhost/token?badge=0&priority=n",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -310,7 +310,7 @@ mod tests {
       "gorush://localhost/token?badge=-1",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -432,7 +432,7 @@ mod tests {
       Mock::given(method("POST")).and(path("/api/push")).respond_with(ResponseTemplate::new(200).set_body_string(reply)).expect(1).mount(&server).await;
       let addr = server.address();
       let svc = from_url(&format!("gorush://{}:{}/token", addr.ip(), addr.port())).unwrap();
-      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.unwrap(), "reply {}", reply);
+      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.unwrap(), "reply {reply}");
     }
   }
 
@@ -492,7 +492,7 @@ mod tests {
       Mock::given(method("POST")).and(path("/api/push")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
       let addr = server.address();
       let svc = from_url(&format!("gorush://{}:{}/token", addr.ip(), addr.port())).unwrap();
-      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.is_err(), "code {}", code);
+      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.is_err(), "code {code}");
     }
   }
 

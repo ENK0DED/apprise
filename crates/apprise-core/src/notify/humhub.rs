@@ -71,7 +71,7 @@ impl HumHub {
 
   fn base_url(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     format!("{}://{}{}", schema, self.host, port)
   }
 
@@ -146,11 +146,11 @@ impl Notify for HumHub {
     for container_id in &self.targets {
       // A post made by an earlier attempt keeps its ID so a retry can still
       // upload attachments to it without posting again
-      let message_key = format!("message|{}", container_id);
+      let message_key = format!("message|{container_id}");
       let mut post_id = crate::delivery::recall(&message_key, false).and_then(|v| v.as_str().map(String::from));
 
       if !crate::delivery::is_delivered(&message_key, false) {
-        let url = format!("{}/api/v1/post/container/{}", base, container_id);
+        let url = format!("{base}/api/v1/post/container/{container_id}");
         tracing::debug!("HumHub POST URL: {} (cert_verify={})", url, self.verify_certificate);
         let Some(content) = self.post(client.post(&url).header("Content-Type", "application/json").body(payload.clone()), "notification").await else {
           has_error = true;
@@ -181,7 +181,7 @@ impl Notify for HumHub {
         continue;
       };
 
-      let attach_url = format!("{}/api/v1/post/{}/upload-files", base, post_id);
+      let attach_url = format!("{base}/api/v1/post/{post_id}/upload-files");
       for (no, attachment) in ctx.attachments.iter().enumerate() {
         let attachment_key = format!("attachment|{}|{}", container_id, no + 1);
         if crate::delivery::is_delivered(&attachment_key, false) {
@@ -233,7 +233,7 @@ mod tests {
       "humhubs://mytoken@hostname/1/bad/2",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -253,7 +253,7 @@ mod tests {
       "humhubs://token@hostname/bad/0/-5",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -284,7 +284,7 @@ mod tests {
     let server = MockServer::start().await;
     for id in ["1", "2"] {
       Mock::given(method("POST"))
-        .and(path(format!("/api/v1/post/container/{}", id)))
+        .and(path(format!("/api/v1/post/container/{id}")))
         .and(header("Authorization", "Bearer mytoken"))
         .and(header("Content-Type", "application/json"))
         .and(header("User-Agent", APP_ID))
@@ -395,7 +395,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let upload = |name: &str| Mock::given(method("POST")).and(path("/api/v1/post/9/upload-files")).and(body_string_contains(format!("filename=\"{}\"", name)));
+    let upload = |name: &str| Mock::given(method("POST")).and(path("/api/v1/post/9/upload-files")).and(body_string_contains(format!("filename=\"{name}\"")));
     upload("a.png").respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     // The second file fails once, then uploads on the retry
     upload("b.png").respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;

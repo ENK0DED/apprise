@@ -376,7 +376,7 @@ impl Pushover {
   async fn post(&self, client: &reqwest::Client, payload: &[(&str, String)], attachment: Option<&Attachment>) -> bool {
     let target = payload.iter().find(|(k, _)| *k == "device").map(|(_, v)| v.clone()).unwrap_or_else(|| {
       let user = payload.iter().find(|(k, _)| *k == "user").map(|(_, v)| v.as_str()).unwrap_or("");
-      format!("group:{}", user)
+      format!("group:{user}")
     });
 
     // Only images can be attached; other files are skipped
@@ -532,7 +532,7 @@ impl Notify for Pushover {
     for group in &self.groups {
       let mut payload = base.clone();
       payload.push(("user", group.clone()));
-      payloads.push((format!("group:{}", group), payload));
+      payloads.push((format!("group:{group}"), payload));
     }
 
     let client = build_client(self.verify_certificate)?;
@@ -560,7 +560,7 @@ impl Notify for Pushover {
             let Ok(name) = encrypt(&attachment.name) else { return failed() };
             set_field(&mut payload, "message", name);
           }
-          let attachment_key = format!("attachment:{}:{}", recipient, no);
+          let attachment_key = format!("attachment:{recipient}:{no}");
           if !is_delivered(&attachment_key, false) {
             if self.post(&client, &payload, Some(attachment)).await {
               mark_delivered(&attachment_key, false);
@@ -672,13 +672,13 @@ mod tests {
       "pover://".to_string(),
       "pover://:@/".to_string(),
       // No user key
-      format!("pover://{}", a),
-      format!("pover://{}@{}?priority=emergency&expire=100000", u, a),
-      format!("pover://{}@{}?priority=emergency&interval=15", u, a),
-      format!("pover://{}@{}?key=tooshort", u, a),
+      format!("pover://{a}"),
+      format!("pover://{u}@{a}?priority=emergency&expire=100000"),
+      format!("pover://{u}@{a}?priority=emergency&interval=15"),
+      format!("pover://{u}@{a}?key=tooshort"),
       format!("pover://{}@{}?key={}", u, a, "z".repeat(64)),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -694,12 +694,12 @@ mod tests {
       "?to=DEVICE".to_string(),
       "/DEVICE1/Device-with-dash/".to_string(),
       format!("/{}/", "d".repeat(30)),
-      format!("/%23{}", g),
-      format!("/#{}/", g),
-      format!("?to=%23{}", g),
+      format!("/%23{g}"),
+      format!("/#{g}/"),
+      format!("?to=%23{g}"),
       format!("/%23{}/%23{}", g, "h".repeat(30)),
       format!("/#{}/#{}/", g, "h".repeat(30)),
-      format!("/DEVICE/#{}", g),
+      format!("/DEVICE/#{g}"),
       "/%23invalid-group/".to_string(),
       "?priority=high&format=markdown".to_string(),
       "?priority=invalid".to_string(),
@@ -712,8 +712,8 @@ mod tests {
       format!("?key={}", "b".repeat(64)),
       format!("?key={}&e2ee=no", "D".repeat(64)),
     ] {
-      let url = format!("pover://{}@{}{}", u, a, rest);
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      let url = format!("pover://{u}@{a}{rest}");
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -725,10 +725,10 @@ mod tests {
     assert!(p.groups.is_empty());
     // No target reaches every device
     assert_eq!(pover("").devices, vec![PUSHOVER_SEND_TO_ALL]);
-    let p = pover(&format!("/DEVICE/#{}", g));
+    let p = pover(&format!("/DEVICE/#{g}"));
     assert_eq!((p.devices.clone(), p.groups.clone()), (vec!["DEVICE".to_string()], vec![g.clone()]));
     // A '#' after a comma still starts a group, not a URL fragment
-    let p = pover(&format!("/dev,#{}?to=%23zz", g));
+    let p = pover(&format!("/dev,#{g}?to=%23zz"));
     assert_eq!(p.devices, vec!["dev"]);
     assert_eq!(p.groups, vec![g.clone(), "zz".into()]);
     // Only invalid targets leaves none
@@ -736,7 +736,7 @@ mod tests {
     assert!(p.devices.is_empty() && p.groups.is_empty());
 
     for (value, expected) in [("low", -2), ("moderate", -1), ("normal", 0), ("high", 1), ("emergency", 2), ("-2", -2), ("10", 1), ("invalid", 0), ("", 0)] {
-      assert_eq!(pover(&format!("?priority={}", value)).priority, expected, "{}", value);
+      assert_eq!(pover(&format!("?priority={value}")).priority, expected, "{value}");
     }
     let p = pover("?priority=emergency");
     assert_eq!((p.interval, p.expire), (900, 3600));
@@ -850,7 +850,7 @@ mod tests {
     for (format, html) in [(NotifyFormat::Html, Some("1")), (NotifyFormat::Markdown, Some("1")), (NotifyFormat::Text, None)] {
       let server = messages_server(200).await;
       assert!(with_test_base(server.uri(), pover("").send(&ctx("T", "<b>hi</b>", format.clone()))).await.unwrap());
-      assert_eq!(field(&form(&requests_to(&server, "POST", MESSAGES).await[0]), "html").as_deref(), html, "{:?}", format);
+      assert_eq!(field(&form(&requests_to(&server, "POST", MESSAGES).await[0]), "html").as_deref(), html, "{format:?}");
     }
   }
 
@@ -1009,7 +1009,7 @@ mod tests {
     for (name, plain) in [("message", "Hello"), ("title", "World"), ("url", "https://example.com"), ("url_title", "Click")] {
       let value = field(&sent, name).unwrap();
       assert_ne!(value, plain);
-      assert_eq!(decrypt(&value, &key), plain, "{}", name);
+      assert_eq!(decrypt(&value, &key), plain, "{name}");
     }
     // Everything else stays readable
     assert_eq!((field(&sent, "sound").as_deref(), field(&sent, "user").as_deref()), (Some("pushover"), Some("grp")));

@@ -103,7 +103,7 @@ impl Notify for Gotify {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let api_url = format!("{}://{}{}{}message", schema, self.host, port_str, self.path);
 
     let mut payload = json!({
@@ -148,7 +148,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["gotify://", "gotify://hostname", "gotify://:@/"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -163,63 +163,63 @@ mod tests {
     let token = "t".repeat(16);
 
     // Basic hostname + token
-    let url = format!("gotify://hostname/{}", token);
+    let url = format!("gotify://hostname/{token}");
     let notifier = from_url(&url);
-    assert!(notifier.is_some(), "Should parse: {}", url);
+    assert!(notifier.is_some(), "Should parse: {url}");
 
     // With port
-    let url = format!("gotify://hostname:8008/{}", token);
+    let url = format!("gotify://hostname:8008/{token}");
     assert!(from_url(&url).is_some());
 
     // Secure variant
-    let url = format!("gotifys://hostname/{}", token);
+    let url = format!("gotifys://hostname/{token}");
     assert!(from_url(&url).is_some());
 
     // With path prefix
-    let url = format!("gotify://hostname/a/path/{}", token);
+    let url = format!("gotify://hostname/a/path/{token}");
     assert!(from_url(&url).is_some());
   }
 
   #[test]
   fn test_priority_mapping() {
     let token = "a".repeat(16);
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority=low", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority=low")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 0);
 
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority=moderate", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority=moderate")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 3);
 
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority=normal", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority=normal")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 5);
 
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority=high", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority=high")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 8);
 
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority=emergency", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority=emergency")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 10);
 
     // Numeric priorities map onto the five levels by their first digits
     for (value, expected) in [("0", 0), ("2", 0), ("4", 3), ("7", 5), ("9", 8), ("10", 10), ("1", 0)] {
-      let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority={}", token, value)).unwrap();
+      let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority={value}")).unwrap();
       assert_eq!(Gotify::from_url(&parsed).unwrap().priority, expected, "{value}");
     }
 
     // Empty priority defaults to normal (5)
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}?priority=", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}?priority=")).unwrap();
     assert_eq!(Gotify::from_url(&parsed).unwrap().priority, 5);
 
     // Invalid priority defaults to normal (5)
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host:8008/{}?priority=invalid", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host:8008/{token}?priority=invalid")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 5);
 
     // No priority defaults to normal (5)
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.priority, 5);
   }
@@ -228,11 +228,11 @@ mod tests {
   fn test_secure_vs_insecure() {
     let token = "a".repeat(16);
 
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert!(!g.secure);
 
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotifys://host/{}", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotifys://host/{token}")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert!(g.secure);
   }
@@ -242,12 +242,12 @@ mod tests {
     let token = "a".repeat(16);
 
     // No path prefix -> "/"
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{}", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/{token}")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.path, "/");
 
     // With path prefix
-    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/a/path/ending/in/a/slash/{}", token)).unwrap();
+    let parsed = crate::utils::parse::ParsedUrl::parse(&format!("gotify://host/a/path/ending/in/a/slash/{token}")).unwrap();
     let g = Gotify::from_url(&parsed).unwrap();
     assert_eq!(g.path, "/a/path/ending/in/a/slash/");
   }
@@ -371,7 +371,7 @@ mod tests {
         assert_eq!(status, 500);
         assert_eq!(body, "Internal Server Error");
       }
-      other => panic!("Expected ServiceError, got: {:?}", other),
+      other => panic!("Expected ServiceError, got: {other:?}"),
     }
   }
 
@@ -389,7 +389,7 @@ mod tests {
       NotifyError::ServiceError { status, .. } => {
         assert_eq!(status, 401);
       }
-      other => panic!("Expected ServiceError, got: {:?}", other),
+      other => panic!("Expected ServiceError, got: {other:?}"),
     }
   }
 
@@ -397,7 +397,7 @@ mod tests {
   async fn test_send_connection_failure() {
     // Point at a port that nothing is listening on
     let token = "f".repeat(16);
-    let url_str = format!("gotify://127.0.0.1:1/{}", token);
+    let url_str = format!("gotify://127.0.0.1:1/{token}");
     let parsed = crate::utils::parse::ParsedUrl::parse(&url_str).unwrap();
     let gotify = Gotify::from_url(&parsed).unwrap();
 
@@ -406,7 +406,7 @@ mod tests {
     // Should be an HTTP/connection error, not a ServiceError
     match result.unwrap_err() {
       NotifyError::Http(_) => {} // expected
-      other => panic!("Expected Http error, got: {:?}", other),
+      other => panic!("Expected Http error, got: {other:?}"),
     }
   }
 
@@ -427,7 +427,7 @@ mod tests {
       NotifyError::ServiceError { status, .. } => {
         assert_eq!(status, 418);
       }
-      other => panic!("Expected ServiceError, got: {:?}", other),
+      other => panic!("Expected ServiceError, got: {other:?}"),
     }
   }
 

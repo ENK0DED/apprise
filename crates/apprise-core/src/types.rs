@@ -57,7 +57,7 @@ impl std::str::FromStr for NotifyType {
       "success" => Ok(Self::Success),
       "warning" | "warn" => Ok(Self::Warning),
       "failure" | "fail" | "error" => Ok(Self::Failure),
-      other => Err(format!("Unknown notification type: {}", other)),
+      other => Err(format!("Unknown notification type: {other}")),
     }
   }
 }
@@ -100,7 +100,7 @@ impl std::str::FromStr for NotifyFormat {
       "text" => Ok(Self::Text),
       "html" => Ok(Self::Html),
       "markdown" | "md" => Ok(Self::Markdown),
-      other => Err(format!("Unknown format: {}", other)),
+      other => Err(format!("Unknown format: {other}")),
     }
   }
 }
@@ -121,7 +121,7 @@ impl std::str::FromStr for StorageMode {
       "auto" => Ok(Self::Auto),
       "flush" => Ok(Self::Flush),
       "memory" => Ok(Self::Memory),
-      other => Err(format!("Unknown storage mode: {}", other)),
+      other => Err(format!("Unknown storage mode: {other}")),
     }
   }
 }

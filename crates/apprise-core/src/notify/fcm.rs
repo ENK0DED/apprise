@@ -110,7 +110,7 @@ impl FcmColor {
   fn parse(value: Option<&str>) -> Self {
     let Some(value) = value else { return Self::Off };
     // `#?rrggbb` or `#?rgb`, matched at the start like upstream's re.match
-    let hex: Vec<char> = value.strip_prefix('#').unwrap_or(value).chars().take_while(char::is_ascii_hexdigit).take(6).collect();
+    let hex: Vec<char> = value.trim_prefix('#').chars().take_while(char::is_ascii_hexdigit).take(6).collect();
     if hex.len() == 6 {
       return Self::Rgb(hex.iter().collect::<String>().to_lowercase());
     }
@@ -124,7 +124,7 @@ impl FcmColor {
     match self {
       Self::Off => None,
       Self::Asset => Some(notify_type.color_hex()),
-      Self::Rgb(rgb) => Some(format!("#{}", rgb)),
+      Self::Rgb(rgb) => Some(format!("#{rgb}")),
     }
   }
 }
@@ -428,7 +428,7 @@ impl Fcm {
           payload["data"] = Value::Object(data);
         }
         // Upstream keeps the '#' in a legacy topic
-        payload["to"] = json!(if recipient.starts_with('#') { format!("/topics/{}", recipient) } else { recipient.to_string() });
+        payload["to"] = json!(if recipient.starts_with('#') { format!("/topics/{recipient}") } else { recipient.to_string() });
         payload
       }
     };
@@ -469,9 +469,9 @@ impl Notify for Fcm {
     let (url, authorization) = match self.mode {
       FcmMode::OAuth2 => {
         let Some(token) = self.access_token(&client, ctx).await else { return Ok(false) };
-        (format!("{}/v1/projects/{}/messages:send", base, self.project.as_deref().unwrap_or_default()), format!("Bearer {}", token))
+        (format!("{}/v1/projects/{}/messages:send", base, self.project.as_deref().unwrap_or_default()), format!("Bearer {token}"))
       }
-      FcmMode::Legacy => (format!("{}/fcm/send", base), format!("key={}", self.apikey.as_deref().unwrap_or_default())),
+      FcmMode::Legacy => (format!("{base}/fcm/send"), format!("key={}", self.apikey.as_deref().unwrap_or_default())),
     };
 
     let image = self.image_src.clone().or_else(|| ctx.image_url(crate::asset::NotifyImageSize::Xy256));
@@ -605,7 +605,7 @@ ORhLPuBVA+eLw73wx7FgbyPuxxVY6JN1M7xsFy4GSXFH4Ub3TV67PsgUVr7H7Btw
       "fcm://apikey/device?priority=max",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -622,7 +622,7 @@ ORhLPuBVA+eLw73wx7FgbyPuxxVY6JN1M7xsFy4GSXFH4Ub3TV67PsgUVr7H7Btw
       "fcm://apikey/device?priority=invalid",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -788,8 +788,7 @@ ORhLPuBVA+eLw73wx7FgbyPuxxVY6JN1M7xsFy4GSXFH4Ub3TV67PsgUVr7H7Btw
     let dir = tempfile::tempdir().unwrap();
     let keyfile = keyfile(&dir, "apprise-demo", &format!("{}/token", server.uri()));
     let svc =
-      from_url(&format!("fcm://apprise-demo/device1/%23topic1?keyfile={}&color=%23f0A&priority=max&image_url=https://ex.com/i.png&+key1=val1", keyfile))
-        .unwrap();
+      from_url(&format!("fcm://apprise-demo/device1/%23topic1?keyfile={keyfile}&color=%23f0A&priority=max&image_url=https://ex.com/i.png&+key1=val1")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     // The token is reused while valid
@@ -840,13 +839,13 @@ ORhLPuBVA+eLw73wx7FgbyPuxxVY6JN1M7xsFy4GSXFH4Ub3TV67PsgUVr7H7Btw
 
     for token_path in ["/token", "/badjson", "/notoken"] {
       let keyfile = keyfile(&dir, "apprise-demo", &format!("{}{}", server.uri(), token_path));
-      let svc = from_url(&format!("fcm://apprise-demo/device?keyfile={}", keyfile)).unwrap();
+      let svc = from_url(&format!("fcm://apprise-demo/device?keyfile={keyfile}")).unwrap();
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "{}", token_path);
     }
 
     // A key file for another project, or one that cannot be read
     let keyfile = keyfile(&dir, "other-project", &format!("{}/token", server.uri()));
-    let svc = from_url(&format!("fcm://apprise-demo/device?keyfile={}", keyfile)).unwrap();
+    let svc = from_url(&format!("fcm://apprise-demo/device?keyfile={keyfile}")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     let svc = from_url("fcm://apprise-demo/device?keyfile=/invalid/path").unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
@@ -862,7 +861,7 @@ ORhLPuBVA+eLw73wx7FgbyPuxxVY6JN1M7xsFy4GSXFH4Ub3TV67PsgUVr7H7Btw
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/fcm/send")).respond_with(ResponseTemplate::new(status)).expect(2).mount(&server).await;
       let svc = from_url("fcm://apikey/a/b").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
 
     // 204 is accepted

@@ -345,9 +345,9 @@ fn py_repr(value: &Stored) -> String {
 
 fn py_float(f: f64) -> String {
   if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e16 {
-    format!("{:.1}", f)
+    format!("{f:.1}")
   } else {
-    let s = format!("{:e}", f);
+    let s = format!("{f:e}");
     // Rust writes 1e20 where Python writes 1e+20.
     match s.split_once('e') {
       Some((m, e)) if (f.abs() >= 1e16 || f.abs() < 1e-4) && f != 0.0 => {
@@ -529,7 +529,7 @@ impl PersistentStore {
   }
 
   fn namespace(&self) -> String {
-    self.base_path.as_ref().and_then(|b| b.file_name()).map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    self.base_path.as_ref().and_then(|b| b.file_name()).map_or_default(|n| n.to_string_lossy().into_owned())
   }
 
   /// A cached value, if present and not expired. Reading a key keeps the
@@ -649,7 +649,7 @@ impl PersistentStore {
     if !self.load_cache() {
       return Vec::new();
     }
-    let mut keys: Vec<String> = self.cache.as_ref().map(|c| c.keys().cloned().collect()).unwrap_or_default();
+    let mut keys: Vec<String> = self.cache.as_ref().map_or_default(|c| c.keys().cloned().collect());
     keys.sort();
     keys
   }
@@ -827,8 +827,8 @@ impl PersistentStore {
     let mut ok = true;
     let (Some(base), Some(data), Some(tmp)) = (self.base_path.clone(), self.data_path(), self.temp_path()) else { return true };
     for path in self.files(false) {
-      let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
-      let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+      let parent = path.parent().map_or_default(Path::to_path_buf);
+      let name = path.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
       let file_key = name.strip_suffix(EXTENSION).or_else(|| name.strip_suffix(BACKUP_EXTENSION)).filter(|k| is_valid_key(k));
       let wanted = if parent == base {
         cache && file_key == Some(CACHE_KEY)
@@ -1004,7 +1004,7 @@ fn create_dir(dir: &Path) -> std::io::Result<()> {
 
 fn backup_path(path: &Path) -> PathBuf {
   let s = path.to_string_lossy();
-  let stem = s.strip_suffix(EXTENSION).unwrap_or(&s);
+  let stem = s.trim_suffix(EXTENSION);
   PathBuf::from(format!("{stem}{BACKUP_EXTENSION}"))
 }
 
@@ -1113,9 +1113,7 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) {
 }
 
 fn list_files(dir: &Path) -> Vec<PathBuf> {
-  fs::read_dir(dir)
-    .map(|entries| entries.filter_map(Result::ok).filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.path()).collect())
-    .unwrap_or_default()
+  fs::read_dir(dir).map_or_default(|entries| entries.filter_map(Result::ok).filter(|e| e.file_type().is_ok_and(|t| t.is_file())).map(|e| e.path()).collect())
 }
 
 // ── Per-service stores ──────────────────────────────────────────────────────
@@ -1138,7 +1136,7 @@ impl StoreRegistry {
   /// The store for `namespace`, created on first use.
   pub fn store(&self, namespace: &str, path: Option<&Path>, mode: StorageMode) -> Option<Arc<Mutex<PersistentStore>>> {
     let key = (namespace.to_string(), path.map(Path::to_path_buf), mode.to_string());
-    let mut stores = self.0.lock().unwrap_or_else(|e| e.into_inner());
+    let mut stores = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(store) = stores.get(&key) {
       return Some(store.clone());
     }
@@ -1149,9 +1147,9 @@ impl StoreRegistry {
 
   /// Write every store's pending changes to disk.
   pub fn flush(&self) {
-    let stores: Vec<_> = self.0.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
+    let stores: Vec<_> = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).values().cloned().collect();
     for store in stores {
-      store.lock().unwrap_or_else(|e| e.into_inner()).flush();
+      store.lock().unwrap_or_else(std::sync::PoisonError::into_inner).flush();
     }
   }
 }
@@ -1189,7 +1187,7 @@ pub(crate) fn current_store_slot() -> Option<StoreSlot> {
 pub fn with_service_store<R>(f: impl FnOnce(&mut PersistentStore) -> R) -> Option<R> {
   let store =
     SERVICE_STORE.try_with(|slot| slot.namespace.as_deref().and_then(|ns| slot.registry.store(ns, slot.path.as_deref(), slot.mode.clone()))).ok().flatten()?;
-  let mut guard = store.lock().unwrap_or_else(|e| e.into_inner());
+  let mut guard = store.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
   Some(f(&mut guard))
 }
 

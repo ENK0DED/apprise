@@ -22,11 +22,11 @@ fn strip_color_escapes(body: &str) -> String {
   while let Some(i) = rest.find("\\x03") {
     out.push_str(&rest[..i]);
     let mut after = &rest[i + 4..];
-    let digits = after.chars().take(2).take_while(|c| c.is_ascii_digit()).count();
+    let digits = after.chars().take(2).take_while(char::is_ascii_digit).count();
     if digits > 0 {
       after = &after[digits..];
       if let Some(bg) = after.strip_prefix(',') {
-        let n = bg.chars().take(2).take_while(|c| c.is_ascii_digit()).count();
+        let n = bg.chars().take(2).take_while(char::is_ascii_digit).count();
         if n > 0 {
           after = &bg[n..];
         }
@@ -114,8 +114,8 @@ impl Notifico {
       None => service_base("https://n.tkte.ch"),
       Some(host) => {
         let schema = if self.secure { "https" } else { "http" };
-        let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
-        format!("{}://{}{}", schema, host, port_str)
+        let port_str = self.port.map_or_default(|p| format!(":{p}"));
+        format!("{schema}://{host}{port_str}")
       }
     };
     format!("{}/h/{}/{}", base, self.project_id, self.msghook)
@@ -203,7 +203,7 @@ mod tests {
       "notifico://example.com/abcd/ckhrjW8w672m6HG",
       "notifico://1234/bad!",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in [
       "notifico://1234/ckhrjW8w672m6HG",
@@ -216,7 +216,7 @@ mod tests {
       "notificos://user:pass@example.com/1234/ckhrjW8w672m6HG?color=yes",
       "notificos://user:pass@example.com/?project=1234&token=ckhrjW8w672m6HG&color=yes",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

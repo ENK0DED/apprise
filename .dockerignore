@@ -1,3 +1,6 @@
 target/
 .git/
 crates/apprise-napi/node_modules/
+
+# The builder image supplies its own Rust toolchain.
+rust-toolchain.toml

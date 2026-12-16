@@ -12,7 +12,7 @@
 //! upstream treats it as a file that was never meant to be parsed.
 
 use std::collections::BTreeSet;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex_lite::Regex;
 
@@ -23,13 +23,13 @@ use crate::notify::registry;
 use crate::utils::parse::{ParsedUrl, parse_list};
 
 fn line_re() -> &'static Regex {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  RE.get_or_init(|| {
+  static RE: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
       r"(?i)^\s*(?P<line>([;#]+(?P<comment>.*))|(\s*(?P<tags>[a-z0-9, \t_:-]+)\s*=|=)?\s*((?P<url>[a-z0-9]{1,32}://.*)|(?P<assign>[a-z0-9, \t_-]+))|include\s+(?P<config>.+))?\s*$",
     )
     .unwrap()
-  })
+  });
+  &RE
 }
 
 /// Parse a TEXT document. Services are built straight away; `include`
@@ -43,7 +43,7 @@ pub fn parse_text(content: &str, asset: &AppriseAsset) -> Result<ParseOutput, Co
     let line = index + 1;
     let Some(c) = line_re().captures(entry) else {
       tracing::error!("Invalid Apprise TEXT configuration format found {} on line {}.", loggable(entry, asset), line);
-      return Err(ConfigError::InvalidFormat(format!("invalid TEXT configuration on line {}", line)));
+      return Err(ConfigError::InvalidFormat(format!("invalid TEXT configuration on line {line}")));
     };
 
     let url = c.name("url").map(|m| m.as_str());

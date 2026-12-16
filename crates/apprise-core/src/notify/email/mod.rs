@@ -1,10 +1,10 @@
 //! Email over SMTP (upstream `apprise/plugins/email/`).
 //!
 //! `mailto://user:pass@example.com/to@example.org` sends through the SMTP
-//! server of the sender's provider when it is a known one ([`templates`]),
+//! server of the sender's provider when it is a known one (`templates`),
 //! else through the URL's host (`?smtp=` names another). Messages are HTML
 //! with a plain-text alternative, or plain text, built as Python's `email`
-//! package builds them ([`mime`]); `?pgp=sign|encrypt` adds PGP/MIME
+//! package builds them (`mime`); `?pgp=sign|encrypt` adds PGP/MIME
 //! (RFC 3156) with keys from `pgppub=`/`pgpprv=`, the service's storage
 //! directory, or WKD (`?wkd=yes`), and `?inline=yes` shows image
 //! attachments inline (RFC 2387). PGP needs the `pgp` feature; without it
@@ -230,11 +230,11 @@ impl Email {
               host = u.split('@').nth(1).unwrap_or_default().to_string();
             }
           } else if !template.login_type.contains(&WebBaseLogin::UserId) {
-            user = Some(format!("{}@{}", u, host));
+            user = Some(format!("{u}@{host}"));
           }
         }
         if let Some(from_user) = template.from_user {
-          from_addr.1 = format!("{}@{}", from_user, host);
+          from_addr.1 = format!("{from_user}@{host}");
         }
       }
     }
@@ -242,7 +242,7 @@ impl Email {
     if let Some(u) = &user {
       if !host.is_empty() {
         let local = u.split(|c: char| c == '@' || is_space(c)).next().unwrap_or_default();
-        from_addr = (FromName::AppId, format!("{}@{}", local, host));
+        from_addr = (FromName::AppId, format!("{local}@{host}"));
       } else if let Some(email) = is_email(u) {
         host = email.domain;
         from_addr = (FromName::AppId, u.clone());
@@ -459,7 +459,7 @@ impl Email {
 
   fn tls_connector(&self) -> tokio_rustls::TlsConnector {
     #[cfg(test)]
-    if let Ok(connector) = tests::TEST_TLS.try_with(|c| c.clone()) {
+    if let Ok(connector) = tests::TEST_TLS.try_with(Clone::clone) {
       return connector;
     }
     crate::utils::socket::tls_connector(self.verify_certificate)

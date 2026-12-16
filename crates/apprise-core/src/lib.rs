@@ -695,7 +695,7 @@ pub fn default_config_paths() -> Vec<std::path::PathBuf> {
   let mut out = Vec::new();
   for dir in [".apprise", ".config/apprise"] {
     for ext in ["", ".conf", ".yml", ".yaml"] {
-      out.push(home.join(format!("{}{}", dir, ext)));
+      out.push(home.join(format!("{dir}{ext}")));
     }
   }
   for dir in [".apprise", ".config/apprise"] {
@@ -797,21 +797,27 @@ mod tests {
     // between notifications is kept
     assert!(Arc::ptr_eq(&a.services().next().unwrap(), &a.services().next().unwrap()));
     assert_eq!(a.len(), 1);
+  }
 
-    // A required value read from the environment is read again each time
+  #[cfg(feature = "yaml")]
+  #[tokio::test]
+  async fn test_template_entry_rereads_environment() {
     let mut a = Apprise::new();
     a.add_config_text("version: 1\ntemplate:\n - core1_env_host\nurls:\n - json://${CORE1_ENV_HOST}\n", None, 0).await.unwrap();
-    assert_eq!(a.len(), 1);
-    assert!(hosts(&a).is_empty());
-    assert_eq!(a.pending_templates().len(), 1);
-    // SAFETY: no other test reads or writes this variable.
-    unsafe { std::env::set_var("APPRISE_TEMPLATE_CORE1_ENV_HOST", "env-one.example") };
-    assert_eq!(hosts(&a), vec!["env-one.example"]);
-    assert!(a.pending_templates().is_empty());
-    unsafe { std::env::set_var("APPRISE_TEMPLATE_CORE1_ENV_HOST", "env-two.example") };
-    assert_eq!(hosts(&a), vec!["env-two.example"]);
-    unsafe { std::env::remove_var("APPRISE_TEMPLATE_CORE1_ENV_HOST") };
-    assert!(hosts(&a).is_empty());
+    let [Entry::Template(entry)] = a.entries.as_slice() else { panic!("expected one template") };
+
+    // Inject the lookup so other tests can safely read the process environment.
+    let host = |value: Option<&str>| {
+      let lookup = |key: &str| {
+        assert_eq!(key, "APPRISE_TEMPLATE_CORE1_ENV_HOST");
+        value.map(str::to_owned)
+      };
+      entry.build(&a.config.template_values, &lookup, false).and_then(|svc| svc.url_base()?.host.clone())
+    };
+    assert_eq!(host(None), None);
+    assert_eq!(host(Some("env-one.example")).as_deref(), Some("env-one.example"));
+    assert_eq!(host(Some("env-two.example")).as_deref(), Some("env-two.example"));
+    assert_eq!(host(None), None);
   }
 
   #[cfg(feature = "yaml")]
@@ -832,8 +838,10 @@ mod tests {
         .collect()
     };
     assert_eq!(shown(&a), vec!["unresolved json", "second.example", "unresolved xml"]);
+    assert_eq!(a.pending_templates().len(), 2);
     a.set_template_values([("token".to_string(), "abc".to_string())].into()).unwrap();
     assert_eq!(shown(&a), vec!["first.example (template)", "second.example", "third.example (template)"]);
+    assert!(a.pending_templates().is_empty());
   }
 
   /// The `message` of every JSON notification `server` received, in order.

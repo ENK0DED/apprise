@@ -48,7 +48,7 @@ impl Plivo {
     if let Some(to) = qs("to") {
       entries.extend(parse_phone_no(&[to]));
     }
-    let batch = url.get("batch").map(parse_bool).unwrap_or(false);
+    let batch = url.get("batch").is_some_and(parse_bool);
 
     if !alnum_len(&auth_id, 20, 30) {
       tracing::warn!("An invalid Plivo Auth ID ({}) was specified.", auth_id);
@@ -153,7 +153,7 @@ impl Notify for Plivo {
             "Failed to send {} Plivo notification{}: {}error={}.",
             chunk.len(),
             to,
-            status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+            status.canonical_reason().map_or_default(|r| format!("{r}, ")),
             status.as_u16()
           );
           tracing::debug!("Response Details: {}", resp.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
@@ -196,7 +196,7 @@ mod tests {
       format!("plivo://15551232123?id={}&token={}&from=15551233000&to=15551232000", a25, a40),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -218,7 +218,7 @@ mod tests {
       format!("plivo://{}@{}", a25, "a".repeat(40)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -226,7 +226,7 @@ mod tests {
   fn test_from_url_fields() {
     let a25 = "a".repeat(25);
     let b40 = "b".repeat(40);
-    let obj = plivo(&format!("plivo://{}@{}/15551231234", a25, b40));
+    let obj = plivo(&format!("plivo://{a25}@{b40}/15551231234"));
     assert_eq!(obj.auth_id, a25);
     assert_eq!(obj.auth_token, b40);
     assert_eq!(obj.source, "+15551231234");
@@ -234,19 +234,19 @@ mod tests {
     assert_eq!(obj.targets, vec!["+15551231234"]);
     assert!(!obj.batch);
 
-    let obj = plivo(&format!("plivo://?id={}&token={}&from=15551233000&to=15551232000", a25, b40));
+    let obj = plivo(&format!("plivo://?id={a25}&token={b40}&from=15551233000&to=15551232000"));
     assert_eq!(obj.auth_id, a25);
     assert_eq!(obj.auth_token, b40);
     assert_eq!(obj.source, "+15551233000");
     assert_eq!(obj.targets, vec!["+15551232000"]);
 
     // With ?token=, the host becomes the first target
-    let obj = plivo(&format!("plivo://15551232123?id={}&token={}&from=15551233000&to=15551232000&batch=yes", a25, b40));
+    let obj = plivo(&format!("plivo://15551232123?id={a25}&token={b40}&from=15551233000&to=15551232000&batch=yes"));
     assert_eq!(obj.targets, vec!["+15551232123", "+15551232000"]);
     assert!(obj.batch);
 
     // Targets given but all invalid: nothing to notify
-    assert!(plivo(&format!("plivo://{}@{}/15551232000/abcd", a25, b40)).targets.is_empty());
+    assert!(plivo(&format!("plivo://{a25}@{b40}/15551232000/abcd")).targets.is_empty());
   }
 
   #[test]
@@ -264,7 +264,7 @@ mod tests {
     let server = MockServer::start().await;
     for dst in ["+15551231111", "+15551232222"] {
       Mock::given(method("POST"))
-        .and(path(format!("/v1/Account/{}/Message/", a25)))
+        .and(path(format!("/v1/Account/{a25}/Message/")))
         .and(header("Content-Type", "application/json"))
         .and(header("Authorization", "Basic YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYTpiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJiYmJi"))
         .and(body_json(json!({"src": "+15551230000", "dst": dst, "text": "title\r\nbody"})))
@@ -273,7 +273,7 @@ mod tests {
         .mount(&server)
         .await;
     }
-    let svc = from_url(&format!("plivo://{}@{}/15551230000/15551231111/15551232222", a25, b40)).unwrap();
+    let svc = from_url(&format!("plivo://{a25}@{b40}/15551230000/15551231111/15551232222")).unwrap();
     let ctx = NotifyContext { body: "title\r\nbody".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -327,7 +327,7 @@ mod tests {
   async fn test_retry_skips_delivered_targets() {
     let a25 = "a".repeat(25);
     let server = MockServer::start().await;
-    let messages = format!("/v1/Account/{}/Message/", a25);
+    let messages = format!("/v1/Account/{a25}/Message/");
     // The second number fails once; the retry only sends to it again.
     Mock::given(method("POST"))
       .and(path(messages.as_str()))

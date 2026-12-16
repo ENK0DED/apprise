@@ -65,7 +65,7 @@ impl Brevo {
 
     // A YAML `from_email:` replaces the sender the URL gives (upstream
     // passes it to the constructor)
-    let from = url.kwarg("from_email").map_or_else(|| format!("{}@{}", from_user, host), str::to_string);
+    let from = url.kwarg("from_email").map_or_else(|| format!("{from_user}@{host}"), str::to_string);
     let Some(sender) = is_email(&from) else {
       tracing::warn!("Invalid ~From~ email specified: {}", from);
       return None;
@@ -102,7 +102,7 @@ impl Brevo {
         .collect()
     };
 
-    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map(|v| parse_list(&[v])).unwrap_or_default();
+    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map_or_default(|v| parse_list(&[v]));
     let cc = unique_addresses(&list("cc"), "Carbon Copy ");
     let bcc = unique_addresses(&list("bcc"), "Blind Carbon Copy ");
 
@@ -133,9 +133,9 @@ impl Brevo {
 /// The name Brevo receives for an attachment: Brevo decides what it accepts
 /// from the file extension alone, so anything else gets `.txt` appended.
 fn safe_attachment_name(name: &str, no: usize) -> String {
-  let raw = if name.is_empty() { format!("file{:03}.txt", no) } else { name.to_string() };
+  let raw = if name.is_empty() { format!("file{no:03}.txt") } else { name.to_string() };
   let valid = py_extension(&raw).is_some_and(|ext| BREVO_VALID_EXTENSIONS.contains(&ext.to_lowercase().as_str()));
-  if valid { raw } else { format!("{}.txt", raw) }
+  if valid { raw } else { format!("{raw}.txt") }
 }
 
 /// The extension Python's `os.path.splitext()` finds, without its dot. A
@@ -295,7 +295,7 @@ mod tests {
   use wiremock::{Mock, MockServer, ResponseTemplate};
 
   fn parse(url: &str) -> Brevo {
-    Brevo::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Brevo::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn ctx(title: &str, body: &str) -> NotifyContext {
@@ -320,7 +320,7 @@ mod tests {
       // The host must be a valid hostname
       "brevo://abcd:user@exa%20mple.com",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -339,7 +339,7 @@ mod tests {
       // Periods are allowed in the API key
       "brevo://xkeysib-a.b_c:user@example.com",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -520,7 +520,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v3/smtp/email")).respond_with(ResponseTemplate::new(status)).mount(&server).await;
       let svc = from_url("brevo://abcd:user@example.ca/newuser@example.ca").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {status}");
     }
   }
 

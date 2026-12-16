@@ -117,15 +117,15 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
-      format!("stackfield://{}", TOKEN),
-      format!("stackfield://?token={}", TOKEN),
+      format!("stackfield://{TOKEN}"),
+      format!("stackfield://?token={TOKEN}"),
       format!("stackfield://{}", TOKEN.to_uppercase()),
-      format!("https://www.stackfield.com/apiwh/{}", TOKEN),
-      format!("https://stackfield.com/apiwh/{}", TOKEN),
-      format!("http://www.stackfield.com/apiwh/{}/", TOKEN),
-      format!("https://www.stackfield.com/apiwh/{}?tag=a", TOKEN),
+      format!("https://www.stackfield.com/apiwh/{TOKEN}"),
+      format!("https://stackfield.com/apiwh/{TOKEN}"),
+      format!("http://www.stackfield.com/apiwh/{TOKEN}/"),
+      format!("https://www.stackfield.com/apiwh/{TOKEN}?tag=a"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -140,26 +140,26 @@ mod tests {
       "https://www.stackfield.com/apiwh/not-a-valid-uuid",
       "https://example.com/webhook/12345",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_token_sources() {
-    assert_eq!(parse(&format!("stackfield://{}", TOKEN)).unwrap().token, TOKEN);
-    assert_eq!(parse(&format!("stackfield://?token={}", TOKEN)).unwrap().token, TOKEN);
+    assert_eq!(parse(&format!("stackfield://{TOKEN}")).unwrap().token, TOKEN);
+    assert_eq!(parse(&format!("stackfield://?token={TOKEN}")).unwrap().token, TOKEN);
     // ?token= wins over the host
     let other = "abcdef01-2345-6789-abcd-ef0123456789";
-    assert_eq!(parse(&format!("stackfield://{}?token={}", TOKEN, other)).unwrap().token, other);
+    assert_eq!(parse(&format!("stackfield://{TOKEN}?token={other}")).unwrap().token, other);
     // Native URLs keep the token and their query arguments
-    let obj = parse(&format!("https://www.stackfield.com/apiwh/{}?tag=x", TOKEN)).unwrap();
+    let obj = parse(&format!("https://www.stackfield.com/apiwh/{TOKEN}?tag=x")).unwrap();
     assert_eq!(obj.token, TOKEN);
     assert_eq!(obj.tags, vec!["x"]);
   }
 
   #[test]
   fn test_service_attributes() {
-    let svc = from_url(&format!("stackfield://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("stackfield://{TOKEN}")).unwrap();
     assert_eq!(svc.body_maxlen(), 4000);
     assert_eq!(svc.title_maxlen(), 0);
     assert_eq!(svc.request_rate_per_sec(), 1.0);
@@ -171,7 +171,7 @@ mod tests {
   async fn test_send_payload() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/apiwh/{}", TOKEN)))
+      .and(path(format!("/apiwh/{TOKEN}")))
       .and(header("User-Agent", APP_ID))
       .and(header("Content-Type", "application/json"))
       .and(body_json(json!({ "Title": "T\r\nB" })))
@@ -180,7 +180,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("stackfield://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("stackfield://{TOKEN}")).unwrap();
     let ctx = NotifyContext { body: "T\r\nB".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -189,16 +189,16 @@ mod tests {
   async fn test_send_failures() {
     for status in [500u16, 999, 204] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path(format!("/apiwh/{}", TOKEN))).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("stackfield://{}", TOKEN)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/apiwh/{TOKEN}"))).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
+      let svc = from_url(&format!("stackfield://{TOKEN}")).unwrap();
       let ctx = NotifyContext { body: "B".into(), ..Default::default() };
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
   }
 
   #[tokio::test]
   async fn test_send_connection_error() {
-    let svc = from_url(&format!("stackfield://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("stackfield://{TOKEN}")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx)).await.unwrap());
   }

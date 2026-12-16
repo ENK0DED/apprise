@@ -96,13 +96,13 @@ impl MacOSX {
     if let Some(version) = self.version {
       return version;
     }
-    if let Some(version) = *self.detected.lock().unwrap_or_else(|e| e.into_inner()) {
+    if let Some(version) = *self.detected.lock().unwrap_or_else(std::sync::PoisonError::into_inner) {
       return version;
     }
     let path = path.to_path_buf();
     let limit = self.probe_timeout;
     let version = tokio::task::spawn_blocking(move || probe_version(&path, limit)).await.unwrap_or(DEFAULT_VERSION);
-    *self.detected.lock().unwrap_or_else(|e| e.into_inner()) = Some(version);
+    *self.detected.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(version);
     version
   }
 
@@ -190,7 +190,7 @@ impl Notify for MacOSX {
       let reason = exit_reason(output.status.code());
       tracing::warn!("Failed to send MacOSX notification: {}", reason);
       tracing::debug!("MacOSX Response: {}", String::from_utf8_lossy(&output.stderr).trim());
-      return Err(NotifyError::Other(format!("MacOSX: {}", reason)));
+      return Err(NotifyError::Other(format!("MacOSX: {reason}")));
     }
     tracing::info!("Sent MacOSX notification.");
     Ok(true)
@@ -200,7 +200,7 @@ impl Notify for MacOSX {
 /// A leading backslash stops terminal-notifier from reading a value as
 /// structured data; it removes the backslash again.
 fn escape(value: &str) -> String {
-  format!("\\{}", value)
+  format!("\\{value}")
 }
 
 /// What terminal-notifier's exit code means (version 3 added 2 through 6).
@@ -212,7 +212,7 @@ fn exit_reason(code: Option<i32>) -> String {
     Some(4) => "Could not reach the notification service; is a user logged in?".into(),
     Some(5) => "The notification service refused the request.".into(),
     Some(6) => "Timed out waiting for a response.".into(),
-    Some(code) => format!("terminal-notifier returned {}.", code),
+    Some(code) => format!("terminal-notifier returned {code}."),
     None => "terminal-notifier was stopped by a signal.".into(),
   }
 }
@@ -350,8 +350,7 @@ mod tests {
 
     fn write(&self, version_output: &str, then: &str) {
       self.write_raw(&format!(
-        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then\n  printf '%s' '{}'\n  exit 0\nfi\nprintf '%s\\0' \"$@\" > \"$0.args\"\n{}\n",
-        version_output, then
+        "#!/bin/sh\nif [ \"$1\" = \"-version\" ]; then\n  printf '%s' '{version_output}'\n  exit 0\nfi\nprintf '%s\\0' \"$@\" > \"$0.args\"\n{then}\n"
       ));
     }
 
@@ -396,10 +395,10 @@ mod tests {
       "macosx://_/?version=2",
       "macosx://_/?version=3&sender=me",
     ] {
-      assert!(parse(url).is_some(), "should load: {}", url);
+      assert!(parse(url).is_some(), "should load: {url}");
     }
     for url in ["macosx://_/?version=99", "macosx://_/?version=abc", "macosx://_/?version=3.0"] {
-      assert!(parse(url).is_none(), "should not load: {}", url);
+      assert!(parse(url).is_none(), "should not load: {url}");
     }
     let m = parse("macosx://_/?click=http://google.com&sound=default&sender=me&image=no").unwrap();
     assert_eq!(m.click.as_deref(), Some("http://google.com"));
@@ -441,7 +440,7 @@ mod tests {
 
     for (output, expected) in [("terminal-notifier 4.0.0.", 3), ("", 3)] {
       tn.write(output, "exit 0");
-      assert_eq!(tn.notifier("macosx://").tn_version(&tn.path()).await, expected, "{}", output);
+      assert_eq!(tn.notifier("macosx://").tn_version(&tn.path()).await, expected, "{output}");
     }
 
     // A version reported alongside a non-zero exit is not trusted
@@ -504,8 +503,8 @@ mod tests {
   #[tokio::test]
   async fn test_failures() {
     for code in [1, 2, 3, 4, 5, 6, 99] {
-      let tn = Surrogate::new("terminal-notifier 3.1.0.", &format!("echo 'Notifications are not allowed' >&2\nexit {}", code));
-      assert!(tn.notifier("macosx://").send(&ctx("title", "body")).await.is_err(), "exit {}", code);
+      let tn = Surrogate::new("terminal-notifier 3.1.0.", &format!("echo 'Notifications are not allowed' >&2\nexit {code}"));
+      assert!(tn.notifier("macosx://").send(&ctx("title", "body")).await.is_err(), "exit {code}");
     }
     assert!(exit_reason(Some(3)).contains("-diagnose"));
 

@@ -64,7 +64,7 @@ impl Twist {
 
     // A YAML `email:` replaces the account the URL gives (upstream passes
     // it to the constructor)
-    let email = url.kwarg("email").map_or_else(|| format!("{}@{}", user, host), str::to_string);
+    let email = url.kwarg("email").map_or_else(|| format!("{user}@{host}"), str::to_string);
     let Some(email) = is_email(&email).map(|e| e.full_email) else {
       tracing::warn!("The Twist Auth email specified ({}) is invalid.", email);
       return None;
@@ -122,7 +122,7 @@ impl Twist {
       tracing::debug!("Twist POST URL: {} (cert_verify={})", url, self.verify_certificate);
       let mut builder = client.post(&url).header("User-Agent", APP_ID).header("Content-Type", "application/x-www-form-urlencoded; charset=utf-8");
       if let Some(token) = &state.token {
-        builder = builder.header("Authorization", format!("Bearer {}", token));
+        builder = builder.header("Authorization", format!("Bearer {token}"));
       }
       if let Some(body) = &body {
         builder = builder.body(body.clone());
@@ -137,7 +137,7 @@ impl Twist {
         }
       };
       let status = r.status();
-      let raw = r.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+      let raw = r.bytes().await.map_or_default(|b| b.to_vec());
       let content = serde_json::from_slice::<Value>(&raw).unwrap_or_else(|_| {
         tracing::debug!("Failed to parse Twist JSON response; body: {}", String::from_utf8_lossy(&raw[..raw.len().min(2000)]));
         json!({})
@@ -232,10 +232,10 @@ impl Twist {
       if let Some(wid) = workspace_id
         && let Some(cid) = state.channels_by_workspace.get(&wid).and_then(|c| c.get(&channel))
       {
-        state.channel_ids.insert(format!("{}:{}", wid, cid));
+        state.channel_ids.insert(format!("{wid}:{cid}"));
         continue;
       }
-      tracing::warn!("The Channel #{} was not found{}.", channel, workspace.map(|w| format!(" with Team {}", w)).unwrap_or_default());
+      tracing::warn!("The Channel #{} was not found{}.", channel, workspace.map_or_default(|w| format!(" with Team {w}")));
       has_error = true;
     }
     !has_error
@@ -315,7 +315,7 @@ fn channel_id_parts(s: &str) -> Option<(Option<&str>, &str)> {
 
 /// Match `^#?(?P<name>(([A-Za-z0-9_-]+):)?([^\s]{1,64}))$`, returning `name`.
 fn channel_name(s: &str) -> Option<&str> {
-  let name = s.strip_prefix('#').unwrap_or(s);
+  let name = s.trim_prefix('#');
   if name.is_empty() || name.chars().any(char::is_whitespace) {
     return None;
   }
@@ -382,14 +382,14 @@ mod tests {
       "twist://password:user@example.com?to=%23channel",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["twist://", "twist://:@/", "twist://user@example.com/", "twist://example.com"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

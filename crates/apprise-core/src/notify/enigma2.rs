@@ -57,9 +57,9 @@ impl Enigma2 {
 
   fn api_url(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let path = self.fullpath.trim_end_matches('/');
-    let path = if path.is_empty() { String::new() } else { format!("/{}", path) };
+    let path = if path.is_empty() { String::new() } else { format!("/{path}") };
     format!("{}://{}{}{}/api/message", schema, self.host, port_str, path)
   }
 }
@@ -168,14 +168,14 @@ mod tests {
       "enigma2://user:pass@localhost:8083",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["enigma2://:@/", "enigma2://", "enigma2s://"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

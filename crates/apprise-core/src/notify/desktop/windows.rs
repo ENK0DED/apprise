@@ -81,7 +81,7 @@ impl Notify for Windows {
         Err(e) => {
           tracing::warn!("Failed to send Windows notification.");
           tracing::debug!("Windows Exception: {}", e);
-          Err(NotifyError::Other(format!("Windows: {}", e)))
+          Err(NotifyError::Other(format!("Windows: {e}")))
         }
       }
     }
@@ -124,7 +124,8 @@ mod balloon {
 
   unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if msg == WM_DESTROY {
-      // Take our icon off the taskbar with the window
+      // SAFETY: Windows supplied a valid window handle for this callback.
+      // The zero-initialized data identifies our icon by that handle and ID 0.
       unsafe {
         let mut nid: NOTIFYICONDATAW = std::mem::zeroed();
         nid.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -134,12 +135,16 @@ mod balloon {
       }
       return 0;
     }
+    // SAFETY: Forward the original callback arguments unchanged.
     unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
   }
 
   pub(super) fn show(title: &str, body: &str, icon: Option<IconSource>, duration: Duration) -> Result<(), String> {
     let class_name = wide("AppriseTaskbar");
     let window_name = wide("Taskbar");
+    // SAFETY: The UTF-16 strings are NUL-terminated and the buffers live through
+    // their Win32 calls. The window is destroyed on this thread before the
+    // class is unregistered, and only an icon we loaded ourselves is freed.
     unsafe {
       let hinstance = GetModuleHandleW(std::ptr::null());
       let mut class: WNDCLASSW = std::mem::zeroed();
@@ -167,7 +172,7 @@ mod balloon {
       if hwnd.is_null() {
         let error = GetLastError();
         UnregisterClassW(class_name.as_ptr(), hinstance);
-        return Err(format!("could not create the window ({})", error));
+        return Err(format!("could not create the window ({error})"));
       }
 
       // Our icon, or the stock application icon
@@ -239,7 +244,7 @@ mod tests {
     assert_eq!(parse("windows://_/?duration=20").duration, Duration::from_secs(20));
     // Anything but a positive whole number keeps the default
     for value in ["0", "-5", "5.5", "invalid", ""] {
-      assert_eq!(parse(&format!("windows://?duration={}", value)).duration, Duration::from_secs(12), "{}", value);
+      assert_eq!(parse(&format!("windows://?duration={value}")).duration, Duration::from_secs(12), "{value}");
     }
   }
 

@@ -80,7 +80,7 @@ impl ServiceOptions {
     if let Some(v) = url.get("tz") {
       // Upstream raises for a zone it cannot find, an empty one included
       if crate::utils::time::zoneinfo(v).is_none() {
-        return Err(format!("An invalid notification timezone ({}) was specified.", v));
+        return Err(format!("An invalid notification timezone ({v}) was specified."));
       }
       opts.tz = Some(v.trim().to_string());
     }
@@ -90,7 +90,7 @@ impl ServiceOptions {
 
     if let Some(v) = url.get("retry") {
       match v.trim().parse::<i64>() {
-        Ok(n) if n < 0 => return Err(format!("Service retry count must be >= 0; got {}", v)),
+        Ok(n) if n < 0 => return Err(format!("Service retry count must be >= 0; got {v}")),
         Ok(n) => opts.retry = Some((n as u64).min(MAX_SERVICE_RETRY as u64) as u32),
         Err(_) => tracing::warn!("Invalid retry value specified ({}); using default", v),
       }
@@ -98,7 +98,7 @@ impl ServiceOptions {
 
     if let Some(v) = url.get("wait") {
       match v.trim().parse::<f64>() {
-        Ok(n) if !n.is_finite() || n < 0.0 => return Err(format!("Service retry wait must be >= 0; got {}", v)),
+        Ok(n) if !n.is_finite() || n < 0.0 => return Err(format!("Service retry wait must be >= 0; got {v}")),
         Ok(n) => opts.wait = Some(n.min(MAX_SERVICE_WAIT)),
         Err(_) => tracing::warn!("Invalid wait value specified ({}); using default", v),
       }
@@ -357,7 +357,7 @@ mod tests {
       true
     }
     fn dialect_convert(&self, body: &str, _body_format: &NotifyFormat) -> String {
-      format!("<{}>", body)
+      format!("<{body}>")
     }
     fn has_dialect(&self) -> bool {
       true

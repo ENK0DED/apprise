@@ -45,7 +45,7 @@ impl OneBot {
     for target in parse_list(&entries) {
       let (is_group, id) = match target.strip_prefix('#') {
         Some(id) => (true, id),
-        None => (false, target.strip_prefix('@').unwrap_or(&target)),
+        None => (false, target.trim_prefix('@')),
       };
       if id.is_empty() || id.len() > 19 || !id.bytes().all(|b| b.is_ascii_digit()) {
         tracing::warn!("Dropped invalid OneBot target ({}) specified.", target);
@@ -94,13 +94,13 @@ impl OneBot {
   /// Run one OneBot action and report whether it succeeded.
   async fn post(&self, client: &reqwest::Client, action: &str, payload: &Value) -> bool {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/{}", schema, self.host, port, action);
     tracing::debug!("OneBot POST URL: {} (cert_verify={})", url, self.verify_certificate);
 
     let mut req = client.post(&url).header("User-Agent", APP_ID).header("Content-Type", "application/json").body(payload.to_string());
     if let Some(token) = &self.token {
-      req = req.header("Authorization", format!("Bearer {}", token));
+      req = req.header("Authorization", format!("Bearer {token}"));
     }
     crate::notify::throttle().await;
     let resp = match req.send().await {
@@ -188,7 +188,7 @@ impl Notify for OneBot {
     // A retry skips the messages a target already accepted
     if !ctx.body.is_empty() {
       for (i, (action, field, id)) in targets.iter().enumerate() {
-        let key = format!("{}:{}", field, id);
+        let key = format!("{field}:{id}");
         if crate::delivery::is_delivered(&key, false) {
           continue;
         }
@@ -280,14 +280,14 @@ mod tests {
       "onebots://localhost:5700/?to=12345,%2367890&token=mytoken",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["onebot://", "onebot://:@/"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -371,7 +371,7 @@ mod tests {
         .mount(&server)
         .await;
       let svc = from_url(&format!("onebot://{}/@111", addr(&server))).unwrap();
-      assert!(!svc.send(&NotifyContext { body: "hello".into(), ..Default::default() }).await.unwrap(), "reply {}", reply);
+      assert!(!svc.send(&NotifyContext { body: "hello".into(), ..Default::default() }).await.unwrap(), "reply {reply}");
     }
 
     // Async replies (retcode 1) and unreadable replies are successes
@@ -379,14 +379,14 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/send_private_msg")).respond_with(ResponseTemplate::new(200).set_body_string(reply)).expect(1).mount(&server).await;
       let svc = from_url(&format!("onebot://{}/@111", addr(&server))).unwrap();
-      assert!(svc.send(&NotifyContext { body: "hello".into(), ..Default::default() }).await.unwrap(), "reply {}", reply);
+      assert!(svc.send(&NotifyContext { body: "hello".into(), ..Default::default() }).await.unwrap(), "reply {reply}");
     }
 
     for code in [400u16, 401, 403, 404, 406, 500] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/send_private_msg")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
       let svc = from_url(&format!("onebot://{}/@111", addr(&server))).unwrap();
-      assert!(!svc.send(&NotifyContext { body: "hello".into(), ..Default::default() }).await.unwrap(), "code {}", code);
+      assert!(!svc.send(&NotifyContext { body: "hello".into(), ..Default::default() }).await.unwrap(), "code {code}");
     }
   }
 

@@ -68,7 +68,7 @@ impl Notify for PushJet {
     0.0
   }
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
-    let url = format!("{}://{}{}/message/", if self.secure { "https" } else { "http" }, self.host, self.port.map(|p| format!(":{}", p)).unwrap_or_default());
+    let url = format!("{}://{}{}/message/", if self.secure { "https" } else { "http" }, self.host, self.port.map_or_default(|p| format!(":{p}")));
     // Upstream posts JSON under a form content type
     let payload = json!({ "message": ctx.body, "title": ctx.title, "link": null, "level": null });
     let client = build_client(self.verify_certificate)?;
@@ -105,13 +105,13 @@ mod tests {
   #[test]
   fn test_urls() {
     let a = "a".repeat(32);
-    for url in [format!("pjet://user:pass@localhost/{}", a), format!("pjets://localhost/{}", a), format!("pjet://localhost:8080/?secret={}", a)] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+    for url in [format!("pjet://user:pass@localhost/{a}"), format!("pjets://localhost/{a}"), format!("pjet://localhost:8080/?secret={a}")] {
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
     for url in
       ["pjet://".to_string(), "pjets://".to_string(), "pjet://:@/".to_string(), "pjet://localhost".to_string(), "pjet://localhost/%20?secret=%20".to_string()]
     {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 

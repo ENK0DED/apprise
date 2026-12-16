@@ -433,7 +433,7 @@ fn test_store_files_are_owner_only() {
       if entry.file_type().unwrap().is_dir() { dirs.push(entry.path()) } else { files.push(entry.path()) }
     }
   }
-  assert!(files.len() >= 2, "{:?}", files);
+  assert!(files.len() >= 2, "{files:?}");
   for file in files {
     let mode = std::fs::metadata(&file).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode, 0o600, "{}", file.display());

@@ -78,9 +78,9 @@ impl Resend {
       }
       list
     };
-    let cc = collect(qsd("cc").map(|v| parse_list(&[v])).unwrap_or_default(), "Carbon Copy", true);
-    let bcc = collect(qsd("bcc").map(|v| parse_list(&[v])).unwrap_or_default(), "Blind Carbon Copy", false);
-    let reply_to = collect(qsd("reply").map(|v| vec![v.to_string()]).unwrap_or_default(), "Reply To", true);
+    let cc = collect(qsd("cc").map_or_default(|v| parse_list(&[v])), "Carbon Copy", true);
+    let bcc = collect(qsd("bcc").map_or_default(|v| parse_list(&[v])), "Blind Carbon Copy", false);
+    let reply_to = collect(qsd("reply").map_or_default(|v| vec![v.to_string()]), "Reply To", true);
 
     Some(Self {
       apikey,
@@ -235,7 +235,7 @@ mod tests {
   use wiremock::{Mock, MockServer, ResponseTemplate};
 
   fn parse(url: &str) -> Resend {
-    Resend::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Resend::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   async fn mock(status: u16) -> MockServer {
@@ -268,14 +268,14 @@ mod tests {
       "resend://abcd:user@example.com/newuser9@example.com?to=l2g@nuxref.com",
       "resend://abcd:user@example.ca/newuser0@example.ca",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["resend://", "resend://:@/", "resend://abcd", "resend://abcd@host", "resend://invalid-api-key+*-d:user@example.com"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -380,7 +380,7 @@ mod tests {
     for status in [500u16, 999, 403] {
       let server = mock(status).await;
       let svc = from_url("resend://abcd:user@example.ca/newuser0@example.ca").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {status}");
     }
     let server = mock(200).await;
     let svc = from_url("resend://abcd:user@example.com/bad").unwrap();

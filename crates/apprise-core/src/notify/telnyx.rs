@@ -186,7 +186,7 @@ mod tests {
       // Invalid source number
       &format!("telnyx://{}:{}@{}", "u".repeat(10), "p".repeat(10), "3".repeat(5)),
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -201,7 +201,7 @@ mod tests {
       format!("telnyx://?key={}&from={}&to={}", "b".repeat(10), "5".repeat(11), "7".repeat(13)),
       format!("telnyx://{}@{}?profile=abcd-1234", "d".repeat(10), "5".repeat(11)),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -293,7 +293,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v2/messages")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let svc = from_url(&format!("telnyx://{}@{}", "b".repeat(10), "5".repeat(11))).unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "status {status}");
     }
 
     // A failure for one target still notifies the rest

@@ -159,7 +159,7 @@ pub fn header_encode(value: &str) -> String {
     match b {
       b' ' => out.push('_'),
       b'-' | b'!' | b'*' | b'+' | b'/' | b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' => out.push(b as char),
-      _ => out.push_str(&format!("={:02X}", b)),
+      _ => out.push_str(&format!("={b:02X}")),
     }
   }
   out.push_str("?=");
@@ -173,7 +173,7 @@ pub fn formataddr(name: Option<&str>, address: &str) -> String {
     return format!("{} <{}>", header_encode(name), address);
   }
   let escaped = name.replace('\\', "\\\\").replace('"', "\\\"");
-  if name.chars().any(|c| "[]\\()<>@,:;\".".contains(c)) { format!("\"{}\" <{}>", escaped, address) } else { format!("{} <{}>", escaped, address) }
+  if name.chars().any(|c| "[]\\()<>@,:;\".".contains(c)) { format!("\"{escaped}\" <{address}>") } else { format!("{escaped} <{address}>") }
 }
 
 #[cfg(test)]
@@ -228,7 +228,7 @@ mod tests {
       ("garbage%", &["garbage%"]),
     ];
     for (input, expected) in cases {
-      assert_eq!(parse_emails(input), expected.iter().map(|s| s.to_string()).collect::<Vec<_>>(), "input: {}", input);
+      assert_eq!(parse_emails(input), expected.iter().map(ToString::to_string).collect::<Vec<_>>(), "input: {input}");
     }
     assert!(parse_emails("").is_empty());
   }
@@ -245,11 +245,11 @@ mod tests {
       ("=?utf-8?q?J=C3=B6rg?= <a@b.com>", "=?utf-8?q?J=C3=B6rg?=", "a@b.com"),
     ];
     for (input, name, full) in cases {
-      let e = is_email(input).unwrap_or_else(|| panic!("should parse: {}", input));
-      assert_eq!((e.name.as_str(), e.full_email.as_str()), (*name, *full), "input: {}", input);
+      let e = is_email(input).unwrap_or_else(|| panic!("should parse: {input}"));
+      assert_eq!((e.name.as_str(), e.full_email.as_str()), (*name, *full), "input: {input}");
     }
     for bad in ["g@r", "i@v", "\"\\\"Frodo\\\"\" <a@b.com>"] {
-      assert!(is_email(bad).is_none(), "should not parse: {}", bad);
+      assert!(is_email(bad).is_none(), "should not parse: {bad}");
     }
   }
 

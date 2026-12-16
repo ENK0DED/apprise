@@ -96,7 +96,7 @@ impl BurstSms {
       source,
       country,
       validity,
-      batch: url.get("batch").filter(|b| !b.is_empty()).map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").filter(|b| !b.is_empty()).is_some_and(parse_bool),
       targets,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -225,7 +225,7 @@ mod tests {
       format!("burstsms://{}:ab_cd@{}/{}", a, s, t),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -243,7 +243,7 @@ mod tests {
       format!("burstsms://{}:{}@{}/{}", a, b, "6".repeat(11), "7".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -290,7 +290,7 @@ mod tests {
         .and(header("Authorization", "Basic YXBpa2V5MTIzOnNlY3JldDQ1Ng=="))
         .and(header("Accept", "application/json"))
         .and(header("Content-Type", "application/x-www-form-urlencoded"))
-        .and(body_string(format!("countrycode=us&message=title%0D%0Abody&from=Acme&to={}", to)))
+        .and(body_string(format!("countrycode=us&message=title%0D%0Abody&from=Acme&to={to}")))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)

@@ -96,7 +96,7 @@ impl Parsed {
 
   /// Every string given for `id`.
   pub fn strs(&self, id: &str) -> Vec<String> {
-    self.values.get(id).map(|vs| vs.iter().filter_map(|v| if let Value::Str(s) = v { Some(s.clone()) } else { None }).collect()).unwrap_or_default()
+    self.values.get(id).map_or_default(|vs| vs.iter().filter_map(|v| if let Value::Str(s) = v { Some(s.clone()) } else { None }).collect())
   }
 
   pub fn int(&self, id: &str) -> Option<i64> {
@@ -245,7 +245,7 @@ fn bad_value(spec: &OptSpec, value: &str, what: &str) -> ArgError {
 /// Python `int()`: surrounding whitespace, a sign, `_` between digits.
 pub(crate) fn parse_int(value: &str) -> Option<i64> {
   let v = value.trim();
-  let digits = v.strip_prefix(['+', '-']).unwrap_or(v);
+  let digits = v.trim_prefix(['+', '-']);
   if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
     return None;
   }
@@ -320,7 +320,7 @@ mod tests {
   use super::*;
 
   fn p(args: &[&str]) -> Result<Parsed, ArgError> {
-    parse(&args.iter().map(|s| s.to_string()).collect::<Vec<_>>())
+    parse(&args.iter().map(ToString::to_string).collect::<Vec<_>>())
   }
 
   #[test]

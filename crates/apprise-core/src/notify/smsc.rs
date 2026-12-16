@@ -167,7 +167,7 @@ impl Notify for Smsc {
       }
       form = form.text("mms", "1");
       for (idx, attachment) in ctx.attachments.iter().enumerate() {
-        form = form.part(format!("mes{}", idx), attachment_part(attachment));
+        form = form.part(format!("mes{idx}"), attachment_part(attachment));
       }
       client.post(&url).header("User-Agent", APP_ID).multipart(form)
     } else {
@@ -234,7 +234,7 @@ mod tests {
       "smsc://:password@+71234567890",
       // Whitespace-only sender
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -324,8 +324,8 @@ mod tests {
     let mut last = 0;
     for name in ["\"login\"", "\"psw\"", "\"phones\"", "\"fmt\"", "\"mes\"", "\"mms\"", "\"mes0\"; filename=\"pixel.png\"", "\"mes1\"; filename=\"notes.txt\""]
     {
-      let pos = body.find(&format!("name={}", name)).unwrap_or_else(|| panic!("missing part {} in {}", name, body));
-      assert!(pos > last, "part {} out of order", name);
+      let pos = body.find(&format!("name={name}")).unwrap_or_else(|| panic!("missing part {name} in {body}"));
+      assert!(pos > last, "part {name} out of order");
       last = pos;
     }
     assert!(body.contains("name=\"fmt\"\r\n\r\n3\r\n"));
@@ -359,7 +359,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/sys/send.php")).respond_with(ResponseTemplate::new(200).set_body_string(body)).expect(1).mount(&server).await;
       let svc = from_url("smsc://login:password@+71234567890").unwrap();
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("Hello"))).await.unwrap(), "body {}", body);
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("Hello"))).await.unwrap(), "body {body}");
     }
 
     // MMS errors
@@ -381,6 +381,6 @@ mod tests {
   fn test_blank_option_value_loads() {
     // Upstream trims query values, so a whitespace-only value counts as unset.
     let url = "smsc://login:password@+71234567890?sender=%20%20";
-    assert!(crate::notify::registry::from_url(url).is_some(), "Should parse: {}", url);
+    assert!(crate::notify::registry::from_url(url).is_some(), "Should parse: {url}");
   }
 }

@@ -51,7 +51,7 @@ fn is_credential(value: &str) -> bool {
 /// underscores between them, surrounding whitespace ignored.
 fn py_int(value: &str) -> Option<i64> {
   let s = value.trim();
-  let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+  let digits = s.trim_prefix(['+', '-']);
   if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") {
     return None;
   }
@@ -142,7 +142,7 @@ impl SendPulse {
     if let Some(user) = url.user.as_deref() {
       if !host.is_empty() {
         let local = user.split(|c: char| c == '@' || c.is_whitespace()).next().unwrap_or_default();
-        from_email = format!("{}@{}", local, host);
+        from_email = format!("{local}@{host}");
       } else if let Some(e) = is_email(user) {
         // Upstream keeps the raw ?user= text (`Name<user@domain>`) as the
         // address here; apprise-go uses the parsed address and so do we
@@ -204,7 +204,7 @@ impl SendPulse {
 
     let mut collect = |key: &str, kind: &str| {
       let mut list: Vec<String> = Vec::new();
-      for recipient in url.get(key).filter(|v| !v.is_empty()).map(parse_emails).unwrap_or_default() {
+      for recipient in url.get(key).filter(|v| !v.is_empty()).map_or_default(parse_emails) {
         match is_email(&recipient) {
           Some(e) => {
             if let Some(name) = e.display_name() {
@@ -277,7 +277,7 @@ impl SendPulse {
 
     let mut request = client.post(url).header("User-Agent", APP_ID).header("Content-Type", "application/json");
     if let Some(token) = token {
-      request = request.header("Authorization", format!("Bearer {}", token));
+      request = request.header("Authorization", format!("Bearer {token}"));
     }
 
     throttle().await;
@@ -465,7 +465,7 @@ mod tests {
   const EMAILS: &str = "/smtp/emails";
 
   fn parse(url: &str) -> SendPulse {
-    SendPulse::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    SendPulse::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn ctx(title: &str, body: &str) -> NotifyContext {
@@ -508,7 +508,7 @@ mod tests {
       "sendpulse://?id=ci&secret=cs&user=chris",
       "sendpulse://user@example.com/client+id/cs/",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -537,7 +537,7 @@ mod tests {
       "sendpulse://user@example.com/client_id/cs9/chris@example.com/chris2@example.com/Test<test@test.com>",
       "sendpulse://user@example.com/client_id/cs16/?template=1234&+sub=value&+sub2=value2",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

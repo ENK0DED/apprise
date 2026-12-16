@@ -285,7 +285,7 @@ impl Notify for Bark {
       return Ok(false);
     }
 
-    let url = format!("{}://{}{}/push", if self.secure { "https" } else { "http" }, self.host, self.port.map(|p| format!(":{}", p)).unwrap_or_default());
+    let url = format!("{}://{}{}/push", if self.secure { "https" } else { "http" }, self.host, self.port.map_or_default(|p| format!(":{p}")));
     let params = self.parameters(ctx);
     let client = build_client(self.verify_certificate)?;
     let mut has_error = false;
@@ -406,7 +406,7 @@ mod tests {
       "bark://localhost/device_key/?key=0123456789abcdef0123456789abcdef",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -421,7 +421,7 @@ mod tests {
       "bark://localhost/device_key/?key=%C3%A9123456789abcde",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -568,7 +568,7 @@ mod tests {
     for key in ["0123456789abcdef", "0123456789abcdef01234567", "0123456789abcdef0123456789abcde+"] {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/push")).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
-      let svc = from_url(&mock_url(&server, &format!("k1/k2?icon=http://i/x.png&key={}", key))).unwrap();
+      let svc = from_url(&mock_url(&server, &format!("k1/k2?icon=http://i/x.png&key={key}"))).unwrap();
       let ctx = NotifyContext { title: "Secret".into(), body: "B ü".into(), ..Default::default() };
       assert!(svc.send(&ctx).await.unwrap());
 
@@ -635,7 +635,7 @@ mod tests {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/push")).respond_with(ResponseTemplate::new(status)).expect(2).mount(&server).await;
       let svc = from_url(&mock_url(&server, "a/b")).unwrap();
-      assert!(!svc.send(&ctx).await.unwrap(), "status {}", status);
+      assert!(!svc.send(&ctx).await.unwrap(), "status {status}");
     }
   }
 

@@ -70,7 +70,7 @@ impl Mailgun {
       (None, None) => None,
     };
     let mut from_name = SenderName::AppId;
-    let mut from_email = format!("{}@{}", user, domain);
+    let mut from_email = format!("{user}@{domain}");
     if let Some(from) = from_arg {
       match is_email(&from) {
         Some(e) => {
@@ -120,7 +120,7 @@ impl Mailgun {
       headers: unquote_pairs(&url.qsd_add),
       tokens: unquote_pairs(&url.qsd_colon),
       region,
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").is_some_and(parse_bool),
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
     })
@@ -207,8 +207,8 @@ impl Notify for Mailgun {
       if !bcc.is_empty() {
         fields.push(("bcc".into(), bcc.iter().map(|a| a.as_str()).collect::<Vec<_>>().join(",")));
       }
-      fields.extend(self.tokens.iter().map(|(k, v)| (format!("v:{}", k), v.clone())));
-      fields.extend(self.headers.iter().map(|(k, v)| (format!("h:{}", k), v.clone())));
+      fields.extend(self.tokens.iter().map(|(k, v)| (format!("v:{k}"), v.clone())));
+      fields.extend(self.headers.iter().map(|(k, v)| (format!("h:{k}"), v.clone())));
 
       let request = client.post(&url).header("User-Agent", APP_ID).header("Accept", "application/json").basic_auth("api", Some(&self.apikey));
       let request = if ctx.attachments.is_empty() {
@@ -220,7 +220,7 @@ impl Notify for Mailgun {
         }
         for (idx, att) in ctx.attachments.iter().enumerate() {
           let name = if att.name.is_empty() { format!("file{:03}.dat", idx + 1) } else { att.name.clone() };
-          form = form.part(format!("attachment[{}]", idx), reqwest::multipart::Part::bytes(att.data.clone()).file_name(name));
+          form = form.part(format!("attachment[{idx}]"), reqwest::multipart::Part::bytes(att.data.clone()).file_name(name));
         }
         request.multipart(form)
       };
@@ -274,7 +274,7 @@ mod tests {
   }
 
   fn parse(url: &str) -> Mailgun {
-    Mailgun::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Mailgun::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn form(body: &[u8]) -> Vec<(String, String)> {
@@ -306,13 +306,13 @@ mod tests {
       // No API key
       "mailgun://user@localhost.localdomain".to_string(),
       // API key but no user
-      format!("mailgun://localhost.localdomain/{}", t),
+      format!("mailgun://localhost.localdomain/{t}"),
       // Invalid from address
-      format!("mailgun://\"@localhost.localdomain/{}", t),
+      format!("mailgun://\"@localhost.localdomain/{t}"),
       // Invalid region
-      format!("mailgun://user@localhost.localdomain/{}?region=invalid", t),
+      format!("mailgun://user@localhost.localdomain/{t}?region=invalid"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -320,28 +320,27 @@ mod tests {
   fn test_valid_urls() {
     let t = token();
     for url in [
-      format!("mailgun://user@localhost.localdomain/{}", t),
-      format!("mailgun://user@localhost.localdomain/{}?format=markdown", t),
-      format!("mailgun://user@localhost.localdomain/{}?format=html", t),
-      format!("mailgun://user@localhost.localdomain/{}?format=text", t),
-      format!("mailgun://user@localhost.localdomain/{}?region=uS", t),
-      format!("mailgun://user@localhost.localdomain/{}?region=EU", t),
-      format!("mailgun://user@localhost.localdomain/{}?from=jack@gmail.com&name=Jason<jason@gmail.com>", t),
-      format!("mailgun://user@localhost.localdomain/{}?+X-Customer-Campaign-ID=Apprise", t),
-      format!("mailgun://user@localhost.localdomain/{}?:name=Chris&:status=admin", t),
-      format!("mailgun://user@localhost.localdomain/{}?:from=Chris&:status=admin", t),
-      format!("mailgun://user@localhost.localdomain/{}?bcc=user@example.com&cc=user2@example.com", t),
-      format!("mailgun://user@localhost.localdomain/{}/test@example.com", t),
-      format!("mailgun://user@localhost.localdomain/{}?to=test@example.com", t),
-      format!("mailgun://user@localhost.localdomain/{}/test@example.com?name=\"Frodo\"", t),
+      format!("mailgun://user@localhost.localdomain/{t}"),
+      format!("mailgun://user@localhost.localdomain/{t}?format=markdown"),
+      format!("mailgun://user@localhost.localdomain/{t}?format=html"),
+      format!("mailgun://user@localhost.localdomain/{t}?format=text"),
+      format!("mailgun://user@localhost.localdomain/{t}?region=uS"),
+      format!("mailgun://user@localhost.localdomain/{t}?region=EU"),
+      format!("mailgun://user@localhost.localdomain/{t}?from=jack@gmail.com&name=Jason<jason@gmail.com>"),
+      format!("mailgun://user@localhost.localdomain/{t}?+X-Customer-Campaign-ID=Apprise"),
+      format!("mailgun://user@localhost.localdomain/{t}?:name=Chris&:status=admin"),
+      format!("mailgun://user@localhost.localdomain/{t}?:from=Chris&:status=admin"),
+      format!("mailgun://user@localhost.localdomain/{t}?bcc=user@example.com&cc=user2@example.com"),
+      format!("mailgun://user@localhost.localdomain/{t}/test@example.com"),
+      format!("mailgun://user@localhost.localdomain/{t}?to=test@example.com"),
+      format!("mailgun://user@localhost.localdomain/{t}/test@example.com?name=\"Frodo\""),
       // Loads, but has no valid recipient
-      format!("mailgun://user@localhost.localdomain/{}/invalid", t),
+      format!("mailgun://user@localhost.localdomain/{t}/invalid"),
       format!(
-        "mailgun://user@example.com/{}/user1@example.com/invalid/User2:user2@example.com?bcc=user3@example.com,i@v,User1:user1@example.com&cc=user4@example.com,g@r@b,Da:user5@example.com",
-        t
+        "mailgun://user@example.com/{t}/user1@example.com/invalid/User2:user2@example.com?bcc=user3@example.com,i@v,User1:user1@example.com&cc=user4@example.com,g@r@b,Da:user5@example.com"
       ),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -489,9 +488,9 @@ mod tests {
     let body = String::from_utf8_lossy(&reqs[0].body);
     let order: Vec<usize> = ["\"o:skip-verification\"", "\"from\"", "\"subject\"", "\"html\"", "\"to\"", "\"v:zulu\"", "\"v:alpha\"", "\"attachment[0]\""]
       .iter()
-      .map(|n| body.find(&format!("name={}", n)).unwrap_or_else(|| panic!("missing field {}", n)))
+      .map(|n| body.find(&format!("name={n}")).unwrap_or_else(|| panic!("missing field {n}")))
       .collect();
-    assert!(order.windows(2).all(|w| w[0] < w[1]), "fields out of order: {}", body);
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "fields out of order: {body}");
     assert!(body.contains("name=\"attachment[0]\"; filename=\"report.pdf\"\r\n\r\nPDFDATA\r\n"));
     assert!(body.contains("name=\"attachment[1]\"; filename=\"file002.dat\""));
     assert!(body.contains("Apprise <sender@example.com>"));
@@ -502,7 +501,7 @@ mod tests {
     for status in [500u16, 999, 401] {
       let server = mock(status).await;
       let svc = from_url(&format!("mailgun://user@localhost.localdomain/{}", token())).unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx(NotifyFormat::Html))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx(NotifyFormat::Html))).await.unwrap(), "status {status}");
     }
 
     // No valid recipient: nothing is sent
@@ -524,7 +523,7 @@ mod tests {
   async fn test_retry_skips_recipients_that_accepted() {
     use wiremock::matchers::body_string_contains;
     let server = MockServer::start().await;
-    let to = |addr: &str| Mock::given(method("POST")).and(path("/v3/example.com/messages")).and(body_string_contains(format!("to={}", addr)));
+    let to = |addr: &str| Mock::given(method("POST")).and(path("/v3/example.com/messages")).and(body_string_contains(format!("to={addr}")));
     to("a%40example.com").respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
     // The second recipient fails once, then accepts the retry
     to("b%40example.com").respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;

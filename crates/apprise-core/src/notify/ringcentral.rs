@@ -237,10 +237,10 @@ impl RingCentral {
 
     let credentials = base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", self.client_id, self.client_secret));
     let result = client
-      .post(format!("{}/restapi/oauth/token", base))
+      .post(format!("{base}/restapi/oauth/token"))
       .header("User-Agent", APP_ID)
       .header("Accept", "application/json")
-      .header("Authorization", format!("Basic {}", credentials))
+      .header("Authorization", format!("Basic {credentials}"))
       .form(&form)
       .send()
       .await;
@@ -300,7 +300,7 @@ impl Notify for RingCentral {
       tracing::warn!("RingCentral {} authentication failed.", self.mode.as_str());
       return Ok(false);
     };
-    let authorization = format!("Bearer {}", access_token);
+    let authorization = format!("Bearer {access_token}");
 
     // Attachments switch every message to the MMS endpoint
     let use_mms = !ctx.attachments.is_empty();
@@ -434,7 +434,7 @@ mod tests {
       // Invalid source phone
       "ringc://notaphone:password@client_id/secret".to_string(),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -442,7 +442,7 @@ mod tests {
   fn test_valid_urls() {
     let jwt60 = format!("jwt{}", "c".repeat(60));
 
-    let obj = parse(&format!("ringc://18005554321:{}@client_id/secret/1555123456?mode=jwt", jwt60)).unwrap();
+    let obj = parse(&format!("ringc://18005554321:{jwt60}@client_id/secret/1555123456?mode=jwt")).unwrap();
     assert_eq!(obj.mode, AuthMode::Jwt);
     assert_eq!(obj.source, "18005554321");
     assert_eq!(obj.targets, vec!["1555123456"]);
@@ -450,12 +450,12 @@ mod tests {
     assert_eq!(obj.client_secret, "secret");
 
     // JWT detected from the token length
-    assert_eq!(parse(&format!("ringc://18005554321:{}@client_id/secret/1555123456", jwt60)).unwrap().mode, AuthMode::Jwt);
+    assert_eq!(parse(&format!("ringc://18005554321:{jwt60}@client_id/secret/1555123456")).unwrap().mode, AuthMode::Jwt);
     assert_eq!(parse("ringc://15559990000:shortpw@client_id/secret").unwrap().mode, AuthMode::Basic);
     assert_eq!(parse(&format!("ringc://15559990000:{}@client_id/secret?mode=b", "x".repeat(70))).unwrap().mode, AuthMode::Basic);
 
     // Invalid targets are dropped (the source is used instead)
-    let obj = parse(&format!("ringc://18005554321:{}@client_id/secret/245/?env=sandbox", jwt60)).unwrap();
+    let obj = parse(&format!("ringc://18005554321:{jwt60}@client_id/secret/245/?env=sandbox")).unwrap();
     assert!(obj.targets.is_empty());
     assert_eq!(obj.environment, Environment::Sandbox);
     assert_eq!(parse("ringc://18005554321:pw@client_id/secret?env=Sand").unwrap().environment, Environment::Sandbox);
@@ -546,7 +546,7 @@ mod tests {
     Mock::given(method("POST"))
       .and(path("/restapi/oauth/token"))
       .and(header("Authorization", BASIC_AUTH))
-      .and(body_string(format!("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion={}", JWT)))
+      .and(body_string(format!("grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion={JWT}")))
       .respond_with(token_response())
       .expect(1)
       .mount(&server)
@@ -559,7 +559,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("ringc://15551234567:{}@myclientid/myclientsecret/15559876543", JWT)).unwrap();
+    let svc = from_url(&format!("ringc://15551234567:{JWT}@myclientid/myclientsecret/15559876543")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap());
   }
 
@@ -603,8 +603,8 @@ mod tests {
     assert!(mms.headers.get("Content-Type").unwrap().to_str().unwrap().starts_with("multipart/form-data; boundary="));
     let body = String::from_utf8_lossy(&mms.body).to_string();
     let metadata = sms_body("+15559876543", "title\r\nbody").to_string();
-    let json_part = format!("Content-Disposition: form-data; name=\"json\"\r\nContent-Type: application/json\r\n\r\n{}\r\n", metadata);
-    assert!(body.contains(&json_part), "missing json part in {}", body);
+    let json_part = format!("Content-Disposition: form-data; name=\"json\"\r\nContent-Type: application/json\r\n\r\n{metadata}\r\n");
+    assert!(body.contains(&json_part), "missing json part in {body}");
     let png = body.find("name=\"attachment\"; filename=\"pixel.png\"\r\nContent-Type: image/png\r\n\r\nPNGDATA").unwrap();
     let txt = body.find("name=\"attachment\"; filename=\"notes.txt\"\r\nContent-Type: text/plain\r\n\r\nplain text attachment").unwrap();
     assert!(body.find(&json_part).unwrap() < png && png < txt);
@@ -640,7 +640,7 @@ mod tests {
         .mount(&server)
         .await;
       let svc = from_url("ringc://15551234567:secretpass@myclientid/myclientsecret/15559876543").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("Test"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("Test"))).await.unwrap(), "status {status}");
     }
 
     // A 200 with a non-JSON body is still a success
@@ -682,7 +682,7 @@ mod tests {
   fn test_blank_option_value_loads() {
     // Upstream trims query values, so a whitespace-only value counts as unset.
     let url = "ringc://18005554321:password@client_id/secret?mode=%20";
-    assert!(crate::notify::registry::from_url(url).is_some(), "Should parse: {}", url);
+    assert!(crate::notify::registry::from_url(url).is_some(), "Should parse: {url}");
   }
 
   #[tokio::test]

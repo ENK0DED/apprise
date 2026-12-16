@@ -168,7 +168,7 @@ impl Notify for Eight00com {
       if crate::delivery::is_delivered(target, false) {
         continue;
       }
-      if self.send_one(&client, &format!("+{}", target), &ctx.body, &ctx.attachments).await {
+      if self.send_one(&client, &format!("+{target}"), &ctx.body, &ctx.attachments).await {
         crate::delivery::mark_delivered(target, false);
       } else {
         ok = false;
@@ -226,14 +226,14 @@ mod tests {
       format!("eight00com://?token={t}&from={f}"),
       format!("eight00com://?token={t}&from={f}&to={a}"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["eight00com://", "eight00com://:@/", "eight00com://GOODTOKEN@badphone", "eight00com://GOODTOKEN@123"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -349,7 +349,7 @@ mod tests {
     for status in [201, 401, 422, 429, 500, 999] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/message")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "status {status}");
     }
 
     // One failed target fails the send, but the rest are still tried

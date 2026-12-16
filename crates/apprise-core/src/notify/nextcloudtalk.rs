@@ -40,7 +40,7 @@ impl NextcloudTalk {
       rooms: parse_list(&url.path_parts.join(" ")),
       silent: url.get("silent").is_some_and(parse_bool),
       // Upstream unquotes this a second time
-      url_prefix: url.get("url_prefix").map(|p| unquote(p).trim_matches('/').to_string()).unwrap_or_default(),
+      url_prefix: url.get("url_prefix").map_or_default(|p| unquote(p).trim_matches('/').to_string()),
       headers: custom_args(url, '+'),
       secure: url.schema == "nctalks",
       verify_certificate: url.verify_certificate(),
@@ -61,9 +61,9 @@ impl NextcloudTalk {
 
   fn room_url(&self, room: &str) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let prefix = if self.url_prefix.is_empty() { String::new() } else { format!("/{}", self.url_prefix) };
-    let endpoint = if self.secret.is_some() { format!("bot/{}/message", room) } else { format!("chat/{}", room) };
+    let endpoint = if self.secret.is_some() { format!("bot/{room}/message") } else { format!("chat/{room}") };
     format!("{}://{}{}{}/ocs/v2.php/apps/spreed/api/v1/{}", schema, self.host, port_str, prefix, endpoint)
   }
 }
@@ -181,7 +181,7 @@ mod tests {
       "nctalk://user@localhost/roomid",
       "nctalk://localhost/roomid?secret=",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in [
       "nctalk://user:pass@localhost",
@@ -192,7 +192,7 @@ mod tests {
       "nctalk://localhost?secret=abcd",
       "nctalks://localhost/roomid1/roomid2?secret=abcd",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -293,7 +293,7 @@ mod tests {
   #[tokio::test]
   async fn test_retry_skips_rooms_that_accepted() {
     let server = MockServer::start().await;
-    let room = |id: &str| Mock::given(method("POST")).and(path(format!("/ocs/v2.php/apps/spreed/api/v1/chat/{}", id)));
+    let room = |id: &str| Mock::given(method("POST")).and(path(format!("/ocs/v2.php/apps/spreed/api/v1/chat/{id}")));
     room("room1").respond_with(ResponseTemplate::new(201)).expect(1).mount(&server).await;
     // The second room fails once, then accepts the retry
     room("room2").respond_with(ResponseTemplate::new(500)).up_to_n_times(1).expect(1).mount(&server).await;

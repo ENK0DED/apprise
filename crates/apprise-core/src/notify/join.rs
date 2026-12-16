@@ -22,7 +22,7 @@ fn is_join_id(value: &str) -> bool {
 /// `(group\.)?(all|android|...)` (so `Allison` is `all`).
 fn group_name(target: &str) -> Option<&'static str> {
   let lower = target.to_lowercase();
-  let rest = lower.strip_prefix("group.").unwrap_or(&lower);
+  let rest = lower.trim_prefix("group.");
   JOIN_GROUPS.iter().copied().find(|g| rest.starts_with(g)).or_else(|| JOIN_GROUPS.iter().copied().find(|g| lower.starts_with(g)))
 }
 
@@ -60,7 +60,7 @@ impl Join {
     if let Some(to) = url.get("to").filter(|t| !t.is_empty()) {
       targets.push(to.to_string());
     }
-    let mut targets: Vec<String> = parse_list(&targets.join(" ")).into_iter().map(|t| group_name(&t).map(|g| format!("group.{}", g)).unwrap_or(t)).collect();
+    let mut targets: Vec<String> = parse_list(&targets.join(" ")).into_iter().map(|t| group_name(&t).map(|g| format!("group.{g}")).unwrap_or(t)).collect();
     if targets.is_empty() {
       targets.push(DEFAULT_JOIN_GROUP.to_string());
     }
@@ -176,39 +176,39 @@ mod tests {
   fn test_urls() {
     let (a, d, e) = ("a".repeat(32), "d".repeat(32), "e".repeat(32));
     let valid = [
-      format!("join://{}", a),
-      format!("join://{}?to={}", a, d),
-      format!("join://{}?priority=high", a),
-      format!("join://{}?priority=invalid", a),
-      format!("join://{}?priority=", a),
-      format!("join://{}@{}?image=True", a, d),
-      format!("join://{}@{}?image=False", a, d),
+      format!("join://{a}"),
+      format!("join://{a}?to={d}"),
+      format!("join://{a}?priority=high"),
+      format!("join://{a}?priority=invalid"),
+      format!("join://{a}?priority="),
+      format!("join://{a}@{d}?image=True"),
+      format!("join://{a}@{d}?image=False"),
       format!("join://{}/{}", a, "My%20Device"),
-      format!("join://{}/{}/{}", a, d, e),
+      format!("join://{a}/{d}/{e}"),
       format!("join://{}/{}/{}", a, d, "group.chrome"),
     ];
     for url in &valid {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     for url in ["join://", "join://:@/", "join://short", "join://bad!key0000000000000000000000000"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_parsing() {
     let (a, d) = ("a".repeat(32), "d".repeat(32));
-    assert_eq!(join(&format!("join://{}", a)).targets, vec!["group.all"]);
+    assert_eq!(join(&format!("join://{a}")).targets, vec!["group.all"]);
     // The host becomes a target when the API key is the user
-    let obj = join(&format!("join://{}@{}/Allison/PHONE/group.Tablet/My%20Device", a, d));
+    let obj = join(&format!("join://{a}@{d}/Allison/PHONE/group.Tablet/My%20Device"));
     assert_eq!(obj.apikey, a);
     // Matches upstream, which also splits "My Device" on its space
     assert_eq!(obj.targets, vec!["group.all", "Device", "My", "group.phone", &d, "group.tablet"]);
     for (value, expected) in [("high", 1), ("low", -2), ("e", 2), ("-1", -1), ("invalid", 0)] {
-      assert_eq!(join(&format!("join://{}?priority={}", a, value)).priority, expected);
+      assert_eq!(join(&format!("join://{a}?priority={value}")).priority, expected);
     }
-    assert!(join(&format!("join://{}", a)).include_image);
-    assert!(!join(&format!("join://{}?image=no", a)).include_image);
+    assert!(join(&format!("join://{a}")).include_image);
+    assert!(!join(&format!("join://{a}?image=no")).include_image);
   }
 
   #[tokio::test]
@@ -217,7 +217,7 @@ mod tests {
     let (a, d) = ("a".repeat(32), "d".repeat(32));
     let server = MockServer::builder().start().await;
     Mock::given(method("POST")).and(path("/_ah/api/messaging/v1/sendPush")).respond_with(ResponseTemplate::new(200)).expect(3).mount(&server).await;
-    let svc = from_url(&format!("join://{}/{}/Allison/myphone?priority=high", a, d)).unwrap();
+    let svc = from_url(&format!("join://{a}/{d}/Allison/myphone?priority=high")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B ü".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
@@ -227,7 +227,7 @@ mod tests {
     assert_eq!(
       queries,
       vec![
-        format!("apikey={}&priority=1&title=T&text=B%20%C3%BC&deviceId=group.all&{}", a, icon),
+        format!("apikey={a}&priority=1&title=T&text=B%20%C3%BC&deviceId=group.all&{icon}"),
         format!("apikey={}&priority=1&title=T&text=B%20%C3%BC&deviceId={}&{}", a, d, icon),
         format!("apikey={}&priority=1&title=T&text=B%20%C3%BC&deviceNames=myphone&{}", a, icon),
       ]

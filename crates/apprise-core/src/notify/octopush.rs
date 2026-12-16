@@ -71,7 +71,7 @@ impl Octopush {
     // the user names the sender
     let api_login = match qsd("login") {
       Some(login) => Some(login),
-      None => password.or(user).map(|local| format!("{}@{}", local, host)),
+      None => password.or(user).map(|local| format!("{local}@{host}")),
     };
     let sender = match qsd("sender") {
       Some(sender) => Some(sender),
@@ -276,7 +276,7 @@ mod tests {
       // Invalid type
       "octopush://?login=user@myaccount.com&key=key&to=9999999999&type=invalid",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -293,7 +293,7 @@ mod tests {
       "octopush://sender:user@myaccount.com/apikey/1111111111/222/33333333333/?batch=yes",
       "octopush://_?key=abc123&login=user@myaccount.com&sender=abc&to=2222222222",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -329,8 +329,8 @@ mod tests {
     for (requested, expected) in
       [("premium", OCTOPUSH_PREMIUM), ("low_cost", OCTOPUSH_LOW_COST), ("SMSL", OCTOPUSH_LOW_COST), ("-", OCTOPUSH_LOW_COST), ("%2B", OCTOPUSH_PREMIUM)]
     {
-      let obj = parse(&format!("octopush://user@myaccount.com/apikey?type={}", requested)).unwrap();
-      assert_eq!(obj.mtype, expected, "type={}", requested);
+      let obj = parse(&format!("octopush://user@myaccount.com/apikey?type={requested}")).unwrap();
+      assert_eq!(obj.mtype, expected, "type={requested}");
     }
   }
 
@@ -419,7 +419,7 @@ mod tests {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/public/sms-campaign/send")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let svc = from_url("octopush://user@myaccount.com/apikey/1234567890").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("body"))).await.unwrap(), "status {status}");
     }
 
     // One failed target still notifies the rest
@@ -444,7 +444,7 @@ mod tests {
     // Upstream trims query values, so a whitespace-only value counts as unset.
     for url in ["octopush://?login=user@myaccount.com&key=key&to=9999999999&purpose=%20", "octopush://?login=user@myaccount.com&key=key&to=9999999999&type=%20"]
     {
-      assert!(crate::notify::registry::from_url(url).is_some(), "Should parse: {}", url);
+      assert!(crate::notify::registry::from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

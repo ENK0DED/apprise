@@ -312,7 +312,7 @@ fn py_int(value: &str) -> Option<i64> {
   let s = pystr::strip(value);
   let (sign, digits) = match s.strip_prefix('-') {
     Some(rest) => ("-", rest),
-    None => ("", s.strip_prefix('+').unwrap_or(s)),
+    None => ("", s.trim_prefix('+')),
   };
   if digits.is_empty() || digits.starts_with('_') || digits.ends_with('_') || digits.contains("__") || !digits.chars().all(|c| c.is_ascii_digit() || c == '_') {
     return None;
@@ -323,20 +323,21 @@ fn py_int(value: &str) -> Option<i64> {
 /// Upstream's `parse_url()` hack: a bot token holds a colon, which is not a
 /// valid URL port, so the URL is matched by hand.
 fn token_url_regex() -> &'static Regex {
-  static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"(?i)^((?:tgram|telegram)://)(bot)?(([a-z0-9_-]+)(:[a-z0-9_-]+)?@)?([0-9]+)(:|%3A)+(.*)$").unwrap())
+  static RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^((?:tgram|telegram)://)(bot)?(([a-z0-9_-]+)(:[a-z0-9_-]+)?@)?([0-9]+)(:|%3A)+(.*)$").unwrap());
+  &RE
 }
 
 /// Upstream `IS_CHAT_ID_RE`.
 fn chat_id_regex() -> &'static Regex {
-  static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"(?i)^((-?[0-9]{1,32})|(@|%40)?([a-z_-][a-z0-9_-]+))((:|%3A)([0-9]+))?$").unwrap())
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^((-?[0-9]{1,32})|(@|%40)?([a-z_-][a-z0-9_-]+))((:|%3A)([0-9]+))?$").unwrap());
+  &RE
 }
 
 /// Upstream's bot token check (`^(bot)?(?P<key>[0-9]+:[a-z0-9_-]+)$`).
 fn bot_token_regex() -> &'static Regex {
-  static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"(?i)^(bot)?([0-9]+:[a-z0-9_-]+)$").unwrap())
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(bot)?([0-9]+:[a-z0-9_-]+)$").unwrap());
+  &RE
 }
 
 pub struct Telegram {
@@ -495,12 +496,12 @@ impl Telegram {
     if !self.targets.is_empty() {
       return self.targets.clone();
     }
-    self.owner.lock().unwrap_or_else(|e| e.into_inner()).iter().cloned().collect()
+    self.owner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).iter().cloned().collect()
   }
 
   /// Find the bot owner when no chat was given (upstream `send()` preamble).
   async fn resolve_owner(&self, client: &reqwest::Client) {
-    if !self.targets.is_empty() || !self.detect_owner || self.owner.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+    if !self.targets.is_empty() || !self.detect_owner || self.owner.lock().unwrap_or_else(std::sync::PoisonError::into_inner).is_some() {
       return;
     }
     let stored = crate::storage::with_service_store(|s| s.get("bot_owner")).flatten().and_then(|v| owner_text(&v));
@@ -510,7 +511,7 @@ impl Telegram {
     };
     if let Some(id) = id {
       tracing::info!("Update your Telegram Apprise URL to include the detected chat {}.", id);
-      *self.owner.lock().unwrap_or_else(|e| e.into_inner()) = Some(Target { chat_id: ChatId::Text(id), topic: self.topic });
+      *self.owner.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(Target { chat_id: ChatId::Text(id), topic: self.topic });
     }
   }
 
@@ -602,7 +603,7 @@ impl Telegram {
           return true;
         };
         let name = match &path {
-          Some(p) => p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+          Some(p) => p.file_name().map_or_default(|n| n.to_string_lossy().into_owned()),
           None => format!("apprise-{}-{}{}", ctx.notify_type.as_str(), TELEGRAM_IMAGE_XY.as_str(), ctx.asset.default_extension),
         };
         image = bytes;
@@ -1756,9 +1757,9 @@ mod tests {
       if chunk.starts_with("--") {
         break;
       }
-      let chunk = chunk.strip_prefix("\r\n").unwrap_or(chunk);
+      let chunk = chunk.trim_prefix("\r\n");
       let (head, data) = chunk.split_once("\r\n\r\n").unwrap();
-      let data = data.strip_suffix("\r\n").unwrap_or(data);
+      let data = data.trim_suffix("\r\n");
       let quoted = |key: &str| head.split(&format!("{key}=\"")).nth(1).and_then(|s| s.split('"').next()).map(str::to_string);
       let content_type = head.lines().find_map(|l| l.strip_prefix("Content-Type: ").or_else(|| l.strip_prefix("content-type: "))).map(str::to_string);
       out.push(Part { name: quoted("name").unwrap(), filename: quoted("filename"), content_type, data: data.as_bytes().to_vec() });
@@ -2154,7 +2155,7 @@ mod tests {
       let got: Vec<Value> = calls(&server).await.iter().map(|(m, r)| json!({"method": m, "json": body_json(r)})).collect();
       let want: Vec<Value> = case["requests"].as_array().unwrap().iter().map(|r| json!({"method": r["method"], "json": r["json"]})).collect();
       if got != want || ok != case["result"].as_bool().unwrap() {
-        let show = |v: &[Value]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\n    ");
+        let show = |v: &[Value]| v.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n    ");
         failures.push(format!(
           "{url} {:?} {:?} {:?} ({:?}):\n  want {}\n    {}\n  got {}\n    {}",
           case["title"],

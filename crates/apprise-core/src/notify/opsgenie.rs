@@ -1,6 +1,6 @@
 //! Opsgenie, through the Alert API:
 //!
-//!   opsgenie://[{user}@]{apikey}/[@{user}][/#{team}][/*{schedule}][/^{escalation}]
+//! - `opsgenie://[{user}@]{apikey}/[@{user}][/#{team}][/*{schedule}][/^{escalation}]`
 //!
 //! A target without a prefix is a user. Jira Service Management took over
 //! Opsgenie's API, so `jira://` ([`super::jira`]) is this same plugin
@@ -200,7 +200,7 @@ impl Opsgenie {
       alias: arg(url, "alias"),
       entity: arg(url, "entity"),
       batch_size: if qsd_bool(url, "batch", false) { BATCH_SIZE } else { 1 },
-      alert_tags: arg(url, "tags").map(|t| parse_list([t], true, true)).unwrap_or_default(),
+      alert_tags: arg(url, "tags").map_or_default(|t| parse_list([t], true, true)),
       action,
       mapping,
       verify_certificate: url.verify_certificate(),
@@ -337,10 +337,10 @@ impl Opsgenie {
       }
       for id in &request_ids {
         let request = match action {
-          "delete" => client.delete(format!("{}/{}", url, id)),
-          "acknowledge" => client.post(format!("{}/{}/acknowledge", url, id)),
-          "close" => client.post(format!("{}/{}/close", url, id)),
-          _ => client.post(format!("{}/{}/notes", url, id)),
+          "delete" => client.delete(format!("{url}/{id}")),
+          "acknowledge" => client.post(format!("{url}/{id}/acknowledge")),
+          "close" => client.post(format!("{url}/{id}/close")),
+          _ => client.post(format!("{url}/{id}/notes")),
         };
         if !self.fetch(request.query(&[("identifierType", "id")]), &payload).await.0 {
           has_error = true;
@@ -446,14 +446,14 @@ pub(crate) mod tests {
   #[test]
   fn test_valid_urls() {
     for url in valid_urls("opsgenie") {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in invalid_urls("opsgenie") {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -491,7 +491,7 @@ pub(crate) mod tests {
     for (value, expected) in
       [("1", 1), ("low", 5), ("p1", 1), ("moderate", 4), ("normal", 3), ("p3", 3), ("HIGH", 2), ("5", 5), ("emergency", 1), ("p5", 5), ("invalid", 3), ("", 3)]
     {
-      assert_eq!(opsgenie(&format!("opsgenie://apikey/user?priority={value}")).priority, expected, "priority={}", value);
+      assert_eq!(opsgenie(&format!("opsgenie://apikey/user?priority={value}")).priority, expected, "priority={value}");
     }
   }
 

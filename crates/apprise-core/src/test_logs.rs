@@ -51,6 +51,6 @@ pub(crate) async fn capture<F: std::future::Future>(level: Level, fut: F) -> (F:
   install();
   CAPTURE.with(|c| *c.borrow_mut() = Some((level, Vec::new())));
   let out = fut.await;
-  let logs = CAPTURE.with(|c| c.borrow_mut().take()).map(|(_, logs)| logs).unwrap_or_default();
-  (out, String::from_utf8_lossy(&logs).into_owned())
+  let logs = CAPTURE.with(|c| c.borrow_mut().take()).map_or_default(|(_, logs)| logs);
+  (out, String::from_utf8_lossy_owned(logs))
 }

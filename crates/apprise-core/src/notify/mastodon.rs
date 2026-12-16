@@ -33,8 +33,8 @@ fn is_host_char(c: char) -> bool {
 /// Upstream `IS_USER`: `[@]user[@host]`, returning `user[@host]`.
 fn match_user(target: &str) -> Option<&str> {
   let s = target.trim_start();
-  let s = s.strip_prefix('@').unwrap_or(s);
-  let s = s.strip_suffix('\n').unwrap_or(s);
+  let s = s.trim_prefix('@');
+  let s = s.trim_suffix('\n');
   let (user, host) = match s.split_once('@') {
     Some((user, host)) => (user, Some(host)),
     None => (s, None),
@@ -107,7 +107,7 @@ fn find_hashtags(text: &str) -> Vec<String> {
 /// Upstream `valid_hashtag()`: word characters not starting with `_`, and
 /// not only digits.
 fn valid_hashtag(token: &str) -> bool {
-  let value = token.strip_prefix('#').unwrap_or(token);
+  let value = token.trim_prefix('#');
   let mut chars = value.chars();
   let Some(first) = chars.next() else { return false };
   if !is_word(first) || first == '_' || !chars.all(is_word) {
@@ -126,7 +126,7 @@ fn normalize_ping_token(token: &str) -> Option<String> {
   if token.starts_with('@')
     && let Some(user) = match_user(token)
   {
-    return Some(format!("@{}", user));
+    return Some(format!("@{user}"));
   }
   (token.starts_with('#') && valid_hashtag(token)).then(|| token.to_string())
 }
@@ -258,7 +258,7 @@ impl Mastodon {
     let mut has_error = false;
     for target in parse_list(&entries, true, true) {
       if let Some(user) = match_user(&target) {
-        targets.push(format!("@{}", user));
+        targets.push(format!("@{user}"));
         continue;
       }
       match normalize_ping_token(&target) {
@@ -316,7 +316,7 @@ impl Mastodon {
   }
 
   fn session(&self) -> std::sync::MutexGuard<'_, Session> {
-    self.session.lock().unwrap_or_else(|e| e.into_inner())
+    self.session.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
   /// The configured mentions and hashtags, as one list.
@@ -483,7 +483,7 @@ impl Notify for Mastodon {
       targets = self.targets.iter().filter(|t| !users.contains(*t)).cloned().collect();
       if self.targets.is_empty() {
         let Some(user) = self.whoami(&client).await else { return Ok(false) };
-        let myself = format!("@{}", user);
+        let myself = format!("@{user}");
         if !users.contains(&myself) {
           targets.push(myself);
         }
@@ -665,7 +665,7 @@ mod tests {
       "mastodon://access_token@hostname/-/%/",
       "mastodon://access_token@hostname?visibility=invalid",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -686,7 +686,7 @@ mod tests {
       // One invalid target is dropped when another is valid
       "mastodon://access_token@hostname/@user/-",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -786,7 +786,7 @@ mod tests {
     let server = status_server().await;
     let m = mastodon(&url(&server, "?format=markdown&ping=@abc,%23déjà_vu,%23radarr,radarr,%23123,bad%25"));
     let (_, posted) = statuses(&server, &m, &ctx(body, NotifyFormat::Markdown)).await;
-    assert_eq!(posted[0]["status"], format!("{} @abc #déjà_vu #再会 #radarr", body));
+    assert_eq!(posted[0]["status"], format!("{body} @abc #déjà_vu #再会 #radarr"));
 
     let server = status_server().await;
     let (_, posted) = statuses(&server, &mastodon(&url(&server, "?format=markdown")), &ctx("Body with #solo only.", NotifyFormat::Markdown)).await;
@@ -810,7 +810,7 @@ mod tests {
     let server = status_server().await;
     let m = mastodon(&url(&server, "/@media/%23homeassistant?ping=radarr,@media,%23homeassistant,%23alerts,%23123,bad%25,@abc"));
     let (_, posted) = statuses(&server, &m, &ctx(body, NotifyFormat::Text)).await;
-    assert_eq!(posted[0]["status"], format!("{} #alerts #homeassistant @media", body));
+    assert_eq!(posted[0]["status"], format!("{body} #alerts #homeassistant @media"));
   }
 
   #[tokio::test]

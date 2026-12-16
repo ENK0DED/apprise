@@ -165,8 +165,8 @@ fn webpush_origin(endpoint: &str) -> Option<(String, String)> {
   let host = url.host_str().filter(|h| !h.is_empty())?;
   let origin = match url.port() {
     Some(0) => return None,
-    Some(port) => format!("https://{}:{}", host, port),
-    None => format!("https://{}", host),
+    Some(port) => format!("https://{host}:{port}"),
+    None => format!("https://{host}"),
   };
   let path_and_query = match url.query() {
     Some(q) => format!("{}?{}", url.path(), q),
@@ -313,7 +313,7 @@ fn jwt_token(key: &EcdsaKeyPair, audience: &str, subscriber: &str) -> Option<Str
   let exp = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs() + VAPID_JWT_EXPIRATION_SEC;
   let header = r#"{"alg":"ES256","typ":"JWT"}"#;
   let payload =
-    format!(r#"{{"aud":{},"exp":{},"sub":{}}}"#, serde_json::to_string(audience).ok()?, exp, serde_json::to_string(&format!("mailto:{}", subscriber)).ok()?);
+    format!(r#"{{"aud":{},"exp":{},"sub":{}}}"#, serde_json::to_string(audience).ok()?, exp, serde_json::to_string(&format!("mailto:{subscriber}")).ok()?);
   let signing_input = format!("{}.{}", b64url(header.as_bytes()), b64url(payload.as_bytes()));
   let signature = key.sign(&SystemRandom::new(), signing_input.as_bytes()).ok()?;
   Some(format!("{}.{}", signing_input, b64url(signature.as_ref())))
@@ -329,7 +329,7 @@ impl<'de> serde::Deserialize<'de> for OrderedObject {
     struct Visitor;
     impl<'de> serde::de::Visitor<'de> for Visitor {
       type Value = OrderedObject;
-      fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+      fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("a JSON object")
       }
       fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<OrderedObject, A::Error> {
@@ -439,7 +439,7 @@ fn atomic_write(path: &Path, content: &[u8]) -> bool {
   use std::io::Write;
   let target = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
   let dir = target.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
-  let base = target.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+  let base = target.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
   let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
   let tmp = dir.join(format!("{}.{}{}.tmp", base, std::process::id(), nanos));
 
@@ -485,12 +485,12 @@ fn store_dir() -> Option<PathBuf> {
 /// `cryptography` writes it.
 fn pem_encode(label: &str, der: &[u8]) -> String {
   let encoded = base64::engine::general_purpose::STANDARD.encode(der);
-  let mut out = format!("-----BEGIN {}-----\n", label);
+  let mut out = format!("-----BEGIN {label}-----\n");
   for line in encoded.as_bytes().chunks(64) {
     out.push_str(&String::from_utf8_lossy(line));
     out.push('\n');
   }
-  out.push_str(&format!("-----END {}-----\n", label));
+  out.push_str(&format!("-----END {label}-----\n"));
   out
 }
 
@@ -567,7 +567,7 @@ impl Vapid {
       Some(from) => {
         // Whatever is left on the URL is a target
         match (&user, &host) {
-          (Some(user), Some(host)) => targets.push(format!("{}@{}", user, host)),
+          (Some(user), Some(host)) => targets.push(format!("{user}@{host}")),
           (None, Some(host)) => targets.push(host.clone()),
           _ => {}
         }
@@ -794,7 +794,7 @@ impl Notify for Vapid {
         .header("TTL", &ttl)
         .header("Content-Encoding", "aes128gcm")
         .header("Content-Type", "application/octet-stream")
-        .header("Authorization", format!("vapid t={}, k={}", token, public_key))
+        .header("Authorization", format!("vapid t={token}, k={public_key}"))
         .body(payload)
         .send()
         .await;
@@ -941,7 +941,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
       "vapid://user@example.com?mode=APPLE",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -959,7 +959,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
       "vapid://user@example.com?mode=samsung",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -999,7 +999,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
       "https://push.example.com:0/a",
       "ftp://x",
     ] {
-      assert_eq!(origin(bad), None, "{}", bad);
+      assert_eq!(origin(bad), None, "{bad}");
     }
   }
 
@@ -1015,7 +1015,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     assert!(load_private_key(pem.as_bytes()).is_some());
 
     // OpenSSL ecparam output carries an EC PARAMETERS block first
-    let with_params = format!("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n{}", SEC1_KEY);
+    let with_params = format!("-----BEGIN EC PARAMETERS-----\nBggqhkjOPQMBBw==\n-----END EC PARAMETERS-----\n{SEC1_KEY}");
     assert!(load_private_key(with_params.as_bytes()).is_some());
 
     assert!(load_private_key(b"garbage").is_none());
@@ -1158,7 +1158,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     let capture = Capture::default();
     Mock::given(method("POST")).and(path("/fcm/send/abc123")).respond_with(capture.clone()).expect(1).mount(&server).await;
 
-    let svc = from_url(&format!("vapid://user@example.com?keyfile={}&subfile={}&ttl=30", keyfile, subfile)).unwrap();
+    let svc = from_url(&format!("vapid://user@example.com?keyfile={keyfile}&subfile={subfile}&ttl=30")).unwrap();
     assert_eq!(svc.title_maxlen(), 0);
     assert_eq!(svc.body_maxlen(), 4000);
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
@@ -1196,16 +1196,16 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
 
     // No key file, and no persistent storage to look in
-    let svc = from_url(&format!("vapid://user@example.com?subfile={}", subfile)).unwrap();
+    let svc = from_url(&format!("vapid://user@example.com?subfile={subfile}")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
     // An unreadable key file
-    let svc = from_url(&format!("vapid://user@example.com?keyfile=invalid&subfile={}", subfile)).unwrap();
+    let svc = from_url(&format!("vapid://user@example.com?keyfile=invalid&subfile={subfile}")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
     // No subscription file
-    let svc = from_url(&format!("vapid://user@example.com?keyfile={}", keyfile)).unwrap();
+    let svc = from_url(&format!("vapid://user@example.com?keyfile={keyfile}")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
     // An unreadable subscription file is not read again
-    let svc = from_url(&format!("vapid://user@example.com?keyfile={}&subfile=invalid", keyfile)).unwrap();
+    let svc = from_url(&format!("vapid://user@example.com?keyfile={keyfile}&subfile=invalid")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
     assert!(!svc.send(&ctx).await.unwrap());
   }
@@ -1222,7 +1222,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     Mock::given(method("POST")).and(path("/send/abc123")).and(header("ttl", "0")).respond_with(ResponseTemplate::new(204)).expect(2).mount(&server).await;
 
     // One known and one unknown target: delivered, but reported as an error
-    let svc = vapid(&format!("vapid://user@example.com/ABC123/unknown?keyfile={}&subfile={}", keyfile, subfile));
+    let svc = vapid(&format!("vapid://user@example.com/ABC123/unknown?keyfile={keyfile}&subfile={subfile}"));
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     assert_eq!(svc.state.lock().await.targets, vec!["ABC123"]);
@@ -1239,9 +1239,9 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
       let subfile = write(&dir, "subscriptions.json", &serde_json::json!({ "user1": subscription_json("https://push.example.com/a", &b) }).to_string());
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/a")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("vapid://user@example.com/user1?keyfile={}&subfile={}", keyfile, subfile)).unwrap();
+      let svc = from_url(&format!("vapid://user@example.com/user1?keyfile={keyfile}&subfile={subfile}")).unwrap();
       let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
   }
 
@@ -1261,7 +1261,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     Mock::given(method("POST")).and(path("/gone")).respond_with(ResponseTemplate::new(410)).expect(1).mount(&server).await;
     Mock::given(method("POST")).and(path("/ok")).respond_with(ResponseTemplate::new(201)).expect(2).mount(&server).await;
 
-    let svc = vapid(&format!("vapid://user@example.com/gone/ok?keyfile={}&subfile={}", keyfile, subfile));
+    let svc = vapid(&format!("vapid://user@example.com/gone/ok?keyfile={keyfile}&subfile={subfile}"));
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
@@ -1297,7 +1297,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     Mock::given(method("POST")).and(path("/gone")).respond_with(ResponseTemplate::new(404)).expect(1).mount(&server).await;
     Mock::given(method("POST")).and(path("/ok")).respond_with(ResponseTemplate::new(201)).expect(1).mount(&server).await;
 
-    let svc = vapid(&format!("vapid://user@example.com/gone/ok?keyfile={}&subfile={}", keyfile, subfile));
+    let svc = vapid(&format!("vapid://user@example.com/gone/ok?keyfile={keyfile}&subfile={subfile}"));
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     assert_eq!(std::fs::read_to_string(&subfile).unwrap(), content.to_string());
@@ -1348,7 +1348,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
     assert!(!a.notify(&ctx).await.is_success());
     let dir = tmp.path().join(a.url_id(a.services().next().unwrap()).unwrap());
-    let files: Vec<_> = std::fs::read_dir(&dir).map(|d| d.flatten().map(|e| e.file_name()).collect()).unwrap_or_default();
+    let files: Vec<_> = std::fs::read_dir(&dir).map_or_default(|d| d.flatten().map(|e| e.file_name()).collect());
     assert!(!files.iter().any(|f| f.to_string_lossy().ends_with(".pem") || *f == DEFAULT_SUBFILE), "{files:?}");
 
     // A key the user put there is still used
@@ -1381,7 +1381,7 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     Mock::given(method("POST")).and(path("/two")).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).with_priority(1).mount(&server).await;
     Mock::given(method("POST")).and(path("/two")).respond_with(ResponseTemplate::new(201)).expect(1).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("vapid://user@example.com/one/two?keyfile={}&subfile={}&retry=1&wait=0", keyfile, subfile)));
+    assert!(a.add(&format!("vapid://user@example.com/one/two?keyfile={keyfile}&subfile={subfile}&retry=1&wait=0")));
     let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), a.notify(&ctx)).await.is_success());
   }

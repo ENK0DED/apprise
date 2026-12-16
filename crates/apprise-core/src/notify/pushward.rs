@@ -203,16 +203,16 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     let urls = [
-      format!("pushward://{}", KEY),
-      format!("pushward://?apikey={}", KEY),
+      format!("pushward://{KEY}"),
+      format!("pushward://?apikey={KEY}"),
       "pushward://HLK_ABCdef123?level=critical&volume=0.8".to_string(),
-      format!("pushward://{}?level=c", KEY),
-      format!("pushward://{}?info=passive&success=a&warning=t&failure=critical", KEY),
-      format!("pushward://{}?volume=0", KEY),
-      format!("pushward://{}?volume=1", KEY),
+      format!("pushward://{KEY}?level=c"),
+      format!("pushward://{KEY}?info=passive&success=a&warning=t&failure=critical"),
+      format!("pushward://{KEY}?volume=0"),
+      format!("pushward://{KEY}?volume=1"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -224,32 +224,32 @@ mod tests {
       "pushward://invalid".to_string(),
       "pushward://hlk_".to_string(),
       "pushward://hlk_bad-key".to_string(),
-      format!("pushward://{}?level=invalid", KEY),
-      format!("pushward://{}?info=bogus", KEY),
-      format!("pushward://{}?failure=x", KEY),
-      format!("pushward://{}?volume=abc", KEY),
-      format!("pushward://{}?volume=1.5", KEY),
-      format!("pushward://{}?volume=-0.1", KEY),
+      format!("pushward://{KEY}?level=invalid"),
+      format!("pushward://{KEY}?info=bogus"),
+      format!("pushward://{KEY}?failure=x"),
+      format!("pushward://{KEY}?volume=abc"),
+      format!("pushward://{KEY}?volume=1.5"),
+      format!("pushward://{KEY}?volume=-0.1"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_levels() {
-    let p = parse(&format!("pushward://{}", KEY));
+    let p = parse(&format!("pushward://{KEY}"));
     assert_eq!(p.level_for(&NotifyType::Info), "active");
     assert_eq!(p.level_for(&NotifyType::Success), "active");
     assert_eq!(p.level_for(&NotifyType::Warning), "time-sensitive");
     assert_eq!(p.level_for(&NotifyType::Failure), "time-sensitive");
 
-    let p = parse(&format!("pushward://{}?info=p&failure=CRIT", KEY));
+    let p = parse(&format!("pushward://{KEY}?info=p&failure=CRIT"));
     assert_eq!(p.level_for(&NotifyType::Info), "passive");
     assert_eq!(p.level_for(&NotifyType::Failure), "critical");
 
     // An explicit level overrides every type
-    let p = parse(&format!("pushward://{}?level=time&info=passive", KEY));
+    let p = parse(&format!("pushward://{KEY}?level=time&info=passive"));
     assert_eq!(p.level_for(&NotifyType::Info), "time-sensitive");
 
     // The key keeps its case
@@ -261,7 +261,7 @@ mod tests {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
       .and(path("/notifications"))
-      .and(header("Authorization", format!("Bearer {}", KEY).as_str()))
+      .and(header("Authorization", format!("Bearer {KEY}").as_str()))
       .and(header("Content-Type", "application/json; charset=utf-8"))
       .and(header("User-Agent", APP_ID))
       .and(body_json(json!({"title": "title", "body": "body", "level": "critical", "icon_url": ICON_URL, "volume": 0.5})))
@@ -269,7 +269,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("pushward://{}?level=critical&volume=0.5", KEY)).unwrap();
+    let svc = from_url(&format!("pushward://{KEY}?level=critical&volume=0.5")).unwrap();
     let ctx = NotifyContext { title: "title".into(), body: "body".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -291,7 +291,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("pushward://{}?volume=0.5", KEY)).unwrap();
+    let svc = from_url(&format!("pushward://{KEY}?volume=0.5")).unwrap();
     let mut ctx = NotifyContext { body: "body".into(), notify_type: NotifyType::Warning, ..Default::default() };
     ctx.asset.image_url_mask = Some("https://example.com/{THEME}/apprise-{TYPE}-{XY}{EXTENSION}".into());
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -307,7 +307,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("pushward://{}", KEY)).unwrap();
+    let svc = from_url(&format!("pushward://{KEY}")).unwrap();
     let mut ctx = NotifyContext { body: "body only".into(), ..Default::default() };
     ctx.asset.app_desc = String::new();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -318,8 +318,8 @@ mod tests {
     for code in [401u16, 403, 422, 429, 500, 999] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/notifications")).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("pushward://{}", KEY)).unwrap();
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.is_err(), "code {}", code);
+      let svc = from_url(&format!("pushward://{KEY}")).unwrap();
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.is_err(), "code {code}");
     }
   }
 
@@ -328,7 +328,7 @@ mod tests {
     let details = PushWard::static_details();
     assert_eq!(details.service_name, "PushWard");
     assert_eq!(details.protocols, vec!["pushward"]);
-    let svc = parse(&format!("pushward://{}", KEY));
+    let svc = parse(&format!("pushward://{KEY}"));
     assert_eq!(svc.title_maxlen(), 256);
     assert_eq!(svc.body_maxlen(), 3000);
   }

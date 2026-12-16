@@ -105,7 +105,7 @@ mod tests {
       ("", ""),
     ];
     for (input, expected) in cases {
-      assert_eq!(interpret_escapes(input), expected, "{}", input);
+      assert_eq!(interpret_escapes(input), expected, "{input}");
     }
   }
 

@@ -163,7 +163,7 @@ impl Irc {
       .map(str::to_string)
       .or_else(|| user.as_deref().map(|u| u.trim().to_string()))
       .unwrap_or_default();
-    let fullname = url.get("name").map(|n| n.trim().to_string()).unwrap_or_default();
+    let fullname = url.get("name").map_or_default(|n| n.trim().to_string());
 
     // Every one of these ends up on a protocol line (PASS, NICK, USER or
     // IDENTIFY), where a line break would end it early and send the rest
@@ -234,7 +234,7 @@ impl Irc {
     // the nick NickServ would hand the password to whoever holds that nick
     // on a network without services.
     if let Some(password) = identify {
-      client.write(&format!("NICKSERV IDENTIFY {}", password), self.send_timeout).await?;
+      client.write(&format!("NICKSERV IDENTIFY {password}"), self.send_timeout).await?;
       client.pump(PUMP_INTERVAL).await?;
     }
 
@@ -246,11 +246,11 @@ impl Irc {
     for (channel, key) in &self.channels {
       // Skip a target that already accepted this message so a retry does
       // not deliver it twice
-      let delivery_key = format!("channel|{}", channel);
+      let delivery_key = format!("channel|{channel}");
       if crate::delivery::is_delivered(&delivery_key, false) {
         continue;
       }
-      let chan = format!("#{}", channel);
+      let chan = format!("#{channel}");
       if self.join || key.is_some() {
         client.join(&chan, key.as_deref(), self.join_timeout, self.send_timeout).await?;
       }
@@ -259,7 +259,7 @@ impl Irc {
       crate::delivery::mark_delivered(&delivery_key, false);
     }
     for user in &self.users {
-      let delivery_key = format!("user|{}", user);
+      let delivery_key = format!("user|{user}");
       if crate::delivery::is_delivered(&delivery_key, false) {
         continue;
       }
@@ -276,11 +276,11 @@ impl Irc {
     let tcp = tokio::time::timeout(self.timeout, TcpStream::connect(&addr)).await.map_err(|_| "connect timed out".to_string())?.map_err(|e| e.to_string())?;
     let _ = crate::utils::socket::set_keepalive(&tcp, 60);
     let stream: Box<dyn IrcStream> = if self.secure {
-      let name = rustls::pki_types::ServerName::try_from(self.host.clone()).map_err(|e| format!("invalid TLS server name: {}", e))?;
+      let name = rustls::pki_types::ServerName::try_from(self.host.clone()).map_err(|e| format!("invalid TLS server name: {e}"))?;
       let tls = tokio::time::timeout(self.timeout, crate::utils::socket::tls_connector(self.verify).connect(name, tcp))
         .await
         .map_err(|_| "TLS handshake timed out".to_string())?
-        .map_err(|e| format!("TLS handshake failed: {}", e))?;
+        .map_err(|e| format!("TLS handshake failed: {e}"))?;
       Box::new(tls)
     } else {
       Box::new(tcp)
@@ -332,7 +332,7 @@ fn generate_nick(prefix: &str, collision: u32) -> String {
   const CHARSET: &[u8] = b"abcdefghijklmnopqrstuvwxyz0123456789_";
   let base: String = prefix.chars().take(NICKNAME_MAX_LENGTH - 3).collect::<String>().trim().to_lowercase();
   let suffix: String = (0..NICKNAME_MAX_LENGTH).map(|_| CHARSET[rand::random_range(0..CHARSET.len())] as char).collect();
-  let mut nick: String = format!("{}{}", base, suffix);
+  let mut nick: String = format!("{base}{suffix}");
   if collision > 0 {
     nick = format!("{}{}", nick.chars().take(NICKNAME_MAX_LENGTH - 1).collect::<String>(), collision % 10);
   }
@@ -440,7 +440,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     if breaks_line(line) {
       return Err("refusing to send an IRC command that contains a line break or NUL".into());
     }
-    let payload = format!("{}\r\n", line);
+    let payload = format!("{line}\r\n");
     tokio::time::timeout(timeout, self.stream.write_all(payload.as_bytes()))
       .await
       .map_err(|_| "timeout while writing IRC commands".to_string())?
@@ -457,7 +457,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
         return Ok(Some(line));
       }
       if self.inbuf.len() >= MAX_LINE_LEN {
-        return Err(format!("the IRC server sent a line longer than {} bytes", MAX_LINE_LEN));
+        return Err(format!("the IRC server sent a line longer than {MAX_LINE_LEN} bytes"));
       }
       // A read that always has data ready completes before its timeout is
       // looked at, so a server that keeps sending would keep us here
@@ -481,7 +481,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
       let payload = msg.trailing.clone().or_else(|| msg.params.first().cloned()).unwrap_or_default();
       // A stray CR or NUL from the server stays out of the reply
       let payload = payload.split(['\r', '\0']).next().unwrap_or_default();
-      return self.write(&format!("PONG :{}", payload), timeout).await;
+      return self.write(&format!("PONG :{payload}"), timeout).await;
     }
     let numeric = msg.numeric();
     if matches!(numeric, Some(432 | 433)) {
@@ -534,7 +534,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
 
   async fn register(&mut self, pass: Option<&str>, timeout: Duration, write_timeout: Duration) -> Result<(), String> {
     if let Some(pass) = pass {
-      self.write(&format!("PASS {}", pass), write_timeout).await?;
+      self.write(&format!("PASS {pass}"), write_timeout).await?;
     }
     let nick = format!("NICK {}", self.desired_nick);
     self.write(&nick, write_timeout).await?;
@@ -570,8 +570,8 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
       return Ok(());
     }
     let line = match key {
-      Some(key) => format!("JOIN {} {}", channel, key),
-      None => format!("JOIN {}", channel),
+      Some(key) => format!("JOIN {channel} {key}"),
+      None => format!("JOIN {channel}"),
     };
     self.write(&line, write_timeout).await?;
     let deadline = Instant::now() + timeout;
@@ -593,7 +593,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> Client<S> {
     // A NUL would end the line too; it is dropped from the text
     let message = message.replace('\0', "");
     for line in split_lines(&message).into_iter().filter(|l| !l.trim().is_empty()) {
-      self.write(&format!("PRIVMSG {} :{}", target, line), timeout).await?;
+      self.write(&format!("PRIVMSG {target} :{line}"), timeout).await?;
     }
     self.pump(PUMP_INTERVAL.min(timeout)).await
   }
@@ -672,14 +672,14 @@ mod tests {
       "irc://irc.example.com/#chan?mode=",
       "irc://%23chan?host=irc.example.com",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["irc://irc.example.com/#chan?mode=invalid", "irc://irc.example.com/#chan?mode=bad"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -718,7 +718,7 @@ mod tests {
     // nickserv, none), case-insensitively
     for (mode, expected) in [("n", AuthMode::NickServ), ("NICKServ", AuthMode::NickServ), ("z", AuthMode::Znc), ("s", AuthMode::Server), ("no", AuthMode::None)]
     {
-      assert_eq!(parse(&format!("irc://irc.example.com/#c?mode={}", mode)).unwrap().auth_mode, expected, "mode={}", mode);
+      assert_eq!(parse(&format!("irc://irc.example.com/#c?mode={mode}")).unwrap().auth_mode, expected, "mode={mode}");
     }
 
     // Known networks apply their defaults unless a port is given
@@ -829,10 +829,10 @@ mod tests {
           if lines.is_empty() && !["PASS ", "NICK ", "CAP ", "USER "].iter().any(|c| received.starts_with(c)) {
             continue 'connection;
           }
-          assert!(line.ends_with("\r\n"), "line without CRLF: {:?}", line);
+          assert!(line.ends_with("\r\n"), "line without CRLF: {line:?}");
           line.clear();
           for reply in respond(&received) {
-            writer.write_all(format!("{}\r\n", reply).as_bytes()).await.unwrap();
+            writer.write_all(format!("{reply}\r\n").as_bytes()).await.unwrap();
           }
           let quit = received.starts_with("QUIT");
           lines.push(received);
@@ -853,7 +853,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_server_mode() {
     let (port, server) = irc_server(false, welcoming()).await;
-    let svc = from_url(&format!("irc://me:pw@127.0.0.1:{}/#chan:key/@bob?name=Real%20Name", port)).unwrap();
+    let svc = from_url(&format!("irc://me:pw@127.0.0.1:{port}/#chan:key/@bob?name=Real%20Name")).unwrap();
     assert!(svc.send(&ctx("", "line one\nline two\n\nline three")).await.unwrap());
     assert_eq!(
       server.await.unwrap(),
@@ -876,7 +876,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_nickserv_without_join() {
     let (port, server) = irc_server(false, welcoming()).await;
-    let svc = from_url(&format!("irc://me:pw@127.0.0.1:{}/#chan?mode=nickserv&join=no", port)).unwrap();
+    let svc = from_url(&format!("irc://me:pw@127.0.0.1:{port}/#chan?mode=nickserv&join=no")).unwrap();
     assert!(svc.send(&ctx("Title", "Body")).await.unwrap());
     assert_eq!(
       server.await.unwrap(),
@@ -892,20 +892,20 @@ mod tests {
   fn test_line_breaks_refused() {
     let inject = "%0D%0APRIVMSG%20mallory%20%3Ainjected";
     for url in [
-      format!("irc://h/#c?nick=bot{}", inject),
-      format!("irc://h/#c?nick=bot&name=Real{}", inject),
-      format!("irc://user:pw{}@h/#c?mode=server", inject),
-      format!("irc://user:pw{}@h/#c?mode=nickserv", inject),
+      format!("irc://h/#c?nick=bot{inject}"),
+      format!("irc://h/#c?nick=bot&name=Real{inject}"),
+      format!("irc://user:pw{inject}@h/#c?mode=server"),
+      format!("irc://user:pw{inject}@h/#c?mode=nickserv"),
       "irc://user:pw%0Ax@h/#c?mode=nickserv".to_string(),
       "irc://user:pw%00x@h/#c?mode=nickserv".to_string(),
       "irc://user:pw%0Dx@h/#c".to_string(),
-      format!("irc://znc{}:pw@h/#c?mode=znc", inject),
+      format!("irc://znc{inject}:pw@h/#c?mode=znc"),
       // The URL user is the nickname when ?nick= is not given
-      format!("irc://bot{}@h/#c", inject),
+      format!("irc://bot{inject}@h/#c"),
       "irc://h/#c?nick=b%00ot".to_string(),
       "irc://h/#c?name=a%0Ab".to_string(),
     ] {
-      assert!(parse(&url).is_none(), "Should not parse: {}", url);
+      assert!(parse(&url).is_none(), "Should not parse: {url}");
     }
 
     // A line break between targets separates them; a NUL in a channel,
@@ -927,7 +927,7 @@ mod tests {
     let (ours, mut theirs) = tokio::io::duplex(4096);
     let mut client = Client::new(ours, "bot".into(), "Bot".into(), "apprise");
     for line in ["PRIVMSG a :x\r\nQUIT", "NICK a\nb", "NICK a\rb", "NICK a\0b", "QUIT :bye\r\n"] {
-      assert!(client.write(line, Duration::from_secs(1)).await.is_err(), "{:?}", line);
+      assert!(client.write(line, Duration::from_secs(1)).await.is_err(), "{line:?}");
     }
     client.write("NICK ok", Duration::from_secs(1)).await.unwrap();
     drop(client);
@@ -949,7 +949,7 @@ mod tests {
       out
     });
     let (port, server) = irc_server(false, responder).await;
-    let svc = from_url(&format!("irc://me@127.0.0.1:{}/@bob", port)).unwrap();
+    let svc = from_url(&format!("irc://me@127.0.0.1:{port}/@bob")).unwrap();
     assert!(svc.send(&ctx("", "a\0b")).await.unwrap());
     assert_eq!(server.await.unwrap(), vec!["NICK me", "USER me 0 * :Apprise Notifications", "PONG :tok", "PRIVMSG bob :ab", "QUIT :Apprise Notifications"]);
   }
@@ -973,14 +973,14 @@ mod tests {
       out
     });
     let (port, server) = irc_server(false, responder).await;
-    let svc = from_url(&format!("irc://127.0.0.1:{}/@bob", port)).unwrap();
+    let svc = from_url(&format!("irc://127.0.0.1:{port}/@bob")).unwrap();
     assert!(svc.send(&ctx("", "Body")).await.unwrap());
 
     let lines = server.await.unwrap();
     let first = lines[0].strip_prefix("NICK ").unwrap().to_string();
     assert_eq!(first.len(), 9);
     assert!(first.starts_with("appris"), "{}", first);
-    assert_eq!(lines[1], format!("USER {} 0 * :Apprise Notifications", first));
+    assert_eq!(lines[1], format!("USER {first} 0 * :Apprise Notifications"));
     assert_eq!(lines[2], "PONG :tok123");
     let second = lines[3].strip_prefix("NICK ").unwrap();
     assert_eq!(second.len(), 9);
@@ -992,7 +992,7 @@ mod tests {
   async fn test_send_register_and_join_errors() {
     let responder: Responder = Box::new(|line: &str| if line.starts_with("USER") { vec![":irc.test 464 * :Password incorrect".into()] } else { vec![] });
     let (port, server) = irc_server(false, responder).await;
-    let svc = from_url(&format!("irc://me:bad@127.0.0.1:{}/#chan", port)).unwrap();
+    let svc = from_url(&format!("irc://me:bad@127.0.0.1:{port}/#chan")).unwrap();
     assert!(!svc.send(&ctx("", "Body")).await.unwrap());
     assert_eq!(server.await.unwrap(), vec!["PASS bad", "NICK me", "USER me 0 * :Apprise Notifications"]);
 
@@ -1000,7 +1000,7 @@ mod tests {
     let responder: Responder =
       Box::new(move |line: &str| if line.starts_with("JOIN") { vec![":irc.test 474 me #chan :Cannot join channel (+b)".into()] } else { welcome(line) });
     let (port, server) = irc_server(false, responder).await;
-    let svc = from_url(&format!("irc://me@127.0.0.1:{}/#chan", port)).unwrap();
+    let svc = from_url(&format!("irc://me@127.0.0.1:{port}/#chan")).unwrap();
     assert!(!svc.send(&ctx("", "Body")).await.unwrap());
     assert_eq!(server.await.unwrap().last().unwrap(), "JOIN #chan");
   }
@@ -1008,7 +1008,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_znc_checks_connection() {
     let (port, server) = irc_server(false, welcoming()).await;
-    let svc = from_url(&format!("irc://zncuser:zncpass@127.0.0.1:{}/#chan?mode=znc&join=no", port)).unwrap();
+    let svc = from_url(&format!("irc://zncuser:zncpass@127.0.0.1:{port}/#chan?mode=znc&join=no")).unwrap();
     assert!(svc.send(&ctx("", "Body")).await.unwrap());
     assert_eq!(
       server.await.unwrap(),
@@ -1026,13 +1026,13 @@ mod tests {
   #[tokio::test]
   async fn test_send_tls_verify() {
     let (port, server) = irc_server(true, welcoming()).await;
-    let svc = from_url(&format!("ircs://me@127.0.0.1:{}/@bob?verify=no", port)).unwrap();
+    let svc = from_url(&format!("ircs://me@127.0.0.1:{port}/@bob?verify=no")).unwrap();
     assert!(svc.send(&ctx("", "Body")).await.unwrap());
     assert_eq!(server.await.unwrap(), vec!["NICK me", "USER me 0 * :Apprise Notifications", "PRIVMSG bob :Body", "QUIT :Apprise Notifications"]);
 
     // The self-signed certificate is rejected when verifying
     let (port, server) = irc_server(true, welcoming()).await;
-    let svc = from_url(&format!("ircs://me@127.0.0.1:{}/@bob", port)).unwrap();
+    let svc = from_url(&format!("ircs://me@127.0.0.1:{port}/@bob")).unwrap();
     assert!(!svc.send(&ctx("", "Body")).await.unwrap());
     assert!(server.await.unwrap().is_empty());
   }
@@ -1045,7 +1045,7 @@ mod tests {
     // Port 1 is privileged, so no test can be listening on it; a port
     // freed by dropping a listener may be taken by another test meanwhile.
     let port = 1;
-    let svc = from_url(&format!("irc://127.0.0.1:{}/#chan", port)).unwrap();
+    let svc = from_url(&format!("irc://127.0.0.1:{port}/#chan")).unwrap();
     assert!(!svc.send(&ctx("", "Body")).await.unwrap());
 
     // The server hangs up during registration
@@ -1057,7 +1057,7 @@ mod tests {
       drop(responder);
       drop(stream);
     });
-    let svc = from_url(&format!("irc://127.0.0.1:{}/#chan", port)).unwrap();
+    let svc = from_url(&format!("irc://127.0.0.1:{port}/#chan")).unwrap();
     assert!(!svc.send(&ctx("", "Body")).await.unwrap());
   }
 

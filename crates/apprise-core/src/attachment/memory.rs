@@ -58,7 +58,7 @@ impl MemorySource {
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     let qsd: HashMap<String, String> = parse_query(query).into_iter().map(|(k, v)| (k.to_lowercase(), v)).collect();
     let opts = CommonOptions::from_query(&qsd)?;
-    let path = urlencoding::decode(path).map(|p| p.into_owned()).unwrap_or_else(|_| path.to_string());
+    let path = urlencoding::decode(path).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| path.to_string());
     let name = opts.name.unwrap_or_else(|| basename(&path).to_string());
     Ok(Self::new(&name, Vec::new(), opts.mime.as_deref().unwrap_or_default()))
   }

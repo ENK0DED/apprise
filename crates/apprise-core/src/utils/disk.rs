@@ -95,7 +95,7 @@ pub fn bytes_to_str(value: u64) -> String {
     }
   }
 
-  if unit == "B" { format!("{:.0} {}", val, unit) } else { format!("{:.2} {}", val, unit) }
+  if unit == "B" { format!("{val:.0} {unit}") } else { format!("{val:.2} {unit}") }
 }
 
 /// Calculate the total size of a directory recursively.

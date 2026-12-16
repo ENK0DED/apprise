@@ -50,7 +50,7 @@ pub struct XMatters {
 /// Upstream `^[a-z0-9][a-z0-9-]*$` (case-insensitive; Python's `$` also
 /// accepts one trailing newline), returned stripped.
 fn validate_integration_id(value: &str) -> Option<String> {
-  let core = value.strip_suffix('\n').unwrap_or(value);
+  let core = value.trim_suffix('\n');
   let mut chars = core.chars();
   let first = chars.next()?;
   (first.is_ascii_alphanumeric() && chars.all(|c| c.is_ascii_alphanumeric() || c == '-')).then(|| pystr::strip(value).to_string())
@@ -134,8 +134,8 @@ impl XMatters {
   fn origin(&self) -> String {
     let host = if self.host.contains('.') { self.host.clone() } else { format!("{}.{}", self.host, XMATTERS_DOMAIN) };
     match self.port {
-      Some(port) => format!("https://{}:{}", host, port),
-      None => format!("https://{}", host),
+      Some(port) => format!("https://{host}:{port}"),
+      None => format!("https://{host}"),
     }
   }
 }

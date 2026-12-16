@@ -6,7 +6,7 @@
 //! optionally with a `/cu/ROUTING_ID`) is written
 //! `workflows://HOST:443/WORKFLOW/SIGNATURE`.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use async_trait::async_trait;
 use indexmap::IndexMap;
@@ -35,8 +35,8 @@ const ADAPTIVE_CARD_VERSION: &str = "1.4";
 /// `[^<]+` stops before a nested opening tag, so a valid inner mention
 /// survives a malformed outer one.
 fn mention_re() -> &'static Regex {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"(?i)<at>([^<]+)</at>").expect("valid mention pattern"))
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)<at>([^<]+)</at>").expect("valid mention pattern"));
+  &RE
 }
 
 pub struct Workflows {
@@ -85,7 +85,7 @@ impl Workflows {
       return None;
     };
 
-    let power_automate = url.get("powerautomate").or_else(|| url.get("pa")).map(parse_bool).unwrap_or(false);
+    let power_automate = url.get("powerautomate").or_else(|| url.get("pa")).is_some_and(parse_bool);
 
     // Microsoft may route Power Automate URLs through a numeric CU ID
     let routing_id = match url.get("route").filter(|r| !r.is_empty()).or_else(|| url.get("routeid").filter(|r| !r.is_empty())) {
@@ -152,7 +152,7 @@ impl Workflows {
         path.push_str(&format!("/cu/{id}"));
       }
     }
-    let port = self.port.map(|p| format!(":{p}")).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     // service_base() only lets tests redirect the user's host
     format!("{}{}/workflows/{}/triggers/manual/paths/invoke", service_base(&format!("https://{}{}", self.host, port)), path, self.workflow)
   }
@@ -386,7 +386,7 @@ mod tests {
       "workflow://host:443/workflow4/signature/",
     ];
     for url in urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -405,7 +405,7 @@ mod tests {
       "workflow://-invalid-host-/3XXX5/iXXXU/",
     ];
     for url in urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

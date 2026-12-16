@@ -143,7 +143,7 @@ impl Twitter {
   }
 
   fn state(&self) -> std::sync::MutexGuard<'_, State> {
-    self.state.lock().unwrap_or_else(|e| e.into_inner())
+    self.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 
   fn oauth1_header(&self, method: &str, url: &str) -> String {
@@ -171,7 +171,7 @@ impl Twitter {
 
     let (base_uri, query): (String, Vec<(String, String)>) = match url::Url::parse(url) {
       Ok(u) => {
-        let port = u.port().map(|p| format!(":{}", p)).unwrap_or_default();
+        let port = u.port().map_or_default(|p| format!(":{p}"));
         let path = if u.path().is_empty() { "/" } else { u.path() };
         (
           format!("{}://{}{}{}", u.scheme(), u.host_str().unwrap_or_default().to_lowercase(), port, path),
@@ -192,7 +192,7 @@ impl Twitter {
     let mut params: Vec<(String, String)> = query.iter().map(|(k, v)| (pct(k), pct(v))).collect();
     params.extend(oauth.iter().map(|(k, v)| (pct(k), pct(v))));
     params.sort();
-    let param_string = params.iter().map(|(k, v)| format!("{}={}", k, v)).collect::<Vec<_>>().join("&");
+    let param_string = params.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
     let base_string = format!("{}&{}&{}", method.to_uppercase(), pct(&base_uri), pct(&param_string));
     let signing_key = format!("{}&{}", pct(&self.csecret), pct(&self.asecret));
 
@@ -239,7 +239,7 @@ impl Twitter {
     };
     let status = resp.status();
     let headers = resp.headers().clone();
-    let raw = resp.bytes().await.map(|b| b.to_vec()).unwrap_or_default();
+    let raw = resp.bytes().await.map_or_default(|b| b.to_vec());
     let content = serde_json::from_slice::<Value>(&raw).unwrap_or_else(|_| {
       tracing::debug!("Failed to parse Twitter JSON response; body: {}", String::from_utf8_lossy(&raw[..raw.len().min(2000)]));
       json!({})
@@ -365,12 +365,12 @@ impl Twitter {
         has_error = true;
         for e in response.get("errors").and_then(Value::as_array).into_iter().flatten() {
           let title = e.get("title").or_else(|| e.get("code")).map(display).unwrap_or_else(|| "unk".into());
-          let detail = e.get("detail").or_else(|| e.get("message")).map(display).unwrap_or_default();
+          let detail = e.get("detail").or_else(|| e.get("message")).map_or_default(display);
           tracing::debug!("Tweet [{:02}/{:02}] Details: Error {}: {}", no + 1, total, title, detail);
         }
         continue;
       }
-      let link = response["data"].get("id").and_then(id_string).map(|id| format!("https://x.com/i/web/status/{}", id)).unwrap_or_else(|| "unknown".into());
+      let link = response["data"].get("id").and_then(id_string).map(|id| format!("https://x.com/i/web/status/{id}")).unwrap_or_else(|| "unknown".into());
       tracing::debug!("Tweet [{:02}/{:02}] Details: {}", no + 1, total, link);
       tracing::info!("Sent [{:02}/{:02}] Twitter notification as public tweet.", no + 1, total);
       crate::delivery::mark_delivered(&key, false);
@@ -559,7 +559,7 @@ mod tests {
       "twitter://ckey/csecret/akey/asecret?mode=t",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -576,7 +576,7 @@ mod tests {
       "twitter://ckey/csecret/akey/asecret?mode=TWEET",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -604,8 +604,7 @@ mod tests {
     let t = parse_twitter("twitter://ckey/csecret/akey/asecret");
     let expect = |sig: &str| {
       format!(
-        "OAuth oauth_nonce=\"parity-nonce\", oauth_timestamp=\"1704067200\", oauth_version=\"1.0\", oauth_signature_method=\"HMAC-SHA1\", oauth_consumer_key=\"ckey\", oauth_token=\"akey\", oauth_signature=\"{}\"",
-        sig
+        "OAuth oauth_nonce=\"parity-nonce\", oauth_timestamp=\"1704067200\", oauth_version=\"1.0\", oauth_signature_method=\"HMAC-SHA1\", oauth_consumer_key=\"ckey\", oauth_token=\"akey\", oauth_signature=\"{sig}\""
       )
     };
     assert_eq!(t.oauth1_header_with("POST", "https://api.twitter.com/2/tweets", "parity-nonce", "1704067200"), expect("LfDSuky9L%2BaqtaKdpUnli31Twrg%3D"));

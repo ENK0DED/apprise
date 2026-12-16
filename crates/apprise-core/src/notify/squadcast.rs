@@ -80,7 +80,7 @@ impl Squadcast {
     // A plain number such as 1 is read as P1
     let priority = match arg(url, "priority").map(|p| p.trim().to_uppercase()).filter(|p| !p.is_empty()) {
       Some(p) => {
-        let p = if p.chars().all(|c| c.is_ascii_digit()) { format!("P{}", p) } else { p };
+        let p = if p.chars().all(|c| c.is_ascii_digit()) { format!("P{p}") } else { p };
         match PRIORITIES.iter().copied().find(|v| *v == p) {
           Some(p) => Some(p),
           None => {
@@ -213,7 +213,7 @@ mod tests {
       format!("https://api.eu.squadcast.com/v2/incidents/api/{KEY}?priority=1"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -227,7 +227,7 @@ mod tests {
       format!("squadcast://{KEY}?priority=P9"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

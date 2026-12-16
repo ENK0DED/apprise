@@ -72,8 +72,8 @@ impl Notify for PushDeer {
     let schema = if self.secure { "https" } else { "http" };
     let port = self.port.unwrap_or(if self.secure { 443 } else { 80 });
     let base = match &self.host {
-      Some(host) => format!("{}://{}:{}", schema, host, port),
-      None => service_base(&format!("{}://{}:{}", schema, DEFAULT_HOSTNAME, port)),
+      Some(host) => format!("{schema}://{host}:{port}"),
+      None => service_base(&format!("{schema}://{DEFAULT_HOSTNAME}:{port}")),
     };
     let url = format!("{}/message/push?pushkey={}", base, self.push_key);
 
@@ -108,12 +108,11 @@ mod tests {
   #[test]
   fn test_urls() {
     let a8 = "a".repeat(8);
-    for url in [format!("pushdeer://localhost/{}", a8), format!("pushdeer://localhost:80/{}", a8), format!("pushdeer://{}", a8), format!("pushdeers://{}", a8)]
-    {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+    for url in [format!("pushdeer://localhost/{a8}"), format!("pushdeer://localhost:80/{a8}"), format!("pushdeer://{a8}"), format!("pushdeers://{a8}")] {
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
     for url in ["pushdeer://", "pushdeers://", "pushdeer://bad-key", "pushdeer://host/bad_key"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     let obj = pushdeer("pushdeers://h.example:8443/x/abc123");
     assert_eq!((obj.push_key.as_str(), obj.host.as_deref(), obj.port, obj.secure), ("abc123", Some("h.example"), Some(8443), true));

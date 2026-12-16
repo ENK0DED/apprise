@@ -55,7 +55,7 @@ impl DeltaChat {
         let excerpt = body.split(is_space).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
         let excerpt =
           if excerpt.chars().count() > SUBJECT_EXCERPT_LEN { format!("{}...", excerpt.chars().take(SUBJECT_EXCERPT_LEN).collect::<String>()) } else { excerpt };
-        if excerpt.is_empty() { "Chat:".to_string() } else { format!("Chat: {}", excerpt) }
+        if excerpt.is_empty() { "Chat:".to_string() } else { format!("Chat: {excerpt}") }
       }
     }
   }

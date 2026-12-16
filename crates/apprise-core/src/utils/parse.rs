@@ -213,7 +213,7 @@ impl ParsedUrl {
       host_encoded: Some(host.clone()).filter(|h| !h.is_empty()),
       host: nonempty(Some(host)),
       port,
-      path: fullpath.strip_prefix('/').unwrap_or(&fullpath).to_string(),
+      path: fullpath.trim_prefix('/').to_string(),
       path_parts: split_path(&fullpath),
       qsd: qsd.qsd,
       qsd_order: qsd.order,
@@ -306,9 +306,9 @@ impl ParsedUrl {
   pub fn base_url(&self, secure: bool) -> String {
     let schema = if secure { "https" } else { "http" };
     match (&self.host, self.port) {
-      (Some(h), Some(p)) => format!("{}://{}:{}", schema, h, p),
-      (Some(h), None) => format!("{}://{}", schema, h),
-      _ => format!("{}://localhost", schema),
+      (Some(h), Some(p)) => format!("{schema}://{h}:{p}"),
+      (Some(h), None) => format!("{schema}://{h}"),
+      _ => format!("{schema}://localhost"),
     }
   }
 
@@ -327,7 +327,7 @@ impl ParsedUrl {
     if let Some(tags) = &self.assigned_tags {
       return tags.clone();
     }
-    self.get("tag").or_else(|| self.get("tags")).map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()
+    self.get("tag").or_else(|| self.get("tags")).map_or_default(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
   }
 
   /// Get "verify" ssl flag (default true). Any value is read with
@@ -792,7 +792,7 @@ pub fn quote(s: &str, safe: &str) -> String {
     } else {
       let mut buf = [0u8; 4];
       for b in ch.encode_utf8(&mut buf).bytes() {
-        out.push_str(&format!("%{:02X}", b));
+        out.push_str(&format!("%{b:02X}"));
       }
     }
   }
@@ -811,7 +811,7 @@ pub fn parse_urls(text: &str) -> Vec<String> {
   if !found.is_empty() {
     return found;
   }
-  text.split(is_list_delimiter).filter(|s| !s.is_empty()).map(|s| s.to_string()).collect()
+  text.split(is_list_delimiter).filter(|s| !s.is_empty()).map(ToString::to_string).collect()
 }
 
 /// Delimiters of upstream `STRING_DELIMITERS` (`[\[\]\;,\s]+`).
@@ -887,7 +887,7 @@ fn find_urls(text: &str) -> Vec<String> {
 /// Upstream `parse_list()`: split on commas, semicolons, square brackets
 /// and whitespace, then return the unique entries sorted.
 pub fn parse_list(text: &str) -> Vec<String> {
-  let mut items: Vec<String> = text.split(is_list_delimiter).filter(|s| !s.is_empty()).map(|s| s.to_string()).collect();
+  let mut items: Vec<String> = text.split(is_list_delimiter).filter(|s| !s.is_empty()).map(ToString::to_string).collect();
   items.sort();
   items.dedup();
   items
@@ -923,7 +923,7 @@ pub fn extract_urls(text: &str) -> Vec<String> {
       } else {
         // Remove inline comments
         let without_comment = trimmed.find(" #").or_else(|| trimmed.find(" ;")).map(|i| &trimmed[..i]).unwrap_or(trimmed);
-        without_comment.split_whitespace().filter(|s| s.contains("://")).map(|s| s.to_string()).collect()
+        without_comment.split_whitespace().filter(|s| s.contains("://")).map(ToString::to_string).collect()
       }
     })
     .collect()
@@ -986,9 +986,9 @@ pub fn mask_url(raw: &str) -> String {
 pub fn normalize_phone(phone: &str) -> String {
   let phone = phone.trim();
   if let Some(stripped) = phone.strip_prefix('+') {
-    format!("+{}", stripped.chars().filter(|c| c.is_ascii_digit()).collect::<String>())
+    format!("+{}", stripped.chars().filter(char::is_ascii_digit).collect::<String>())
   } else {
-    phone.chars().filter(|c| c.is_ascii_digit()).collect()
+    phone.chars().filter(char::is_ascii_digit).collect()
   }
 }
 
@@ -1033,33 +1033,33 @@ mod tests {
       let schemaless = !url.contains(':');
 
       if expected.is_null() || unrepresentable || schemaless {
-        assert!(got.is_none(), "{:?} should not parse, got {:?}", url, got);
+        assert!(got.is_none(), "{url:?} should not parse, got {got:?}");
         continue;
       }
-      let got = got.unwrap_or_else(|| panic!("{:?} should parse", url));
+      let got = got.unwrap_or_else(|| panic!("{url:?} should parse"));
 
-      assert_eq!(got.schema, expected["schema"].as_str().unwrap(), "schema of {:?}", url);
-      assert_eq!(got.user, opt_str(&expected["user"]), "user of {:?}", url);
-      assert_eq!(got.password, opt_str(&expected["password"]), "password of {:?}", url);
-      assert_eq!(got.host, opt_str(&expected["host"]), "host of {:?}", url);
-      assert_eq!(got.port, port.and_then(|p| u16::try_from(p).ok()), "port of {:?}", url);
+      assert_eq!(got.schema, expected["schema"].as_str().unwrap(), "schema of {url:?}");
+      assert_eq!(got.user, opt_str(&expected["user"]), "user of {url:?}");
+      assert_eq!(got.password, opt_str(&expected["password"]), "password of {url:?}");
+      assert_eq!(got.host, opt_str(&expected["host"]), "host of {url:?}");
+      assert_eq!(got.port, port.and_then(|p| u16::try_from(p).ok()), "port of {url:?}");
       let fullpath = expected["fullpath"].as_str().unwrap_or("/");
-      assert_eq!(got.fullpath(), fullpath, "fullpath of {:?}", url);
-      assert_eq!(got.path_parts, split_path(fullpath), "path_parts of {:?}", url);
+      assert_eq!(got.fullpath(), fullpath, "fullpath of {url:?}");
+      assert_eq!(got.path_parts, split_path(fullpath), "path_parts of {url:?}");
 
       let lowered: HashMap<String, String> = got.qsd.iter().map(|(k, v)| (k.to_lowercase(), v.clone())).collect();
-      assert_eq!(lowered, str_map(&expected["qsd"]), "qsd of {:?}", url);
-      assert_eq!(got.qsd_add.clone().into_iter().collect::<HashMap<_, _>>(), str_map(&expected["qsd+"]), "qsd+ of {:?}", url);
-      assert_eq!(got.qsd_del.clone().into_iter().collect::<HashMap<_, _>>(), str_map(&expected["qsd-"]), "qsd- of {:?}", url);
-      assert_eq!(got.qsd_colon.clone().into_iter().collect::<HashMap<_, _>>(), str_map(&expected["qsd:"]), "qsd: of {:?}", url);
+      assert_eq!(lowered, str_map(&expected["qsd"]), "qsd of {url:?}");
+      assert_eq!(got.qsd_add.clone().into_iter().collect::<HashMap<_, _>>(), str_map(&expected["qsd+"]), "qsd+ of {url:?}");
+      assert_eq!(got.qsd_del.clone().into_iter().collect::<HashMap<_, _>>(), str_map(&expected["qsd-"]), "qsd- of {url:?}");
+      assert_eq!(got.qsd_colon.clone().into_iter().collect::<HashMap<_, _>>(), str_map(&expected["qsd:"]), "qsd: of {url:?}");
 
       // Upstream dicts keep insertion order; so must we.
       let order = &expected["order"];
       let keys: Vec<String> = got.qsd_ordered().iter().map(|(k, _)| k.to_lowercase()).collect();
-      assert_eq!(keys, str_vec(&order["qsd"]), "qsd order of {:?}", url);
-      assert_eq!(got.qsd_add.keys().cloned().collect::<Vec<_>>(), str_vec(&order["qsd+"]), "qsd+ order of {:?}", url);
-      assert_eq!(got.qsd_del.keys().cloned().collect::<Vec<_>>(), str_vec(&order["qsd-"]), "qsd- order of {:?}", url);
-      assert_eq!(got.qsd_colon.keys().cloned().collect::<Vec<_>>(), str_vec(&order["qsd:"]), "qsd: order of {:?}", url);
+      assert_eq!(keys, str_vec(&order["qsd"]), "qsd order of {url:?}");
+      assert_eq!(got.qsd_add.keys().cloned().collect::<Vec<_>>(), str_vec(&order["qsd+"]), "qsd+ order of {url:?}");
+      assert_eq!(got.qsd_del.keys().cloned().collect::<Vec<_>>(), str_vec(&order["qsd-"]), "qsd- order of {url:?}");
+      assert_eq!(got.qsd_colon.keys().cloned().collect::<Vec<_>>(), str_vec(&order["qsd:"]), "qsd: order of {url:?}");
     }
   }
 
@@ -1076,10 +1076,10 @@ mod tests {
       }
       let got = ParsedUrl::parse_with(url, opts);
       if case["strict_ok"].as_bool().unwrap() {
-        let got = got.unwrap_or_else(|| panic!("{:?} should parse with verify_host", url));
-        assert_eq!(got.host, opt_str(&case["strict_host"]), "host of {:?}", url);
+        let got = got.unwrap_or_else(|| panic!("{url:?} should parse with verify_host"));
+        assert_eq!(got.host, opt_str(&case["strict_host"]), "host of {url:?}");
       } else {
-        assert!(got.is_none(), "{:?} should not parse with verify_host, got {:?}", url, got);
+        assert!(got.is_none(), "{url:?} should not parse with verify_host, got {got:?}");
       }
     }
   }
@@ -1089,7 +1089,7 @@ mod tests {
     for case in parity()["parse_urls"].as_array().unwrap() {
       let input = case["input"].as_str().unwrap();
       let expected: Vec<String> = case["output"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
-      assert_eq!(parse_urls(input), expected, "parse_urls({:?})", input);
+      assert_eq!(parse_urls(input), expected, "parse_urls({input:?})");
     }
   }
 
@@ -1098,7 +1098,7 @@ mod tests {
     for case in parity()["parse_list"].as_array().unwrap() {
       let input = case["input"].as_str().unwrap();
       let expected: Vec<String> = case["output"].as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect();
-      assert_eq!(parse_list(input), expected, "parse_list({:?})", input);
+      assert_eq!(parse_list(input), expected, "parse_list({input:?})");
     }
   }
 
@@ -1106,8 +1106,8 @@ mod tests {
   fn test_parse_bool_parity() {
     for case in parity()["parse_bool"].as_array().unwrap() {
       let input = case["input"].as_str().unwrap();
-      assert_eq!(parse_bool_or(input, false), case["default_false"].as_bool().unwrap(), "parse_bool({:?}, False)", input);
-      assert_eq!(parse_bool_or(input, true), case["default_true"].as_bool().unwrap(), "parse_bool({:?}, True)", input);
+      assert_eq!(parse_bool_or(input, false), case["default_false"].as_bool().unwrap(), "parse_bool({input:?}, False)");
+      assert_eq!(parse_bool_or(input, true), case["default_true"].as_bool().unwrap(), "parse_bool({input:?}, True)");
       assert_eq!(parse_bool(input), case["default_false"].as_bool().unwrap());
     }
   }
@@ -1205,7 +1205,7 @@ mod tests {
   fn test_parse_no_redos() {
     // upstream test_parse_url_path_no_redos
     let segment = "%40%3A%21%24%26%27%28%29%2A%2B%2C%3B%3D-a".repeat(5000);
-    let url = format!("https://example.com/{}/file.txt?foo=bar", segment);
+    let url = format!("https://example.com/{segment}/file.txt?foo=bar");
     let start = std::time::Instant::now();
     assert!(ParsedUrl::parse(&url).is_some());
     assert!(start.elapsed().as_secs() < 5);
@@ -1334,10 +1334,10 @@ mod tests {
     // default is False, so an unrecognised value turns verification off.
     assert!(ParsedUrl::parse("http://host").unwrap().verify_certificate());
     for v in ["no", "false", "0", "off", "random", "garbage", "active", ""] {
-      assert!(!ParsedUrl::parse(&format!("http://host?verify={}", v)).unwrap().verify_certificate(), "{}", v);
+      assert!(!ParsedUrl::parse(&format!("http://host?verify={v}")).unwrap().verify_certificate(), "{}", v);
     }
     for v in ["yes", "always", "yeah", "true", "1", "on"] {
-      assert!(ParsedUrl::parse(&format!("http://host?verify={}", v)).unwrap().verify_certificate(), "{}", v);
+      assert!(ParsedUrl::parse(&format!("http://host?verify={v}")).unwrap().verify_certificate(), "{}", v);
     }
   }
 
@@ -1369,7 +1369,7 @@ mod tests {
   #[test]
   fn test_parse_urls_semicolon_delimiter() {
     for text in ["json://a/;json://b/", "json://a/ ; json://b/", "json://a/; json://b/", "json://a/,;  json://b/", "json://a/ ,; json://b/"] {
-      assert_eq!(parse_urls(text), vec!["json://a/", "json://b/"], "{}", text);
+      assert_eq!(parse_urls(text), vec!["json://a/", "json://b/"], "{text}");
     }
     for text in ["json://a/?x=1;2", "json://u:p;w@h/", "json://a/;b", "json://a/?url=x;y,z"] {
       assert_eq!(parse_urls(text), vec![text]);

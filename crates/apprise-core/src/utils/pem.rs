@@ -91,7 +91,7 @@ pub fn find_public_keyfile(dir: &str, name: Option<&str>) -> Option<String> {
   if let Some(n) = name {
     let clean = n.trim_matches(|c: char| " \t/-+!$@#*".contains(c)).to_lowercase();
     if !clean.is_empty() {
-      candidates.push(format!("{}-public_key.pem", clean));
+      candidates.push(format!("{clean}-public_key.pem"));
     }
   }
 
@@ -100,7 +100,7 @@ pub fn find_public_keyfile(dir: &str, name: Option<&str>) -> Option<String> {
   let base = Path::new(dir);
   candidates.into_iter().find_map(|fname| {
     let full = base.join(&fname);
-    if full.is_file() { full.to_str().map(|s| s.to_string()) } else { None }
+    if full.is_file() { full.to_str().map(ToString::to_string) } else { None }
   })
 }
 
@@ -119,7 +119,7 @@ pub fn find_private_keyfile(dir: &str, name: Option<&str>) -> Option<String> {
   if let Some(n) = name {
     let clean = n.trim_matches(|c: char| " \t/-+!$@#*".contains(c)).to_lowercase();
     if !clean.is_empty() {
-      candidates.push(format!("{}-private_key.pem", clean));
+      candidates.push(format!("{clean}-private_key.pem"));
     }
   }
 
@@ -128,7 +128,7 @@ pub fn find_private_keyfile(dir: &str, name: Option<&str>) -> Option<String> {
   let base = Path::new(dir);
   candidates.into_iter().find_map(|fname| {
     let full = base.join(&fname);
-    if full.is_file() { full.to_str().map(|s| s.to_string()) } else { None }
+    if full.is_file() { full.to_str().map(ToString::to_string) } else { None }
   })
 }
 

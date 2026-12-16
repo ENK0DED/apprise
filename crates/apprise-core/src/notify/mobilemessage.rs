@@ -68,7 +68,7 @@ impl MobileMessage {
       return None;
     };
 
-    let unicode = qsd("unicode").map(parse_bool).unwrap_or(false);
+    let unicode = qsd("unicode").is_some_and(parse_bool);
     let batch = qsd("batch").map(parse_bool).unwrap_or(true);
 
     let max_parts = match qsd("max_parts") {
@@ -94,7 +94,7 @@ impl MobileMessage {
       // Convert accepted numbers to the API's 614xxxxxxxx format
       let no = match no.full {
         local if local.starts_with('0') => format!("61{}", &local[1..]),
-        short if short.len() == 9 => format!("61{}", short),
+        short if short.len() == 9 => format!("61{short}"),
         full => full,
       };
       if !is_au_mobile(&no) {
@@ -252,7 +252,7 @@ impl Notify for MobileMessage {
 /// Validate a Sender ID (`^\+?[a-z0-9][a-z0-9 ()_.-]{1,19}$`, ignoring
 /// case). Numeric Sender IDs are sent as digits only.
 fn parse_sender(source: &str) -> Option<String> {
-  let rest = source.strip_prefix('+').unwrap_or(source);
+  let rest = source.trim_prefix('+');
   let mut chars = rest.chars();
   let first_ok = chars.next().is_some_and(|c| c.is_ascii_alphanumeric());
   let tail: Vec<char> = chars.collect();
@@ -261,7 +261,7 @@ fn parse_sender(source: &str) -> Option<String> {
   }
   let source = source.trim();
   // ^\+?[0-9\s()-]+$ marks a phone number Sender ID
-  let numeric = source.strip_prefix('+').unwrap_or(source);
+  let numeric = source.trim_prefix('+');
   if !numeric.is_empty() && numeric.chars().all(|c| c.is_ascii_digit() || c.is_whitespace() || matches!(c, '(' | ')' | '-')) {
     return Some(source.chars().filter(char::is_ascii_digit).collect());
   }
@@ -345,7 +345,7 @@ mod tests {
       "mobilemessage://user:pass@0412345678/?from=ALERTS",
       "mobilemessage://user:pass@ALERTS/?to=0412345678,0498765432",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -363,7 +363,7 @@ mod tests {
       "mobilemessage://user:pass@A/0412345678",
       "mobilemessage://user:pass@ABCDEFGHIJKLMNOPQRSTU/0412345678",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -546,7 +546,7 @@ mod tests {
     for status in [201, 400, 401, 403, 422, 429, 500, 999] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/messages")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("B"))).await.unwrap(), "status {status}");
     }
 
     // Nothing to notify

@@ -9,6 +9,9 @@ description = "Push notifications that work with everything — core library"
 [lib]
 name = "apprise_core"
 
+[lints]
+workspace = true
+
 [dependencies]
 tokio.workspace = true
 reqwest.workspace = true

@@ -70,7 +70,7 @@ pub struct GitHub {
 /// Issue, pull request, or discussion number (`^\s*#?[1-9][0-9]{0,9}\s*$`)
 fn parse_number(value: &str) -> Option<u64> {
   let value = value.trim();
-  let digits = value.strip_prefix('#').unwrap_or(value);
+  let digits = value.trim_prefix('#');
   if digits.is_empty() || digits.len() > 10 || digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
     return None;
   }
@@ -164,8 +164,8 @@ impl GitHub {
     }
 
     // Labels and assignees only apply when opening a new issue
-    let labels = url.get("labels").map(parse_list).unwrap_or_default();
-    let assignees = url.get("assignees").map(parse_list).unwrap_or_default();
+    let labels = url.get("labels").map_or_default(parse_list);
+    let assignees = url.get("assignees").map_or_default(parse_list);
 
     // Category for new discussions
     let category = url.get("category").map(str::trim).filter(|c| !c.is_empty()).unwrap_or(DEFAULT_CATEGORY).to_string();
@@ -371,7 +371,7 @@ impl Notify for GitHub {
     let mut url = format!("{}/repos/{}/{}/issues", service_base("https://api.github.com"), self.owner, self.repo);
     let payload = if let Some(number) = self.number {
       // Issues and pull requests share the same comment endpoint
-      url.push_str(&format!("/{}/comments", number));
+      url.push_str(&format!("/{number}/comments"));
       json!({ "body": ctx.body })
     } else {
       // Create a new issue
@@ -427,18 +427,18 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     let urls = [
-      format!("github://{}@caronc/apprise", TOKEN),
-      format!("github://{}@caronc/apprise/issues/new?labels=bug,nightly&assignees=caronc", TOKEN),
-      format!("github://caronc/apprise/issues/42?token={}", TOKEN),
-      format!("github://{}@caronc/apprise/pull/1807/files", TOKEN),
-      format!("github://{}@caronc/apprise/discussions/7", TOKEN),
-      format!("github://{}@caronc/apprise/discussions/new?category=ideas", TOKEN),
-      format!("github://{}@caronc/apprise/discussions", TOKEN),
-      format!("github://{}@caronc/apprise/discussion/17", TOKEN),
-      format!("github://{}@caronc/apprise/pulls/%2312", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise"),
+      format!("github://{TOKEN}@caronc/apprise/issues/new?labels=bug,nightly&assignees=caronc"),
+      format!("github://caronc/apprise/issues/42?token={TOKEN}"),
+      format!("github://{TOKEN}@caronc/apprise/pull/1807/files"),
+      format!("github://{TOKEN}@caronc/apprise/discussions/7"),
+      format!("github://{TOKEN}@caronc/apprise/discussions/new?category=ideas"),
+      format!("github://{TOKEN}@caronc/apprise/discussions"),
+      format!("github://{TOKEN}@caronc/apprise/discussion/17"),
+      format!("github://{TOKEN}@caronc/apprise/pulls/%2312"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -451,29 +451,29 @@ mod tests {
       // Invalid token characters
       "github://bad%20token@caronc/apprise".to_string(),
       // No repository
-      format!("github://{}@caronc", TOKEN),
+      format!("github://{TOKEN}@caronc"),
       // Invalid owner
-      format!("github://{}@caronc_bad/apprise", TOKEN),
+      format!("github://{TOKEN}@caronc_bad/apprise"),
       // Invalid repository
-      format!("github://{}@caronc/bad%20repo", TOKEN),
+      format!("github://{TOKEN}@caronc/bad%20repo"),
       // Unsupported path
-      format!("github://{}@caronc/apprise/commit/abc123", TOKEN),
-      format!("github://{}@caronc/apprise/wiki", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise/commit/abc123"),
+      format!("github://{TOKEN}@caronc/apprise/wiki"),
       // Pull request without a number
-      format!("github://{}@caronc/apprise/pull", TOKEN),
-      format!("github://{}@caronc/apprise/pull/new", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise/pull"),
+      format!("github://{TOKEN}@caronc/apprise/pull/new"),
       // Issue that is not a number
-      format!("github://{}@caronc/apprise/issues/abc", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise/issues/abc"),
       // Two numbers would reach two places
-      format!("github://{}@caronc/apprise/issues/12/23", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise/issues/12/23"),
       // A number after /new is refused too
-      format!("github://{}@caronc/apprise/issues/new/5", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise/issues/new/5"),
       // Numbers too large for GitHub to hold
-      format!("github://{}@caronc/apprise/issues/12345678901", TOKEN),
-      format!("github://{}@caronc/apprise/issues/0", TOKEN),
+      format!("github://{TOKEN}@caronc/apprise/issues/12345678901"),
+      format!("github://{TOKEN}@caronc/apprise/issues/0"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -485,7 +485,7 @@ mod tests {
 
   #[test]
   fn test_from_url_fields() {
-    let g = parse(&format!("github://{}@caronc/apprise?labels=nightly,bug,bug&assignees=caronc", TOKEN)).unwrap();
+    let g = parse(&format!("github://{TOKEN}@caronc/apprise?labels=nightly,bug,bug&assignees=caronc")).unwrap();
     assert_eq!(g.token, TOKEN);
     assert_eq!(g.owner, "caronc");
     assert_eq!(g.repo, "apprise");
@@ -497,21 +497,21 @@ mod tests {
     assert_eq!(g.title_maxlen(), 256);
 
     // ?token= overrides the user field
-    let g = parse(&format!("github://other@caronc/apprise/issues/42?token={}", TOKEN)).unwrap();
+    let g = parse(&format!("github://other@caronc/apprise/issues/42?token={TOKEN}")).unwrap();
     assert_eq!(g.token, TOKEN);
     assert_eq!(g.number, Some(42));
     assert_eq!(g.title_maxlen(), 0);
 
-    let g = parse(&format!("github://{}@caronc/apprise/PULLS/%237/files", TOKEN)).unwrap();
+    let g = parse(&format!("github://{TOKEN}@caronc/apprise/PULLS/%237/files")).unwrap();
     assert_eq!(g.kind, Kind::Pull);
     assert_eq!(g.number, Some(7));
 
     // The largest number GitHub can store is accepted
-    let g = parse(&format!("github://{}@caronc/apprise/issues/2147483647", TOKEN)).unwrap();
+    let g = parse(&format!("github://{TOKEN}@caronc/apprise/issues/2147483647")).unwrap();
     assert_eq!(g.number, Some(2147483647));
 
     // A blank category falls back to the default
-    let g = parse(&format!("github://{}@caronc/apprise/discussion?category=%20%20", TOKEN)).unwrap();
+    let g = parse(&format!("github://{TOKEN}@caronc/apprise/discussion?category=%20%20")).unwrap();
     assert_eq!(g.kind, Kind::Discussion);
     assert_eq!(g.category, "General");
     assert_eq!(g.number, None);
@@ -532,7 +532,7 @@ mod tests {
   fn headers_ok() -> impl Fn(wiremock::MockBuilder) -> wiremock::MockBuilder {
     |m: wiremock::MockBuilder| {
       m.and(header("Accept", "application/vnd.github+json"))
-        .and(header("Authorization", format!("Bearer {}", TOKEN).as_str()))
+        .and(header("Authorization", format!("Bearer {TOKEN}").as_str()))
         .and(header("Content-Type", "application/json"))
         .and(header("X-GitHub-Api-Version", API_VERSION))
         .and(header("User-Agent", APP_ID))
@@ -550,7 +550,7 @@ mod tests {
     })));
     headers_ok()(m).respond_with(ResponseTemplate::new(201).set_body_json(json!({"number": 1}))).expect(1).mount(&server).await;
 
-    let svc = from_url(&format!("github://{}@caronc/apprise?labels=bug,nightly&assignees=caronc", TOKEN)).unwrap();
+    let svc = from_url(&format!("github://{TOKEN}@caronc/apprise?labels=bug,nightly&assignees=caronc")).unwrap();
     let ok = crate::notify::with_test_base(server.uri(), svc.send(&ctx("Load <failed> & stopped", "**step** _load_ failed!"))).await.unwrap();
     assert!(ok);
   }
@@ -576,11 +576,11 @@ mod tests {
     for (kind, number) in [("issues", 42), ("pull", 1807)] {
       let server = MockServer::start().await;
       let m = Mock::given(method("POST"))
-        .and(path(format!("/repos/caronc/apprise/issues/{}/comments", number)))
+        .and(path(format!("/repos/caronc/apprise/issues/{number}/comments")))
         .and(body_json(json!({"body": "# Nightly\n**load** failed"})));
       headers_ok()(m).respond_with(ResponseTemplate::new(201)).expect(1).mount(&server).await;
 
-      let svc = from_url(&format!("github://{}@caronc/apprise/{}/{}/files", TOKEN, kind, number)).unwrap();
+      let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/{kind}/{number}/files")).unwrap();
       // The title arrives already merged into the body (title_maxlen is 0)
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "# Nightly\n**load** failed"))).await.unwrap());
     }
@@ -596,8 +596,8 @@ mod tests {
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("github://{}@caronc/apprise", TOKEN)).unwrap();
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "test"))).await.is_err(), "code {}", code);
+      let svc = from_url(&format!("github://{TOKEN}@caronc/apprise")).unwrap();
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "test"))).await.is_err(), "code {code}");
     }
   }
 
@@ -612,7 +612,7 @@ mod tests {
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("github://{}@caronc/apprise", TOKEN)).unwrap();
+      let svc = from_url(&format!("github://{TOKEN}@caronc/apprise")).unwrap();
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "test"))).await.is_err());
     }
 
@@ -624,7 +624,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("github://{}@caronc/apprise", TOKEN)).unwrap();
+    let svc = from_url(&format!("github://{TOKEN}@caronc/apprise")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "test"))).await.unwrap());
   }
 
@@ -650,7 +650,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("github://{}@caronc/apprise/discussions/7", TOKEN)).unwrap();
+    let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions/7")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "Nightly\r\n**load** failed"))).await.unwrap());
   }
 
@@ -671,8 +671,8 @@ mod tests {
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("github://{}@caronc/apprise/discussions/7", TOKEN)).unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.unwrap(), "reply {}", reply);
+      let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions/7")).unwrap();
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.unwrap(), "reply {reply}");
     }
 
     // A failed lookup fails without commenting
@@ -683,7 +683,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("github://{}@caronc/apprise/discussions/7", TOKEN)).unwrap();
+    let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions/7")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.is_err());
   }
 
@@ -710,8 +710,8 @@ mod tests {
         .mount(&server)
         .await;
 
-      let svc = from_url(&format!("github://{}@caronc/apprise/discussions{}", TOKEN, query)).unwrap();
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx(title, "**Out** now"))).await.unwrap(), "query {}", query);
+      let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions{query}")).unwrap();
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx(title, "**Out** now"))).await.unwrap(), "query {query}");
     }
   }
 
@@ -725,7 +725,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("github://{}@caronc/apprise/discussions?category=Polls", TOKEN)).unwrap();
+    let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions?category=Polls")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.unwrap());
 
     // Replies GitHub would never send to a category lookup
@@ -744,8 +744,8 @@ mod tests {
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("github://{}@caronc/apprise/discussions", TOKEN)).unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.unwrap(), "reply {}", reply);
+      let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions")).unwrap();
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.unwrap(), "reply {reply}");
     }
 
     // A failed category lookup fails without creating anything
@@ -756,7 +756,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("github://{}@caronc/apprise/discussions", TOKEN)).unwrap();
+    let svc = from_url(&format!("github://{TOKEN}@caronc/apprise/discussions")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("", "test"))).await.is_err());
   }
 
@@ -765,7 +765,7 @@ mod tests {
     let details = GitHub::static_details();
     assert_eq!(details.service_name, "GitHub");
     assert_eq!(details.protocols, vec!["github"]);
-    let svc = parse(&format!("github://{}@caronc/apprise", TOKEN)).unwrap();
+    let svc = parse(&format!("github://{TOKEN}@caronc/apprise")).unwrap();
     assert_eq!(svc.notify_format(), NotifyFormat::Markdown);
     assert_eq!(svc.body_maxlen(), 65536);
   }

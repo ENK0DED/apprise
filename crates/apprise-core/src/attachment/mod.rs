@@ -227,7 +227,7 @@ pub(crate) fn parse_query(query: &str) -> Vec<(String, String)> {
     .filter(|p| !p.is_empty())
     .map(|pair| {
       let (k, v) = pair.split_once('=').unwrap_or((pair, ""));
-      let decode = |s: &str| urlencoding::decode(&s.replace('+', "%2B")).map(|c| c.into_owned()).unwrap_or_else(|_| s.to_string());
+      let decode = |s: &str| urlencoding::decode(&s.replace('+', "%2B")).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| s.to_string());
       (decode(k), decode(v))
     })
     .collect()

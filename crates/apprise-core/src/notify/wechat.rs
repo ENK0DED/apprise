@@ -91,7 +91,7 @@ impl WeChat {
     }
     crate::notify::throttle().await;
     let resp = client
-      .get(format!("{}/cgi-bin/gettoken", base))
+      .get(format!("{base}/cgi-bin/gettoken"))
       .header("User-Agent", APP_ID)
       .query(&[("corpid", self.corpid.as_str()), ("corpsecret", self.corpsecret.as_str())])
       .send()
@@ -133,7 +133,7 @@ impl WeChat {
 /// IS_USER upstream: an optional `@`, then an alphanumeric followed by
 /// alphanumerics or `_ @ . -`. Returns the ID without the leading `@`.
 fn user_id(target: &str) -> Option<&str> {
-  let user = target.strip_prefix('@').unwrap_or(target);
+  let user = target.trim_prefix('@');
   let b = user.as_bytes();
   (!b.is_empty() && b[0].is_ascii_alphanumeric() && b.iter().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'@' | b'.' | b'-'))).then_some(user)
 }
@@ -165,7 +165,7 @@ fn api_error(content: &Value) -> Option<String> {
     Some(81013) => "All recipients are invalid or unauthorized.",
     _ => obj.get("errmsg").and_then(Value::as_str).unwrap_or("Unknown error"),
   };
-  Some(format!("errcode={}: {}", errcode, message))
+  Some(format!("errcode={errcode}: {message}"))
 }
 
 #[async_trait]
@@ -222,7 +222,7 @@ impl Notify for WeChat {
 
     crate::notify::throttle().await;
     let resp = client
-      .post(format!("{}/cgi-bin/message/send?access_token={}", base, token))
+      .post(format!("{base}/cgi-bin/message/send?access_token={token}"))
       .header("User-Agent", APP_ID)
       .header("Content-Type", "application/json")
       .body(serde_json::to_vec(&payload)?)
@@ -271,7 +271,7 @@ mod tests {
   const SEND_OK: &str = r#"{"errcode": 0, "errmsg": "ok"}"#;
 
   fn url(targets: &str) -> String {
-    format!("wechat://{}:{}@{}{}", CORPID, CORPSECRET, AGENTID, targets)
+    format!("wechat://{CORPID}:{CORPSECRET}@{AGENTID}{targets}")
   }
 
   fn parse(url: &str) -> Option<WeChat> {
@@ -311,7 +311,7 @@ mod tests {
       url("/@all?format=markdown"),
       url("/!!bad!!"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -319,13 +319,13 @@ mod tests {
   fn test_invalid_urls() {
     for url in [
       "wechat://".to_string(),
-      format!("wechat://{}", CORPID),
-      format!("wechat://{}:{}@", CORPID, CORPSECRET),
-      format!("wechat://{}:{}@notanumber", CORPID, CORPSECRET),
-      format!("wechat://{}@{}", CORPID, AGENTID),
-      format!("wechat://:{}@{}", CORPSECRET, AGENTID),
+      format!("wechat://{CORPID}"),
+      format!("wechat://{CORPID}:{CORPSECRET}@"),
+      format!("wechat://{CORPID}:{CORPSECRET}@notanumber"),
+      format!("wechat://{CORPID}@{AGENTID}"),
+      format!("wechat://:{CORPSECRET}@{AGENTID}"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -455,9 +455,9 @@ mod tests {
       (200, "{}"),
     ] {
       let (ok, server) = run(&url("/@all"), &ctx("B"), token, (200, SEND_OK)).await;
-      assert!(!ok, "{:?}", token);
+      assert!(!ok, "{token:?}");
       // No message is sent without a token
-      assert!(posts(&server).await.is_empty(), "{:?}", token);
+      assert!(posts(&server).await.is_empty(), "{token:?}");
     }
   }
 
@@ -472,7 +472,7 @@ mod tests {
       (200, ""),
     ] {
       let (ok, _) = run(&url("/@all"), &ctx("B"), (200, TOKEN_RESPONSE), send).await;
-      assert!(!ok, "{:?}", send);
+      assert!(!ok, "{send:?}");
     }
     let svc = from_url(&url("/@all")).unwrap();
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx("B"))).await.unwrap());

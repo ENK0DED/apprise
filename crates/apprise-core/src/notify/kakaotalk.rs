@@ -53,7 +53,7 @@ pub struct KakaoTalk {
 /// `allowed` (Python's `$` also accepts one trailing newline). Returns the
 /// stripped value.
 fn validate(value: &str, allowed: fn(char) -> bool) -> Option<String> {
-  let core = value.strip_suffix('\n').unwrap_or(value);
+  let core = value.trim_suffix('\n');
   (!core.is_empty() && core.chars().all(allowed)).then(|| pystr::strip(value).to_string())
 }
 
@@ -299,15 +299,15 @@ impl Notify for KakaoTalk {
       let mut payload = vec![("template_object", template.clone())];
       let url = if target == KAKAOTALK_ME {
         // Message ourselves
-        format!("{}/v2/api/talk/memo/default/send", base)
+        format!("{base}/v2/api/talk/memo/default/send")
       } else {
         // Message one friend
         payload.push(("receiver_uuids", json!([target]).to_string()));
-        format!("{}/v1/api/talk/friends/message/default/send", base)
+        format!("{base}/v1/api/talk/friends/message/default/send")
       };
 
       let request = client.post(url).bearer_auth(&access_token).form(&payload);
-      let (ok, _) = self.fetch(request, &format!("message to {}", target), true).await;
+      let (ok, _) = self.fetch(request, &format!("message to {target}"), true).await;
       if !ok {
         has_error = true;
         continue;

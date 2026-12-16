@@ -145,15 +145,15 @@ impl Notify for SerwerSms {
     // Attachments switch every call to the MMS endpoint
     let use_mms = !ctx.attachments.is_empty();
     let base = service_base("https://api2.serwersms.pl");
-    let url = if use_mms { format!("{}/messages/send_mms", base) } else { format!("{}/messages/send_sms", base) };
+    let url = if use_mms { format!("{base}/messages/send_mms") } else { format!("{base}/messages/send_sms") };
     let client = build_client(self.verify_certificate)?;
 
     // (label, extra field) per call: phones first, then groups
     let calls = self
       .target_phones
       .iter()
-      .map(|p| (format!("+{}", p), ("phone", format!("+{}", p))))
-      .chain(self.target_groups.iter().map(|g| (format!("group {}", g), ("group_id", g.clone()))));
+      .map(|p| (format!("+{p}"), ("phone", format!("+{p}"))))
+      .chain(self.target_groups.iter().map(|g| (format!("group {g}"), ("group_id", g.clone()))));
 
     let mut has_error = false;
     for (label, (key, value)) in calls {
@@ -205,7 +205,7 @@ impl Notify for SerwerSms {
       if !is_truthy(content.get("success")) {
         match content.get("error").filter(|e| is_truthy(Some(e))) {
           Some(error) => {
-            let code = error.get("code").map(|c| c.to_string()).unwrap_or_else(|| "unknown".into());
+            let code = error.get("code").map(ToString::to_string).unwrap_or_else(|| "unknown".into());
             let message = error.get("message").and_then(|m| m.as_str()).unwrap_or_default();
             tracing::warn!("Failed to send SerwerSMS {} to {}: API error {} - {}.", kind, label, code, message);
           }
@@ -262,7 +262,7 @@ mod tests {
       "serwersms://user:pass@AAAAAAAAAAAA",
       "serwersms://user:pass@Sender?sender=_bad",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -350,7 +350,7 @@ mod tests {
       assert!(body.contains("name=\"password\"\r\n\r\npass\r\n"));
       assert!(body.contains("name=\"text\"\r\n\r\ntitle\r\nbody\r\n"));
       assert!(body.contains("name=\"sender\"\r\n\r\nSender\r\n"));
-      assert!(body.contains(target), "missing {} in {}", target, body);
+      assert!(body.contains(target), "missing {target} in {body}");
       assert!(body.contains("name=\"file\"; filename=\"apprise-test.gif\"\r\nContent-Type: image/gif\r\n\r\nGIF89a"));
       assert!(body.contains("name=\"file\"; filename=\"notes.txt\"\r\nContent-Type: text/plain\r\n\r\nplain text"));
     }

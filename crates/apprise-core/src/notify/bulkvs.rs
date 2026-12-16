@@ -62,7 +62,7 @@ impl BulkVs {
       user,
       password,
       source,
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").is_some_and(parse_bool),
       targets,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -191,7 +191,7 @@ mod tests {
       format!("bulkvs://{}:{}@{}", "u".repeat(10), "p".repeat(10), "3".repeat(5)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -207,7 +207,7 @@ mod tests {
       format!("bulkvs://?user={}&password={}&from={}&to={}", "a".repeat(10), "b".repeat(10), "5".repeat(11), "7".repeat(13)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

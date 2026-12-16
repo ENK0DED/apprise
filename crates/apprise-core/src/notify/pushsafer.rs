@@ -301,7 +301,7 @@ impl Notify for Pushsafer {
       // Three pictures per request; requests after the first carry no text
       let mut attachments_ok = true;
       for (index, chunk) in pictures.chunks(PICTURE_PARAMETER.len()).enumerate() {
-        let attachment_key = format!("attachment:{}:{}", recipient, index);
+        let attachment_key = format!("attachment:{recipient}:{index}");
         if crate::delivery::is_delivered(&attachment_key, false) {
           continue;
         }
@@ -355,7 +355,7 @@ mod tests {
       format!("psafers://{}?vibration=0", "h".repeat(20)),
     ];
     for url in &valid {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     let invalid = [
       "psafer://:@/".to_string(),
@@ -369,7 +369,7 @@ mod tests {
       format!("psafer://{}?vibration=4", "h".repeat(20)),
     ];
     for url in &invalid {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -431,8 +431,8 @@ mod tests {
 
     let picture = "data%3Aimage%2Fjpeg%3Bbase64%2CanBlZy1ieXRlcw%3D%3D";
     let requests = crate::notify::custom_json::requests_to(&server, "POST", "/api").await;
-    assert_eq!(String::from_utf8_lossy(&requests[0].body), format!("t=T&m=B&i=25&c=%233AA3E3&d=dev1&p={0}&p2={0}&p3={0}&k=pkey", picture));
-    assert_eq!(String::from_utf8_lossy(&requests[1].body), format!("t=&m=...&i=25&c=%233AA3E3&d=dev1&p={0}&k=pkey", picture));
+    assert_eq!(String::from_utf8_lossy(&requests[0].body), format!("t=T&m=B&i=25&c=%233AA3E3&d=dev1&p={picture}&p2={picture}&p3={picture}&k=pkey"));
+    assert_eq!(String::from_utf8_lossy(&requests[1].body), format!("t=&m=...&i=25&c=%233AA3E3&d=dev1&p={picture}&k=pkey"));
   }
 
   #[tokio::test]

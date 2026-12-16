@@ -169,7 +169,7 @@ mod tests {
       format!("httpsms://{}", "2".repeat(10)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -185,7 +185,7 @@ mod tests {
       format!("httpsms://?key={}&from={}&to={}", "b".repeat(10), "5".repeat(11), "7".repeat(13)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

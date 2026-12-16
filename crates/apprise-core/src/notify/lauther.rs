@@ -180,7 +180,7 @@ mod tests {
       "lauther://lpt_abc123?icon=https://example.ca/i.png&color=%23ff0000&group=g&route=/x",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -198,7 +198,7 @@ mod tests {
       "lauther://l%C3%A9t_abc",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

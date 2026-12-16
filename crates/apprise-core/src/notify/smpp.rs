@@ -135,11 +135,11 @@ impl Smpp {
     if !self.secure {
       return Ok(Box::new(tcp));
     }
-    let name = rustls::pki_types::ServerName::try_from(self.host.clone()).map_err(|e| format!("invalid TLS server name: {}", e))?;
+    let name = rustls::pki_types::ServerName::try_from(self.host.clone()).map_err(|e| format!("invalid TLS server name: {e}"))?;
     let tls = tokio::time::timeout(TIMEOUT, crate::utils::socket::tls_connector(self.verify).connect(name, tcp))
       .await
       .map_err(|_| "TLS handshake timed out".to_string())?
-      .map_err(|e| format!("TLS handshake failed: {}", e))?;
+      .map_err(|e| format!("TLS handshake failed: {e}"))?;
     Ok(Box::new(tls))
   }
 
@@ -388,7 +388,7 @@ impl Notify for Smpp {
       let result = async {
         // A retry reuses the parts, so every part keeps the reference
         // number the handset reassembles them by
-        let parts_key = format!("parts:{}", target);
+        let parts_key = format!("parts:{target}");
         let built = match crate::delivery::recall(&parts_key, false).as_ref().and_then(parts_from_json) {
           Some(built) => built,
           None => {
@@ -401,7 +401,7 @@ impl Notify for Smpp {
         for (no, part) in parts.iter().enumerate() {
           // Each part is sent on its own, so a retry only repeats the
           // parts that did not make it
-          let part_key = format!("part:{}:{}", target, no);
+          let part_key = format!("part:{target}:{no}");
           if crate::delivery::is_delivered(&part_key, false) {
             continue;
           }
@@ -409,7 +409,7 @@ impl Notify for Smpp {
           write(&mut stream, &self.submit_pdu(sequence, target, part, data_coding, esm_class)).await?;
           match read_response(&mut stream, sequence, self.response_timeout).await? {
             0 => crate::delivery::mark_delivered(&part_key, false),
-            status => return Err(format!("submit_sm was rejected (status {:#x})", status)),
+            status => return Err(format!("submit_sm was rejected (status {status:#x})")),
           }
         }
         Ok::<_, String>(())
@@ -455,7 +455,7 @@ mod tests {
       "smpp://user:pass@host/15551234567".to_string(),
       "smpps://user:pass@host/+15551234567/+15559876543".to_string(),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -474,7 +474,7 @@ mod tests {
       // The source must be a phone number
       "smpp://user:pass@host/123/15551230000",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -666,12 +666,12 @@ mod tests {
   #[tokio::test]
   async fn test_send_protocol_exchange() {
     let (port, server) = smsc(0).await;
-    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543/15559870000", port)).unwrap();
+    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543/15559870000")).unwrap();
     let ctx = NotifyContext { title: "".into(), body: "Hello".into(), ..Default::default() };
     assert!(svc.send(&ctx).await.unwrap());
 
     let pdus = server.await.unwrap();
-    let parsed = parse(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543/15559870000", port)).unwrap();
+    let parsed = parse(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543/15559870000")).unwrap();
     assert_eq!(pdus.len(), 4);
     assert_eq!(pdus[0], parsed.bind_pdu(2));
     assert_eq!(pdus[1], parsed.submit_pdu(3, "15559876543", b"Hello", 0, 0));
@@ -684,7 +684,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_smpps_uses_tls() {
     let (port, server) = smsc_with(true, 1, vec![]).await;
-    let url = format!("smpps://user:pass@127.0.0.1:{}/15551234567/15559876543?verify=no", port);
+    let url = format!("smpps://user:pass@127.0.0.1:{port}/15551234567/15559876543?verify=no");
     assert!(from_url(&url).unwrap().send(&NotifyContext { body: "Hello".into(), ..Default::default() }).await.unwrap());
     let pdus = server.await.unwrap();
     let parsed = parse(&url).unwrap();
@@ -693,7 +693,7 @@ mod tests {
     // The self-signed certificate is refused when verifying, before the
     // bind is sent
     let (port, server) = smsc_with(true, 1, vec![]).await;
-    let svc = from_url(&format!("smpps://user:pass@127.0.0.1:{}/15551234567/15559876543", port)).unwrap();
+    let svc = from_url(&format!("smpps://user:pass@127.0.0.1:{port}/15551234567/15559876543")).unwrap();
     assert!(!svc.send(&NotifyContext { body: "Hello".into(), ..Default::default() }).await.unwrap());
     assert!(server.await.unwrap().is_empty());
 
@@ -712,7 +712,7 @@ mod tests {
         }
       }
     });
-    let svc = from_url(&format!("smpps://user:secret@127.0.0.1:{}/15551234567/15559876543?verify=no", port)).unwrap();
+    let svc = from_url(&format!("smpps://user:secret@127.0.0.1:{port}/15551234567/15559876543?verify=no")).unwrap();
     assert!(!svc.send(&NotifyContext { body: "Hello".into(), ..Default::default() }).await.unwrap());
     let first = server.await.unwrap();
     assert_eq!(first[0], 0x16, "not a TLS handshake record: {:02x?}", &first[..first.len().min(16)]);
@@ -722,7 +722,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_long_message_in_parts() {
     let (port, server) = smsc(0).await;
-    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543", port)).unwrap();
+    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543")).unwrap();
     let ctx = NotifyContext { body: "x".repeat(200), ..Default::default() };
     assert!(svc.send(&ctx).await.unwrap());
     let pdus = server.await.unwrap();
@@ -741,7 +741,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_rejected_submit_fails() {
     let (port, server) = smsc(0x58).await;
-    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543", port)).unwrap();
+    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543")).unwrap();
     assert!(!svc.send(&NotifyContext { body: "Hello".into(), ..Default::default() }).await.unwrap());
     // It still unbinds
     assert_eq!(server.await.unwrap().last().unwrap()[4..8], UNBIND.to_be_bytes());
@@ -770,13 +770,13 @@ mod tests {
       let _ = stream.write_all(&reply).await;
     });
     let ctx = NotifyContext { body: "Hello".into(), ..Default::default() };
-    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543", port)).unwrap();
+    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
 
     // Port 1 is privileged, so no test can be listening on it; a port
     // freed by dropping a listener may be taken by another test meanwhile.
     let port = 1;
-    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543", port)).unwrap();
+    let svc = from_url(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
 
     // No valid targets
@@ -798,7 +798,7 @@ mod tests {
     // target is rejected once
     let (port, server) = smsc_sessions(2, vec![0, 0, 0, 0x58]).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("smpp://user:pass@127.0.0.1:{}/15551234567/15559876543/15559870000?retry=1&wait=0", port)));
+    assert!(a.add(&format!("smpp://user:pass@127.0.0.1:{port}/15551234567/15559876543/15559870000?retry=1&wait=0")));
     let ctx = NotifyContext { body: "x".repeat(200), ..Default::default() };
     assert!(a.notify(&ctx).await.is_success());
     let submits: Vec<Vec<u8>> = server.await.unwrap().into_iter().filter(|p| p[4..8] == SUBMIT_SM.to_be_bytes()).collect();
@@ -830,7 +830,7 @@ mod tests {
     assert_eq!(a.add_config_text(&doc, Some(crate::config::ConfigFormat::Yaml), 0).await.unwrap(), 1);
     assert!(a.notify(&NotifyContext { body: "Hello".into(), ..Default::default() }).await.is_success());
     let pdus = server.await.unwrap();
-    let expected = parse(&format!("smpp://user:pass@127.0.0.1:{}/15550001111/15553334444", port)).unwrap();
+    let expected = parse(&format!("smpp://user:pass@127.0.0.1:{port}/15550001111/15553334444")).unwrap();
     assert_eq!(pdus.len(), 4);
     assert_eq!(pdus[1], expected.submit_pdu(3, "15553334444", b"Hello", 0, 0));
     assert_eq!(pdus[2], expected.submit_pdu(4, "15559998888", b"Hello", 0, 0));
@@ -902,7 +902,7 @@ mod tests {
         svc.response_timeout = Duration::from_millis(300);
         let started = std::time::Instant::now();
         let sent = tokio::time::timeout(Duration::from_secs(10), svc.send(&NotifyContext { body: "hi".into(), ..Default::default() })).await;
-        assert_eq!(sent.map(|r| r.ok()), Ok(Some(false)), "{name}, before bind: {before_bind}");
+        assert_eq!(sent.map(Result::ok), Ok(Some(false)), "{name}, before bind: {before_bind}");
         // The bind, or a submit and the unbind, each wait at most 300 ms.
         assert!(started.elapsed() < Duration::from_secs(3), "{name}, before bind: {before_bind}: took {:?}", started.elapsed());
       }

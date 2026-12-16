@@ -232,7 +232,7 @@ impl WkdController {
   }
 
   fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, (Vec<u8>, Instant)>> {
-    self.cache.lock().unwrap_or_else(|e| e.into_inner())
+    self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
   }
 }
 
@@ -260,7 +260,7 @@ impl reqwest::dns::Resolve for PublicResolver {
     Box::pin(async move {
       let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host.as_str(), 0)).await?.filter(|a| is_public_ip_address(&a.ip().to_string())).collect();
       if addrs.is_empty() {
-        return Err(format!("{} has no public address", host).into());
+        return Err(format!("{host} has no public address").into());
       }
       Ok(Box::new(addrs.into_iter()) as reqwest::dns::Addrs)
     })
@@ -308,13 +308,13 @@ mod tests {
     let server = MockServer::start().await;
     let hash = "iy9q119eutrkn8s1mk4r39qejnbu3n5q";
     Mock::given(method("GET"))
-      .and(path(format!("/openpgpkey.example.org/.well-known/openpgpkey/example.org/hu/{}", hash)))
+      .and(path(format!("/openpgpkey.example.org/.well-known/openpgpkey/example.org/hu/{hash}")))
       .respond_with(ResponseTemplate::new(404))
       .expect(1)
       .mount(&server)
       .await;
     Mock::given(method("GET"))
-      .and(path(format!("/example.org/.well-known/openpgpkey/hu/{}", hash)))
+      .and(path(format!("/example.org/.well-known/openpgpkey/hu/{hash}")))
       .and(query_param("l", "Joe.Doe"))
       .respond_with(ResponseTemplate::new(200).set_body_bytes(KEY))
       .expect(1)

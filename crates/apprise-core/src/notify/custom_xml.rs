@@ -116,10 +116,10 @@ impl Xml {
           )
         })
         .collect();
-      format!("<Attachments format=\"base64\">{}</Attachments>", entries)
+      format!("<Attachments format=\"base64\">{entries}</Attachments>")
     };
 
-    let xsd = self.xsd_url.map(|u| format!(" xmlns:xsi=\"{}\"", u)).unwrap_or_default();
+    let xsd = self.xsd_url.map_or_default(|u| format!(" xmlns:xsi=\"{u}\""));
     format!(
       "<?xml version='1.0' encoding='utf-8'?>
 <soapenv:Envelope
@@ -178,7 +178,7 @@ impl Notify for Xml {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}{}", schema, self.host, port_str, self.fullpath);
 
     let headers = header_map(&[("User-Agent", APP_ID), ("Content-Type", "application/xml")], &self.headers)?;
@@ -240,14 +240,14 @@ mod tests {
       "xml://user:pass@localhost:8081",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["xml://:@/", "xml://", "xmls://", "xml://user@localhost?method=invalid"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

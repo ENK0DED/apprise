@@ -192,31 +192,31 @@ fn test_urls() {
     // Zero is not a valid secret key
     format!("nostr://{}", "0".repeat(64)),
     // An npub is not a secret key
-    format!("nostr://{}", NPUB),
-    format!("nostr://{}?mode=invalid", NSEC),
-    format!("nostr://{}?relay=relay!", NSEC),
+    format!("nostr://{NPUB}"),
+    format!("nostr://{NSEC}?mode=invalid"),
+    format!("nostr://{NSEC}?relay=relay!"),
     // A port that can not exist, or can not be connected to
-    format!("nostr://{}?relay=relay.example.com:99999", NSEC),
-    format!("nostr://{}?relay=relay.example.com:0", NSEC),
+    format!("nostr://{NSEC}?relay=relay.example.com:99999"),
+    format!("nostr://{NSEC}?relay=relay.example.com:0"),
     // A hostname label longer than 63 characters
     format!("nostr://{}?relay={}.example.com", NSEC, "a".repeat(64)),
   ] {
     assert!(parse(&url).is_none(), "{url}");
   }
   for url in [
-    format!("nostr://{}", NSEC),
-    format!("nostr://?key={}", hex_secret),
-    format!("nostr://{}/junk", NSEC),
-    format!("nostr://{}?blossom=cdn.example.com&relay=relay.example.com", NSEC),
-    format!("nostr://{}?blossom=https://cdn.example.com", NSEC),
-    format!("nostr://{}?mode=%20NIP04%20", NSEC),
-    format!("nostr://{}?mode=", NSEC),
+    format!("nostr://{NSEC}"),
+    format!("nostr://?key={hex_secret}"),
+    format!("nostr://{NSEC}/junk"),
+    format!("nostr://{NSEC}?blossom=cdn.example.com&relay=relay.example.com"),
+    format!("nostr://{NSEC}?blossom=https://cdn.example.com"),
+    format!("nostr://{NSEC}?mode=%20NIP04%20"),
+    format!("nostr://{NSEC}?mode="),
   ] {
     assert!(parse(&url).is_some(), "{url}");
   }
   // The secret key may be given in ?key= even with a host
-  assert_eq!(parse(&format!("nostr://ignored?key={}", hex_secret)).unwrap().key.public_key(), sender().public_key());
-  assert!(crate::notify::registry::from_url(&format!("nostr://{}", NSEC)).is_some());
+  assert_eq!(parse(&format!("nostr://ignored?key={hex_secret}")).unwrap().key.public_key(), sender().public_key());
+  assert!(crate::notify::registry::from_url(&format!("nostr://{NSEC}")).is_some());
 }
 
 /// Upstream `test_plugin_nostr_init`: keys, recipients, relays and options.
@@ -238,7 +238,7 @@ fn test_init() {
 
   // Defaults, and recipients given with ?to= (sorted, as upstream's
   // parse_list() does)
-  let obj = parse(&format!("nostr://{}?to={},bob@example.com", NSEC, NPUB)).unwrap();
+  let obj = parse(&format!("nostr://{NSEC}?to={NPUB},bob@example.com")).unwrap();
   assert_eq!(obj.targets, ["bob@example.com", recipient().public_key()]);
   assert_eq!(obj.mode, Mode::Nip17);
   assert_eq!(obj.blossom, None);
@@ -246,14 +246,14 @@ fn test_init() {
 
   // The public key is the identity, whatever form the key came in
   let id = Some(vec!["nostr".to_string(), sender().public_key().to_string()]);
-  assert_eq!(parse(&format!("nostr://{}", NSEC)).unwrap().url_identifier(), id);
+  assert_eq!(parse(&format!("nostr://{NSEC}")).unwrap().url_identifier(), id);
   assert_eq!(parse(&format!("nostr://{}", "11".repeat(32))).unwrap().url_identifier(), id);
 
   // Relays keep their order and duplicates, and their case
-  let obj = parse(&format!("nostr://{}?relay=WSS://A.example.com%3Bb.example.com%20[a.example.com]", NSEC)).unwrap();
+  let obj = parse(&format!("nostr://{NSEC}?relay=WSS://A.example.com%3Bb.example.com%20[a.example.com]")).unwrap();
   assert_eq!(obj.relays, ["wss://A.example.com", "wss://b.example.com", "wss://a.example.com"]);
   // A Blossom server keeps its schema
-  assert_eq!(parse(&format!("nostr://{}?blossom=http://10.0.0.1:3000//", NSEC)).unwrap().blossom.as_deref(), Some("http://10.0.0.1:3000"));
+  assert_eq!(parse(&format!("nostr://{NSEC}?blossom=http://10.0.0.1:3000//")).unwrap().blossom.as_deref(), Some("http://10.0.0.1:3000"));
 }
 
 /// Upstream `normalize_relay()`.
@@ -285,7 +285,7 @@ fn test_normalize_relay() {
 
 #[test]
 fn test_service_details() {
-  let svc = parse(&format!("nostr://{}", NSEC)).unwrap();
+  let svc = parse(&format!("nostr://{NSEC}")).unwrap();
   assert_eq!(svc.schemas(), ["nostr"]);
   assert_eq!(svc.notify_format(), NotifyFormat::Text);
   assert_eq!((svc.title_maxlen(), svc.body_maxlen()), (0, 7000));
@@ -301,7 +301,7 @@ fn test_service_details() {
 #[tokio::test]
 async fn test_note() {
   let relays = relays();
-  let url = format!("nostr://{}?relay=one.example.com,two.example.com", NSEC);
+  let url = format!("nostr://{NSEC}?relay=one.example.com,two.example.com");
   assert!(notify(&relays, &url, "Hello & <world>", "Title", false).await);
   assert_eq!(published_urls(&relays), ["wss://one.example.com", "wss://two.example.com"]);
   let all = published(&relays);
@@ -321,12 +321,12 @@ async fn test_note() {
 
   // Only invalid recipients, so nothing is sent
   relays.lock().unwrap().published.clear();
-  assert!(!notify(&relays, &format!("nostr://{}/junk?relay=one.example.com", NSEC), "Hello", "", false).await);
+  assert!(!notify(&relays, &format!("nostr://{NSEC}/junk?relay=one.example.com"), "Hello", "", false).await);
   assert!(published(&relays).is_empty());
 
   // With no relays given, the well known public ones are used
   let relays = Relays::default();
-  assert!(notify(&relays, &format!("nostr://{}", NSEC), "Hello", "", false).await);
+  assert!(notify(&relays, &format!("nostr://{NSEC}"), "Hello", "", false).await);
   assert_eq!(published_urls(&relays), NOSTR_DEFAULT_RELAYS);
 }
 
@@ -339,7 +339,7 @@ async fn test_note_attachments() {
   let data = attachment_data();
   let digest = hex::encode(Sha256::digest(&data));
   let relays = relays();
-  let url = format!("nostr://{}?relay=one.example.com&blossom=cdn.example.com", NSEC);
+  let url = format!("nostr://{NSEC}?relay=one.example.com&blossom=cdn.example.com");
   assert!(with_test_base(server.uri(), notify(&relays, &url, "Look", "", true)).await);
 
   // The upload went to the Blossom server with a signed permission
@@ -364,10 +364,10 @@ async fn test_note_attachments() {
 
   // The note links the file and describes it
   let event = &published(&relays)[0].1;
-  assert_eq!(event.content, format!("Look\n{}", BLOB_URL));
+  assert_eq!(event.content, format!("Look\n{BLOB_URL}"));
   assert_eq!(
     event.tags,
-    vec![vec!["imeta".to_string(), format!("url {}", BLOB_URL), "m image/png".into(), format!("x {}", digest), format!("size {}", data.len())]]
+    vec![vec!["imeta".to_string(), format!("url {BLOB_URL}"), "m image/png".into(), format!("x {}", digest), format!("size {}", data.len())]]
   );
 
   // An attachment with no body is fine too
@@ -381,7 +381,7 @@ async fn test_note_attachments() {
 #[tokio::test]
 async fn test_attach_errors() {
   let relays = relays();
-  let url = format!("nostr://{}?blossom=cdn.example.com", NSEC);
+  let url = format!("nostr://{NSEC}?blossom=cdn.example.com");
 
   // An inaccessible file is never uploaded
   let server = MockServer::start().await;
@@ -451,7 +451,7 @@ async fn test_blossom_lookup() {
   let relays = relays();
   let list = sender().sign(10063, "", vec![tag(&["server", "http://insecure.example.com"]), tag(&["server", "https://mine.example.com/"])], None);
   relays.lock().unwrap().events.insert(10063, vec![serde_json::to_value(list).unwrap()]);
-  let obj = parse(&format!("nostr://{}?relay=one.example.com", NSEC)).unwrap();
+  let obj = parse(&format!("nostr://{NSEC}?relay=one.example.com")).unwrap();
   let slot = store();
   let server = crate::storage::with_store_slot(slot.clone(), with_relays(&relays, obj.blossom_server())).await;
   assert_eq!(server, "https://mine.example.com");
@@ -465,7 +465,7 @@ async fn test_blossom_lookup() {
   // ... and used for uploads
   let mock = MockServer::start().await;
   blossom(&mock, BlossomReply).await;
-  let url = format!("nostr://{}?relay=one.example.com", NSEC);
+  let url = format!("nostr://{NSEC}?relay=one.example.com");
   let a = apprise(&url);
   assert!(with_test_base(mock.uri(), notify_with(&relays, &a, "x", "", true)).await);
   assert!(with_test_base(mock.uri(), notify_with(&relays, &a, "x", "", true)).await);
@@ -490,7 +490,7 @@ async fn test_blossom_lookup() {
   let data = attachment_data();
   let mock = MockServer::start().await;
   blossom(&mock, ResponseTemplate::new(200).set_body_json(json!({"url": "http://10.0.0.1/abc.png", "sha256": hex::encode(Sha256::digest(&data))}))).await;
-  assert!(with_test_base(mock.uri(), notify(&relays, &format!("nostr://{}?relay=one.example.com&blossom=http://10.0.0.1", NSEC), "x", "", true)).await);
+  assert!(with_test_base(mock.uri(), notify(&relays, &format!("nostr://{NSEC}?relay=one.example.com&blossom=http://10.0.0.1"), "x", "", true)).await);
 }
 
 // ── Lookups ──────────────────────────────────────────────────────────────
@@ -501,7 +501,7 @@ async fn test_blossom_lookup() {
 async fn test_lookup() {
   let relays = relays();
   relays.lock().unwrap().down.insert("wss://down.example.com".into());
-  let obj = parse(&format!("nostr://{}?relay=down.example.com,one.example.com", NSEC)).unwrap();
+  let obj = parse(&format!("nostr://{NSEC}?relay=down.example.com,one.example.com")).unwrap();
   let r = recipient();
   let sign = |key: &NostrKey, kind: i64, tags: Vec<Vec<String>>, at: i64| serde_json::to_value(key.sign(kind, "", tags, Some(at))).unwrap();
   let older = sign(&r, 10050, vec![tag(&["relay", "wss://old.example.com"])], 100);
@@ -578,7 +578,7 @@ async fn test_nip05() {
     .expect(1)
     .mount(&server)
     .await;
-  let obj = parse(&format!("nostr://{}/alice@example.com", NSEC)).unwrap();
+  let obj = parse(&format!("nostr://{NSEC}/alice@example.com")).unwrap();
   let slot = store();
   let resolve = |target: &'static str| crate::storage::with_store_slot(slot.clone(), with_test_base(server.uri(), obj.resolve(target)));
   assert_eq!(resolve("alice@example.com").await.as_deref(), Some(recipient().public_key()));
@@ -633,7 +633,7 @@ async fn test_nip05() {
 
   // Addresses that are not NIP-05 names are dropped when loading
   for target in ["bob@localhost", "@example.com", "bob@", "bob@exa_mple.com", "b+b@example.com", "bob@example..com"] {
-    assert_eq!(parse(&format!("nostr://{}/{}", NSEC, target)).unwrap().invalid_targets, [target], "{target}");
+    assert_eq!(parse(&format!("nostr://{NSEC}/{target}")).unwrap().invalid_targets, [target], "{target}");
   }
 }
 
@@ -643,7 +643,7 @@ async fn test_nip05() {
 /// messages.
 #[tokio::test]
 async fn test_nip17() {
-  let url = format!("nostr://{}/{}?relay=one.example.com", NSEC, NPUB);
+  let url = format!("nostr://{NSEC}/{NPUB}?relay=one.example.com");
   let relays = relays();
 
   // A recipient without a list of relays can not be sent to
@@ -714,7 +714,7 @@ async fn test_nip17_attachments() {
   let relays = relays();
   relays.lock().unwrap().events.insert(10050, inbox(&[recipient(), other()], "wss://one.example.com"));
   let data = attachment_data();
-  let url = format!("nostr://{}/{}/{}?relay=one.example.com&blossom=https://cdn.example.com", NSEC, NPUB, NPUB_OTHER);
+  let url = format!("nostr://{NSEC}/{NPUB}/{NPUB_OTHER}?relay=one.example.com&blossom=https://cdn.example.com");
   assert!(with_test_base(server.uri(), notify(&relays, &url, "", "", true)).await);
 
   let sent = uploads(&server).await;
@@ -751,9 +751,7 @@ async fn test_nip17_attachments() {
 
   // A body and a file make two messages
   relays.lock().unwrap().published.clear();
-  assert!(
-    with_test_base(server.uri(), notify(&relays, &format!("nostr://{}/{}?relay=one.example.com&blossom=cdn.example.com", NSEC, NPUB), "Hi", "", true)).await
-  );
+  assert!(with_test_base(server.uri(), notify(&relays, &format!("nostr://{NSEC}/{NPUB}?relay=one.example.com&blossom=cdn.example.com"), "Hi", "", true)).await);
   let kinds: Vec<i64> = published(&relays).iter().map(|(_, w)| unwrap(w, &recipient()).kind).collect();
   assert_eq!(kinds, [14, 15]);
 
@@ -775,7 +773,7 @@ async fn test_nip04() {
   let server = MockServer::start().await;
   blossom(&server, BlossomReply).await;
   let relays = relays();
-  let url = format!("nostr://{}/{}?mode=nip04&relay=wss://one.example.com&blossom=cdn.example.com", NSEC, NPUB);
+  let url = format!("nostr://{NSEC}/{NPUB}?mode=nip04&relay=wss://one.example.com&blossom=cdn.example.com");
   assert!(with_test_base(server.uri(), notify(&relays, &url, "Hello", "", true)).await);
 
   // Published to our own relays and tagged for the recipient
@@ -790,7 +788,7 @@ async fn test_nip04() {
 
   // The recipient can read the text and the file link
   let shared = recipient().shared_x(sender().public_key()).unwrap();
-  assert_eq!(crypto::nip04_decrypt(&event.content, &shared).as_deref(), Some(format!("Hello\n{}", BLOB_URL).as_str()));
+  assert_eq!(crypto::nip04_decrypt(&event.content, &shared).as_deref(), Some(format!("Hello\n{BLOB_URL}").as_str()));
   // The file itself is uploaded as it is
   assert_eq!(uploads(&server).await[0].body, attachment_data());
 
@@ -808,7 +806,7 @@ async fn test_dm_errors() {
   Mock::given(method("GET")).and(path("/.well-known/nostr.json")).respond_with(ResponseTemplate::new(404)).mount(&server).await;
   let relays = relays();
   relays.lock().unwrap().events.insert(10050, inbox(&[recipient()], "wss://one.example.com"));
-  let url = format!("nostr://{}/nobody@example.com/{}?relay=one.example.com", NSEC, NPUB);
+  let url = format!("nostr://{NSEC}/nobody@example.com/{NPUB}?relay=one.example.com");
   assert!(!with_test_base(server.uri(), notify(&relays, &url, "Hello", "", false)).await);
 
   let all = published(&relays);
@@ -824,7 +822,7 @@ async fn test_dm_errors() {
     .mount(&server)
     .await;
   relays.lock().unwrap().published.clear();
-  assert!(with_test_base(server.uri(), notify(&relays, &format!("nostr://{}/Alice@Example.com?relay=one.example.com", NSEC), "Hi", "", false)).await);
+  assert!(with_test_base(server.uri(), notify(&relays, &format!("nostr://{NSEC}/Alice@Example.com?relay=one.example.com"), "Hi", "", false)).await);
   assert_eq!(unwrap(&published(&relays)[0].1, &recipient()).content, "Hi");
 }
 
@@ -835,7 +833,7 @@ async fn test_retry() {
   let relays = relays();
   relays.lock().unwrap().refuse_pubkeys.insert(other().public_key().to_string());
   relays.lock().unwrap().events.insert(10050, inbox(&[recipient(), other()], "wss://one.example.com"));
-  let url = format!("nostr://{}/{}/{}?relay=wss://one.example.com&retry=2&wait=0", NSEC, NPUB, NPUB_OTHER);
+  let url = format!("nostr://{NSEC}/{NPUB}/{NPUB_OTHER}?relay=wss://one.example.com&retry=2&wait=0");
   assert!(!notify(&relays, &url, "Hello", "", false).await);
 
   // The healthy recipient was contacted once; the broken one 3 times
@@ -853,7 +851,7 @@ async fn test_retry() {
 async fn test_note_retry() {
   let relays = relays();
   relays.lock().unwrap().refuse.insert("wss://one.example.com".into());
-  assert!(!notify(&relays, &format!("nostr://{}?relay=wss://one.example.com&retry=1&wait=0", NSEC), "Hello", "", false).await);
+  assert!(!notify(&relays, &format!("nostr://{NSEC}?relay=wss://one.example.com&retry=1&wait=0"), "Hello", "", false).await);
   let all = published(&relays);
   assert_eq!(all.len(), 2);
   assert_eq!(all[0].1.id, all[1].1.id);
@@ -869,7 +867,7 @@ async fn test_upload_retry() {
   for mode in ["nip04", "nip17"] {
     let server = MockServer::start().await;
     blossom(&server, BlossomReply).await;
-    let url = format!("nostr://{}/{}?relay=wss://one.example.com&blossom=cdn.example.com&mode={}&retry=1&wait=0", NSEC, NPUB, mode);
+    let url = format!("nostr://{NSEC}/{NPUB}?relay=wss://one.example.com&blossom=cdn.example.com&mode={mode}&retry=1&wait=0");
     assert!(!with_test_base(server.uri(), notify(&relays, &url, "x", "", true)).await);
     assert_eq!(uploads(&server).await.len(), 1, "{mode}");
   }
@@ -882,7 +880,7 @@ async fn test_upload_retry() {
 #[tokio::test]
 async fn test_send_to_local_relay() {
   let (port, mut received) = super::relay::tests::tcp_relay(false).await;
-  let url = format!("nostr://{}?relay=ws://127.0.0.1:{}&cto=5&rto=5", NSEC, port);
+  let url = format!("nostr://{NSEC}?relay=ws://127.0.0.1:{port}&cto=5&rto=5");
   let a = apprise(&url);
   let ctx = NotifyContext { title: "T".into(), ..ctx("Over the wire é") };
   assert!(a.notify(&ctx).await.is_success());

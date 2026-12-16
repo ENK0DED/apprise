@@ -110,7 +110,7 @@ impl RelayAddress {
       None => (hostport, None),
     };
     let host = host.to_lowercase();
-    let path = format!("{}{}", if path.is_empty() { "/" } else { path }, query.filter(|q| !q.is_empty()).map(|q| format!("?{q}")).unwrap_or_default());
+    let path = format!("{}{}", if path.is_empty() { "/" } else { path }, query.filter(|q| !q.is_empty()).map_or_default(|q| format!("?{q}")));
     let host_header = match port {
       Some(p) => format!("{host}:{p}"),
       None => host.clone(),
@@ -164,7 +164,7 @@ async fn connect_direct(address: &RelayAddress, options: &RelayOptions) -> Resul
 fn public_addresses(url: &str, found: &[IpAddr]) -> Result<Vec<IpAddr>, RelayError> {
   let approved: Vec<IpAddr> = found.iter().copied().filter(|ip| crate::utils::http::is_public_ip_address(&ip.to_string())).collect();
   if approved.is_empty() {
-    return Err(error(format!("Relay {} has no usable public address: no address passed the policy", url)));
+    return Err(error(format!("Relay {url} has no usable public address: no address passed the policy")));
   }
   let mut addresses: Vec<IpAddr> = Vec::new();
   for ip in approved.into_iter().filter(IpAddr::is_ipv4) {
@@ -176,7 +176,7 @@ fn public_addresses(url: &str, found: &[IpAddr]) -> Result<Vec<IpAddr>, RelayErr
     }
   }
   if addresses.is_empty() {
-    return Err(error(format!("Relay {} has no public IPv4 address.", url)));
+    return Err(error(format!("Relay {url} has no public IPv4 address.")));
   }
   Ok(addresses)
 }
@@ -186,7 +186,7 @@ fn public_addresses(url: &str, found: &[IpAddr]) -> Result<Vec<IpAddr>, RelayErr
 /// exact addresses.
 async fn connect_public(url: &str, address: &RelayAddress, options: &RelayOptions) -> Result<Box<dyn RelayStream>, RelayError> {
   let found =
-    resolve(&address.host, address.port, options.connect_timeout).await.map_err(|e| error(format!("Relay {} has no usable public address: {}", url, e)))?;
+    resolve(&address.host, address.port, options.connect_timeout).await.map_err(|e| error(format!("Relay {url} has no usable public address: {e}")))?;
   let addresses = public_addresses(url, &found)?;
   connect_in_turn(url, &addresses, options.connect_timeout, |ip, remaining| connect_to(ip, address, options.verify, remaining)).await
 }
@@ -200,11 +200,11 @@ where
   Fut: std::future::Future<Output = Result<S, RelayError>>,
 {
   let deadline = Instant::now() + timeout;
-  let mut last = error(format!("Relay {} has no public IPv4 address.", url));
+  let mut last = error(format!("Relay {url} has no public IPv4 address."));
   for &ip in addresses {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
-      last = error(format!("Timed out connecting to relay {}.", url));
+      last = error(format!("Timed out connecting to relay {url}."));
       break;
     }
     match connect(ip, remaining).await {
@@ -247,7 +247,7 @@ pub struct NostrRelay {
 impl NostrRelay {
   /// Connect to the relay at `url` and perform the websocket handshake.
   pub async fn connect(url: &str, key: &NostrKey, options: &RelayOptions) -> Result<Self, RelayError> {
-    let address = RelayAddress::parse(url).ok_or_else(|| error(format!("Invalid relay URL {}", url)))?;
+    let address = RelayAddress::parse(url).ok_or_else(|| error(format!("Invalid relay URL {url}")))?;
     // Relays found in someone else's list may only reach public addresses
     let stream = if options.public_only { connect_public(url, &address, options).await? } else { connect_direct(&address, options).await? };
     Self::handshake(url, key, stream, &address, options).await
@@ -296,7 +296,7 @@ impl NostrRelay {
 
     // A successful upgrade always answers with status 101
     if status.split(' ').nth(1) != Some("101") {
-      return Err(error(format!("Relay refused the websocket upgrade: {}", status)));
+      return Err(error(format!("Relay refused the websocket upgrade: {status}")));
     }
 
     // The server must prove it understood our websocket request; a header
@@ -305,7 +305,7 @@ impl NostrRelay {
       let (name, value) = line.split_once(':').unwrap_or((line, ""));
       py_trim(name).eq_ignore_ascii_case("sec-websocket-accept").then(|| py_trim(value).to_string())
     });
-    let expected = B64.encode(Sha1::digest(format!("{}{}", ws_key, WS_ACCEPT_GUID).as_bytes()));
+    let expected = B64.encode(Sha1::digest(format!("{ws_key}{WS_ACCEPT_GUID}").as_bytes()));
     if accept.last().as_deref() != Some(expected.as_str()) {
       return Err(error("Relay returned an invalid websocket handshake."));
     }
@@ -376,7 +376,7 @@ impl NostrRelay {
           return Ok(None);
         }
         // The relay refused or ended the subscription
-        Some("CLOSED") => return Ok(Some(message.get(2).map(py_str).unwrap_or_default())),
+        Some("CLOSED") => return Ok(Some(message.get(2).map_or_default(py_str))),
         _ => {}
       }
     }
@@ -403,7 +403,7 @@ impl NostrRelay {
     loop {
       let message = self.recv(deadline).await?;
       if message.len() > 2 && message[0].as_str() == Some("OK") && message[1].as_str() == Some(event_id) {
-        return Ok((message[2] == Value::Bool(true), message.get(3).map(py_str).unwrap_or_default()));
+        return Ok((message[2] == Value::Bool(true), message.get(3).map_or_default(py_str)));
       }
     }
   }

@@ -86,7 +86,7 @@ impl Notify for Misskey {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/api/notes/create", schema, self.host, port_str);
     let payload = json!({ "i": self.token, "text": ctx.body, "visibility": self.visibility });
     tracing::debug!("Misskey POST URL: {} (cert_verify={})", url, self.verify_certificate);
@@ -124,7 +124,7 @@ mod tests {
       "misskeys://access_token@hostname?visibility=specified",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -132,7 +132,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["misskey://", "misskey://:@/", "misskey://hostname", "misskey://access_token@hostname?visibility=invalid"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -255,8 +255,8 @@ mod tests {
   fn test_visibility_settings() {
     // Valid visibility values
     for vis in &["public", "home", "followers", "specified"] {
-      let url = format!("misskey://token@host?visibility={}", vis);
-      assert!(from_url(&url).is_some(), "Should accept visibility={}", vis);
+      let url = format!("misskey://token@host?visibility={vis}");
+      assert!(from_url(&url).is_some(), "Should accept visibility={vis}");
     }
 
     // Invalid visibility

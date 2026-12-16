@@ -3,7 +3,7 @@
 //! Masks sensitive information (passwords, tokens, API keys) in URLs and text
 //! before they're written to logs, preventing cleartext storage of sensitive data.
 //!
-//! See: https://cwe.mitre.org/data/definitions/312.html
+//! See: <https://cwe.mitre.org/data/definitions/312.html>
 
 /// Mask a word that may contain sensitive information.
 ///
@@ -76,13 +76,13 @@ pub fn cwe312_url(url: &str) -> String {
   let is_http = parsed.schema.starts_with("http");
 
   // Mask password
-  let password = parsed.password.as_deref().map(|p| cwe312_word(p, true, true)).unwrap_or_default();
+  let password = parsed.password.as_deref().map_or_default(|p| cwe312_word(p, true, true));
 
   // Mask user (less aggressively for HTTP)
-  let user = parsed.user.as_deref().map(|u| cwe312_word(u, false, !is_http)).unwrap_or_default();
+  let user = parsed.user.as_deref().map_or_default(|u| cwe312_word(u, false, !is_http));
 
   // Mask host (less aggressively for HTTP)
-  let host = parsed.host.as_deref().map(|h| cwe312_word(h, false, !is_http)).unwrap_or_default();
+  let host = parsed.host.as_deref().map_or_default(|h| cwe312_word(h, false, !is_http));
 
   // Mask path segments
   let masked_path = if parsed.path.is_empty() {
@@ -94,9 +94,9 @@ pub fn cwe312_url(url: &str) -> String {
 
   // Build auth part
   let auth = if !user.is_empty() && !password.is_empty() {
-    format!("{}:{}@", user, password)
+    format!("{user}:{password}@")
   } else if !user.is_empty() {
-    format!("{}@", user)
+    format!("{user}@")
   } else {
     String::new()
   };
@@ -111,13 +111,13 @@ pub fn cwe312_url(url: &str) -> String {
       .iter()
       .map(|(k, v)| {
         let masked_v = if sensitive_keys.contains(&k.to_lowercase().as_str()) { cwe312_word(v, true, true) } else { cwe312_word(v, false, true) };
-        format!("{}={}", k, masked_v)
+        format!("{k}={masked_v}")
       })
       .collect();
     format!("?{}", pairs.join("&"))
   };
 
-  let port = parsed.port.map(|p| format!(":{}", p)).unwrap_or_default();
+  let port = parsed.port.map_or_default(|p| format!(":{p}"));
 
   format!("{}://{}{}{}{}{}", parsed.schema, auth, host, port, masked_path, params)
 }
@@ -132,7 +132,7 @@ const PUBLIC_OPTIONS: &[&str] = &[
 /// A service URL for listings (`--dry-run`, `storage list`, results), where
 /// upstream shows each plugin's privacy URL. Without per-plugin knowledge
 /// this masks structurally: the user, every path segment and every query
-/// value except [`PUBLIC_OPTIONS`] become `f...l`, the password `****`, and
+/// value except `PUBLIC_OPTIONS` become `f...l`, the password `****`, and
 /// the host too unless it is clearly a network host (a dotted name, an IP
 /// address or `localhost`), since custom schemes often put a token there.
 pub fn privacy_url(url: &str) -> String {
@@ -149,7 +149,7 @@ pub fn privacy_url(url: &str) -> String {
     Some((u, h)) => (Some(u), h),
     None => (None, authority),
   };
-  let mut out = format!("{}://", schema);
+  let mut out = format!("{schema}://");
   if let Some(userinfo) = userinfo {
     match userinfo.split_once(':') {
       Some((user, _)) => out.push_str(&format!("{}:****@", mask_word(user))),
@@ -190,9 +190,9 @@ fn mask_word(word: &str) -> String {
     return String::new();
   }
   let chars: Vec<char> = word.chars().collect();
-  let first = chars.first().map(|c| c.to_string()).unwrap_or_default();
-  let last = chars.last().map(|c| c.to_string()).unwrap_or_default();
-  format!("{}...{}", first, last)
+  let first = chars.first().map_or_default(ToString::to_string);
+  let last = chars.last().map_or_default(ToString::to_string);
+  format!("{first}...{last}")
 }
 
 /// Upstream `is_hostname(word, ipv4=True, ipv6=True, underscore=False)`.
@@ -200,7 +200,7 @@ fn looks_like_hostname(s: &str) -> bool {
   if s.is_empty() || s.len() > 253 {
     return false;
   }
-  let s = s.strip_suffix('.').unwrap_or(s);
+  let s = s.trim_suffix('.');
   let labels: Vec<&str> = s.split('.').collect();
   if labels.len() == 4 && s.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
     return s.parse::<std::net::Ipv4Addr>().is_ok();
@@ -248,7 +248,7 @@ pub fn cwe312_text(text: &str) -> String {
   while let Some(pos) = rest.find("://") {
     // Walk back over the schema.
     let head = &rest[..pos];
-    let schema_len = head.chars().rev().take_while(|c| c.is_ascii_alphanumeric()).map(char::len_utf8).sum::<usize>();
+    let schema_len = head.chars().rev().take_while(char::is_ascii_alphanumeric).map(char::len_utf8).sum::<usize>();
     let url_start = pos - schema_len;
     // The URL runs to the next whitespace, quote or closing bracket.
     let tail = &rest[pos + 3..];
@@ -287,14 +287,14 @@ mod tests {
   fn test_cwe312_word_long_string() {
     let long = "a".repeat(20);
     let result = cwe312_word(&long, false, true);
-    assert!(result.contains("..."), "Long string should be masked: {}", result);
+    assert!(result.contains("..."), "Long string should be masked: {result}");
   }
 
   #[test]
   fn test_cwe312_word_obscure() {
     // Mixed case + digits + special chars → high obscurity
     let result = cwe312_word("aB1$cD2!", false, true);
-    assert!(result.contains("..."), "Obscure string should be masked: {}", result);
+    assert!(result.contains("..."), "Obscure string should be masked: {result}");
   }
 
   #[test]
@@ -306,7 +306,7 @@ mod tests {
   #[test]
   fn test_cwe312_url_masks_password() {
     let result = cwe312_url("http://user:secret@localhost/path");
-    assert!(result.contains("s...t"), "Password should be masked: {}", result);
+    assert!(result.contains("s...t"), "Password should be masked: {result}");
     assert!(!result.contains("secret"));
   }
 
@@ -321,7 +321,7 @@ mod tests {
   #[test]
   fn test_cwe312_url_masks_token_param() {
     let result = cwe312_url("http://localhost?token=mytoken123");
-    assert!(!result.contains("mytoken123"), "Token should be masked: {}", result);
+    assert!(!result.contains("mytoken123"), "Token should be masked: {result}");
   }
 
   #[test]

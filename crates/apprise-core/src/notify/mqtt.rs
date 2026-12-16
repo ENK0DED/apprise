@@ -121,7 +121,7 @@ impl Mqtt {
     let secure = url.schema == "mqtts";
 
     // Topics may contain slashes; only Apprise's list delimiters split them
-    let path = urlencoding::decode(&collapse_slashes(&url.path)).map(|p| p.into_owned()).unwrap_or_default();
+    let path = urlencoding::decode(&collapse_slashes(&url.path)).map_or_default(std::borrow::Cow::into_owned);
     let mut topics: Vec<String> = split_list(&path).map(String::from).collect();
     if let Some(to) = url.get("to") {
       topics.extend(split_list(to).map(String::from));
@@ -361,7 +361,7 @@ impl Connection {
           2 if version != Version::V5 && client_id.is_empty() => client_id = random_client_id(),
           code => return Err(NotifyError::Mqtt(format!("the broker refused the connection: {}", connack_reason(version, code)))),
         },
-        (kind, _) => return Err(NotifyError::Mqtt(format!("unexpected packet 0x{:02x} instead of CONNACK", kind))),
+        (kind, _) => return Err(NotifyError::Mqtt(format!("unexpected packet 0x{kind:02x} instead of CONNACK"))),
       }
       if version == Version::V31 && client_id.is_empty() {
         client_id = random_client_id();
@@ -376,7 +376,7 @@ impl Connection {
       if !mqtt.secure {
         return Ok::<_, NotifyError>(Stream::Plain(tcp));
       }
-      let name = rustls::pki_types::ServerName::try_from(mqtt.host.clone()).map_err(|e| NotifyError::Mqtt(format!("invalid TLS host name: {}", e)))?;
+      let name = rustls::pki_types::ServerName::try_from(mqtt.host.clone()).map_err(|e| NotifyError::Mqtt(format!("invalid TLS host name: {e}")))?;
       let tls = crate::utils::socket::tls_connector_with_roots(mqtt.verify_certificate.then(root_store)).connect(name, tcp).await?;
       Ok(Stream::Tls(Box::new(tls)))
     };
@@ -597,13 +597,13 @@ fn parse_packet(data: &[u8]) -> Result<Option<(u8, Vec<u8>, usize)>, NotifyError
 
 fn connack_reason(version: Version, code: u8) -> String {
   let reason = match (version, code) {
-    (Version::V5, _) => return format!("reason 0x{:02x}", code),
+    (Version::V5, _) => return format!("reason 0x{code:02x}"),
     (_, 1) => "unacceptable protocol version",
     (_, 2) => "client identifier rejected",
     (_, 3) => "server unavailable",
     (_, 4) => "bad user name or password",
     (_, 5) => "not authorized",
-    _ => return format!("return code {}", code),
+    _ => return format!("return code {code}"),
   };
   reason.to_string()
 }
@@ -674,7 +674,7 @@ mod tests {
       "mqtt://user@localhost/my/topic?session=yes&client_id=apprise",
       "mqtt://localhost?to=my/topic",
     ] {
-      assert!(from_url(url).is_some(), "should load: {}", url);
+      assert!(from_url(url).is_some(), "should load: {url}");
     }
   }
 
@@ -689,7 +689,7 @@ mod tests {
       "mqtt://localhost?qos=invalid",
       "mqtt://localhost?qos=1.0",
     ] {
-      assert!(from_url(url).is_none(), "should not load: {}", url);
+      assert!(from_url(url).is_none(), "should not load: {url}");
     }
   }
 
@@ -737,7 +737,7 @@ mod tests {
     assert!(parse("mqtt://localhost/t?session=yes&client_id=%20").unwrap().client_id.is_none());
 
     for (value, version) in [("v3.1.1", Version::V311), ("311", Version::V311), ("3.1", Version::V31), ("v5.0", Version::V5), ("50", Version::V5)] {
-      assert_eq!(parse(&format!("mqtt://localhost/t?version={}", value)).unwrap().version, version, "{}", value);
+      assert_eq!(parse(&format!("mqtt://localhost/t?version={value}")).unwrap().version, version, "{value}");
     }
   }
 
@@ -912,7 +912,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_default_reuses_connection() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/my/topic", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/my/topic")).unwrap();
     assert!(svc.send(&ctx("test=test")).await.unwrap());
     // A second notification uses the connection that is already open
     assert!(svc.send(&ctx("foo=bar")).await.unwrap());
@@ -930,7 +930,7 @@ mod tests {
   async fn test_send_multiple_topics() {
     let (port, log) = broker(Script::default()).await;
     let mut apprise = crate::Apprise::new();
-    assert!(apprise.add(&format!("mqtt://127.0.0.1:{}/my/topic,my/other/topic", port)));
+    assert!(apprise.add(&format!("mqtt://127.0.0.1:{port}/my/topic,my/other/topic")));
     let started = Instant::now();
     assert!(crate::notify::with_throttling_in_tests(apprise.notify(&ctx("test=test"))).await.is_success());
     // Publishes are spaced out like upstream's throttle (0.5s)
@@ -945,7 +945,7 @@ mod tests {
   #[tokio::test]
   async fn test_disconnect_on_drop() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/my/topic", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/my/topic")).unwrap();
     assert!(svc.send(&ctx("test=test")).await.unwrap());
     wait_for(&log, 0, 2).await;
 
@@ -962,7 +962,7 @@ mod tests {
   #[tokio::test]
   async fn test_no_connection_without_send() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/my/topic", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/my/topic")).unwrap();
     drop(svc);
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert!(log.lock().unwrap().is_empty());
@@ -971,7 +971,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_no_topic() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}")).unwrap();
     assert!(!svc.send(&ctx("test=test")).await.unwrap());
     assert!(log.lock().unwrap().is_empty());
   }
@@ -979,7 +979,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_qos1_v31() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/my/topic?qos=1&version=v3.1", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/my/topic?qos=1&version=v3.1")).unwrap();
     assert!(svc.send(&ctx("a")).await.unwrap());
     assert!(svc.send(&ctx("b")).await.unwrap());
 
@@ -1002,7 +1002,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_qos2_v5_retain_session() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://user:pass@127.0.0.1:{}/t?qos=2&version=v5.0&retain=yes&session=yes&client_id=apprise", port)).unwrap();
+    let svc = from_url(&format!("mqtt://user:pass@127.0.0.1:{port}/t?qos=2&version=v5.0&retain=yes&session=yes&client_id=apprise")).unwrap();
     assert!(svc.send(&ctx("x")).await.unwrap());
 
     let sent = packets(&log, 0);
@@ -1015,7 +1015,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_user_without_password() {
     let (port, log) = broker(Script::default()).await;
-    let svc = from_url(&format!("mqtt://user@127.0.0.1:{}/t", port)).unwrap();
+    let svc = from_url(&format!("mqtt://user@127.0.0.1:{port}/t")).unwrap();
     assert!(svc.send(&ctx("x")).await.unwrap());
     assert_eq!(packets(&log, 0)[0].1, b"\x00\x04MQTT\x04\x82\x00\x1e\x00\x00\x00\x04user".to_vec());
   }
@@ -1023,7 +1023,7 @@ mod tests {
   #[tokio::test]
   async fn test_connect_refused() {
     let (port, _) = broker(Script { connack: 5, ..Default::default() }).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t")).unwrap();
     assert!(svc.send(&ctx("x")).await.is_err());
 
     // Nothing listening (a freed test port could be taken by a parallel test)
@@ -1050,7 +1050,7 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(50)).await;
       }
     });
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t")).unwrap();
     assert!(svc.send(&ctx("x")).await.unwrap());
     assert_eq!(*ids.lock().unwrap(), vec![0, 22]);
   }
@@ -1058,7 +1058,7 @@ mod tests {
   #[tokio::test]
   async fn test_reconnect_after_broker_closes() {
     let (port, log) = broker(Script { close_after: Some(1), ..Default::default() }).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t")).unwrap();
     assert!(svc.send(&ctx("a")).await.unwrap());
     wait_for(&log, 0, 2).await;
     tokio::time::sleep(Duration::from_millis(20)).await;
@@ -1073,7 +1073,7 @@ mod tests {
   #[tokio::test]
   async fn test_publish_not_acknowledged() {
     let (port, _) = broker(Script { silent: true, ..Default::default() }).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t?qos=1&rto=0.2", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t?qos=1&rto=0.2")).unwrap();
     let started = Instant::now();
     assert!(svc.send(&ctx("x")).await.is_err());
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -1112,25 +1112,25 @@ mod tests {
         });
       }
     });
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t?qos=1&rto=20", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t?qos=1&rto=20")).unwrap();
     let started = Instant::now();
     let error = svc.send(&ctx("x")).await.unwrap_err().to_string();
     assert!(error.contains("the broker sent a packet of 268435455 bytes, over the 1024 KiB limit"), "{}", error);
     assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
     // The client hung up; only what the socket buffers took went out
     let sent = rx.recv().await.unwrap();
-    assert!(sent < 64 * MAX_PACKET_LEN, "the broker sent {} bytes", sent);
+    assert!(sent < 64 * MAX_PACKET_LEN, "the broker sent {sent} bytes");
   }
 
   #[tokio::test]
   async fn test_publish_refused_v5() {
     let (port, _) = broker(Script { ack_reason: Some(0x87), ..Default::default() }).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t?qos=1&version=5", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t?qos=1&version=5")).unwrap();
     assert!(svc.send(&ctx("x")).await.is_err());
 
     // A success reason code below 0x80 is fine
     let (port, _) = broker(Script { ack_reason: Some(0x10), ..Default::default() }).await;
-    let svc = from_url(&format!("mqtt://127.0.0.1:{}/t?qos=1&version=5", port)).unwrap();
+    let svc = from_url(&format!("mqtt://127.0.0.1:{port}/t?qos=1&version=5")).unwrap();
     assert!(svc.send(&ctx("x")).await.unwrap());
   }
 
@@ -1177,7 +1177,7 @@ sQY3n5koWF/N3eWjjLI37CFdIqea/UdYy9V4WZ5XeMviGVIg3OfgBMkY
   #[tokio::test]
   async fn test_tls_no_verify() {
     let (port, log) = tls_broker().await;
-    let svc = from_url(&format!("mqtts://user:pass@localhost:{}/my/topic?verify=no", port)).unwrap();
+    let svc = from_url(&format!("mqtts://user:pass@localhost:{port}/my/topic?verify=no")).unwrap();
     assert!(svc.send(&ctx("test=test")).await.unwrap());
     wait_for(&log, 0, 2).await;
     assert_eq!(packets(&log, 0)[1], (PUBLISH, publish_body("my/topic", "test=test")));
@@ -1191,7 +1191,7 @@ sQY3n5koWF/N3eWjjLI37CFdIqea/UdYy9V4WZ5XeMviGVIg3OfgBMkY
   #[tokio::test]
   async fn test_tls_verify_rejects_self_signed() {
     let (port, log) = tls_broker().await;
-    let svc = from_url(&format!("mqtts://user:pass@localhost:{}/my/topic", port)).unwrap();
+    let svc = from_url(&format!("mqtts://user:pass@localhost:{port}/my/topic")).unwrap();
     assert!(svc.send(&ctx("test=test")).await.is_err());
     assert!(log.lock().unwrap().is_empty());
   }

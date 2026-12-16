@@ -150,7 +150,7 @@ mod tests {
       format!("prowl://{}///", w40),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -161,7 +161,7 @@ mod tests {
     let bad_chars = format!("prowl://{}-", "a".repeat(39));
     let urls: Vec<&str> = vec!["prowl://", "prowl://:@/", &short_key, &bad_provider, &bad_chars];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -169,12 +169,12 @@ mod tests {
   fn test_provider_key() {
     let a40 = "a".repeat(40);
     let b40 = "b".repeat(40);
-    let obj = prowl(&format!("prowl://{}/{}", a40, b40));
+    let obj = prowl(&format!("prowl://{a40}/{b40}"));
     assert_eq!(obj.apikey, a40);
     assert_eq!(obj.providerkey.as_deref(), Some(b40.as_str()));
-    assert_eq!(prowl(&format!("prowl://{}///", a40)).providerkey, None);
+    assert_eq!(prowl(&format!("prowl://{a40}///")).providerkey, None);
     // Only the first path entry is used as the provider key
-    assert_eq!(prowl(&format!("prowl://{}/{}/short", a40, b40)).providerkey.as_deref(), Some(b40.as_str()));
+    assert_eq!(prowl(&format!("prowl://{a40}/{b40}/short")).providerkey.as_deref(), Some(b40.as_str()));
   }
 
   #[test]
@@ -197,9 +197,9 @@ mod tests {
       ("", 0),
     ];
     for (value, expected) in cases {
-      assert_eq!(prowl(&format!("prowl://{}?priority={}", a40, value)).priority, expected, "priority={}", value);
+      assert_eq!(prowl(&format!("prowl://{a40}?priority={value}")).priority, expected, "priority={value}");
     }
-    assert_eq!(prowl(&format!("prowl://{}", a40)).priority, 0);
+    assert_eq!(prowl(&format!("prowl://{a40}")).priority, 0);
   }
 
   #[test]
@@ -223,13 +223,13 @@ mod tests {
     Mock::given(method("POST"))
       .and(path("/publicapi/add"))
       .and(header("content-type", "application/x-www-form-urlencoded"))
-      .and(body_string(format!("apikey={}&application=Apprise&event=T&description=B&priority=-1&providerkey={}", a40, b40)))
+      .and(body_string(format!("apikey={a40}&application=Apprise&event=T&description=B&priority=-1&providerkey={b40}")))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("prowl://{}/{}?priority=-1", a40, b40)).unwrap();
+    let svc = from_url(&format!("prowl://{a40}/{b40}?priority=-1")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -240,13 +240,13 @@ mod tests {
     let server = MockServer::builder().start().await;
     Mock::given(method("POST"))
       .and(path("/publicapi/add"))
-      .and(body_string(format!("apikey={}&application=Apprise&event=apprise+parity&description=hello+from+python&priority=0", a40)))
+      .and(body_string(format!("apikey={a40}&application=Apprise&event=apprise+parity&description=hello+from+python&priority=0")))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("prowl://{}", a40)).unwrap();
+    let svc = from_url(&format!("prowl://{a40}")).unwrap();
     let ctx = NotifyContext { title: "apprise parity".into(), body: "hello from python".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -258,7 +258,7 @@ mod tests {
       Mock::given(method("POST")).and(path("/publicapi/add")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let svc = from_url(&format!("prowl://{}", "a".repeat(40))).unwrap();
       let ctx = NotifyContext { title: "t".into(), body: "b".into(), ..Default::default() };
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err(), "status {}", status);
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err(), "status {status}");
     }
   }
 }

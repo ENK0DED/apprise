@@ -1,6 +1,6 @@
 //! The freedesktop notification service, which dbus://, glib:// and
 //! gnome:// all reach over the D-Bus session bus.
-//! See https://specifications.freedesktop.org/notification-spec/latest/
+//! See <https://specifications.freedesktop.org/notification-spec/latest/>
 
 use std::borrow::Cow;
 
@@ -116,7 +116,7 @@ fn decode_png(data: &[u8]) -> Result<Image, String> {
     png::ColorType::Rgb => image(3, info.line_size as i32, buf),
     png::ColorType::GrayscaleAlpha => image(4, width * 4, buf.as_chunks::<2>().0.iter().flat_map(|&[v, a]| [v, v, v, a]).collect()),
     png::ColorType::Grayscale => image(3, width * 3, buf.iter().flat_map(|&v| [v, v, v]).collect()),
-    other => return Err(format!("unsupported pixel format {:?}", other)),
+    other => return Err(format!("unsupported pixel format {other:?}")),
   })
 }
 
@@ -149,7 +149,7 @@ fn decode_dib(dib: &[u8]) -> Result<Image, String> {
     return Err("compressed icon bitmaps are not supported".into());
   }
   if !(1..=256).contains(&width) || !(1..=256).contains(&height) || ![1, 4, 8, 24, 32].contains(&bpp) {
-    return Err(format!("unsupported icon bitmap ({}x{}, {} bits)", width, height, bpp));
+    return Err(format!("unsupported icon bitmap ({width}x{height}, {bpp} bits)"));
   }
   let (w, h, bpp) = (width as usize, height as usize, bpp as usize);
   let colours = if bpp <= 8 { Some(le(32, 4)? as usize).filter(|n| *n > 0).unwrap_or(1 << bpp) } else { 0 };
@@ -201,7 +201,7 @@ pub(super) async fn send(notification: &Notification) -> Result<u32, NotifyError
     call(&conn, notification).await
   };
   match tokio::time::timeout(CALL_TIMEOUT, call).await {
-    Ok(result) => result.map_err(|e| NotifyError::Other(format!("D-Bus: {}", e))),
+    Ok(result) => result.map_err(|e| NotifyError::Other(format!("D-Bus: {e}"))),
     Err(_) => Err(NotifyError::Other("D-Bus: timed out waiting for the notification service".into())),
   }
 }

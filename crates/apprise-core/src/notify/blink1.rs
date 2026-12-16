@@ -188,7 +188,7 @@ impl Notify for Blink1 {
       let device = match tokio::task::spawn_blocking(move || open_device(serial.as_deref())).await {
         Ok(Ok(device)) => device,
         Ok(Err(e)) => {
-          let serial = self.serial.as_ref().map(|s| format!(" (serial={})", s)).unwrap_or_default();
+          let serial = self.serial.as_ref().map_or_default(|s| format!(" (serial={s})"));
           tracing::warn!("Failed to open blink(1) device{}: {}", serial, e);
           return Ok(false);
         }
@@ -247,10 +247,10 @@ mod tests {
       "blink1://?ledn=1".to_string(),
       "blink1://?ledn=2".to_string(),
       "blink1://?ledn=bogus".to_string(),
-      format!("blink1://?duration={}", MAX_DURATION_MS),
-      format!("blink1://?fade={}", MAX_FADE_MS),
+      format!("blink1://?duration={MAX_DURATION_MS}"),
+      format!("blink1://?fade={MAX_FADE_MS}"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -264,7 +264,7 @@ mod tests {
       "blink1://?fade=-1".to_string(),
       format!("blink1://?fade={}", MAX_FADE_MS + 1),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -278,7 +278,7 @@ mod tests {
     let obj = parse("blink1://?fade=200&duration=100&ledn=2").unwrap();
     assert_eq!((obj.duration_ms, obj.fade_ms, obj.ledn), (100, 200, 2));
     for (ledn, expected) in [("0", 0), ("all", 0), ("A", 0), ("1", 1), ("2", 2), ("3", 0), ("bogus", 0)] {
-      assert_eq!(parse(&format!("blink1://?ledn={}", ledn)).unwrap().ledn, expected, "{}", ledn);
+      assert_eq!(parse(&format!("blink1://?ledn={ledn}")).unwrap().ledn, expected, "{ledn}");
     }
   }
 

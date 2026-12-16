@@ -105,7 +105,7 @@ impl Notify for LfgAlarm {
       if status == 429
         && let Some(retry_after) = response.get("retryAfterSeconds").and_then(Value::as_i64)
       {
-        status_str = format!("{} It can ring again in {}s.", status_str, retry_after);
+        status_str = format!("{status_str} It can ring again in {retry_after}s.");
       }
       tracing::warn!("Failed to ring LFG Alarm: {}{}error={}.", status_str, if status_str.is_empty() { "" } else { ", " }, status);
       return Err(NotifyError::ServiceError { status, body: text });
@@ -143,14 +143,14 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     let urls = [
-      format!("lfg://{}", TOKEN),
-      format!("lfg://?token={}", TOKEN),
-      format!("https://api.lfg.gm/horn/{}", TOKEN),
-      format!("https://api.lfg.gm/horn/{}/?verify=no", TOKEN),
+      format!("lfg://{TOKEN}"),
+      format!("lfg://?token={TOKEN}"),
+      format!("https://api.lfg.gm/horn/{TOKEN}"),
+      format!("https://api.lfg.gm/horn/{TOKEN}/?verify=no"),
       format!("http://API.LFG.GM/Horn/{}", TOKEN.to_uppercase()),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -160,36 +160,36 @@ mod tests {
       "lfg://".to_string(),
       "lfg://invalid!token".to_string(),
       format!("lfg://{}", &TOKEN[..31]),
-      format!("lfg://{}a", TOKEN),
+      format!("lfg://{TOKEN}a"),
       // Native links must match exactly
-      format!("https://api.lfg.gm/horn/{}/extra", TOKEN),
-      format!("https://api.lfg.gm/other/{}", TOKEN),
-      format!("https://user@api.lfg.gm/horn/{}", TOKEN),
-      format!("https://api.lfg.gm:8443/horn/{}", TOKEN),
+      format!("https://api.lfg.gm/horn/{TOKEN}/extra"),
+      format!("https://api.lfg.gm/other/{TOKEN}"),
+      format!("https://user@api.lfg.gm/horn/{TOKEN}"),
+      format!("https://api.lfg.gm:8443/horn/{TOKEN}"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_native_url_token() {
     // What the registry makes of https://api.lfg.gm/horn/{token}
-    let parsed = ParsedUrl::parse(&format!("lfg://{}/", TOKEN)).unwrap();
+    let parsed = ParsedUrl::parse(&format!("lfg://{TOKEN}/")).unwrap();
     assert_eq!(LfgAlarm::from_url(&parsed).unwrap().token, TOKEN);
   }
 
   #[tokio::test]
   async fn test_overflow_is_always_upstream() {
-    let svc = from_url(&format!("lfg://{}?overflow=split", TOKEN)).unwrap();
+    let svc = from_url(&format!("lfg://{TOKEN}?overflow=split")).unwrap();
     assert_eq!(svc.overflow_mode(), OverflowMode::Upstream);
     assert!(!svc.overflow_mode_overridable());
 
     // A body past the limit still rings the alarm once
     let server = MockServer::start().await;
-    Mock::given(method("POST")).and(path(format!("/horn/{}", TOKEN))).respond_with(rang()).expect(1).mount(&server).await;
+    Mock::given(method("POST")).and(path(format!("/horn/{TOKEN}"))).respond_with(rang()).expect(1).mount(&server).await;
     let mut apprise = crate::Apprise::new();
-    assert!(apprise.add(&format!("lfg://{}?overflow=split", TOKEN)));
+    assert!(apprise.add(&format!("lfg://{TOKEN}?overflow=split")));
     let ctx = NotifyContext { body: "x".repeat(40000), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), apprise.notify(&ctx)).await.is_success());
   }
@@ -197,13 +197,13 @@ mod tests {
   #[tokio::test]
   async fn test_send_rings_without_body() {
     let server = MockServer::start().await;
-    Mock::given(method("POST")).and(path(format!("/horn/{}", TOKEN))).and(header("User-Agent", APP_ID)).respond_with(rang()).expect(1).mount(&server).await;
-    let svc = from_url(&format!("https://api.lfg.gm/horn/{}", TOKEN)).unwrap();
+    Mock::given(method("POST")).and(path(format!("/horn/{TOKEN}"))).and(header("User-Agent", APP_ID)).respond_with(rang()).expect(1).mount(&server).await;
+    let svc = from_url(&format!("https://api.lfg.gm/horn/{TOKEN}")).unwrap();
     let ctx = NotifyContext { title: "Ignored".into(), body: "Also ignored".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
-    let requests = crate::notify::custom_json::requests_to(&server, "POST", &format!("/horn/{}", TOKEN)).await;
-    let ring = requests.iter().find(|r| r.url.path() == format!("/horn/{}", TOKEN)).unwrap();
+    let requests = crate::notify::custom_json::requests_to(&server, "POST", &format!("/horn/{TOKEN}")).await;
+    let ring = requests.iter().find(|r| r.url.path() == format!("/horn/{TOKEN}")).unwrap();
     assert!(ring.body.is_empty());
     assert!(ring.headers.get("Content-Type").is_none());
   }
@@ -213,12 +213,12 @@ mod tests {
     for reply in [json!({"fired": true, "devices": 1}), json!({"fired": true})] {
       let server = MockServer::start().await;
       Mock::given(method("POST"))
-        .and(path(format!("/horn/{}", TOKEN)))
+        .and(path(format!("/horn/{TOKEN}")))
         .respond_with(ResponseTemplate::new(200).set_body_json(reply))
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("lfg://{}", TOKEN)).unwrap();
+      let svc = from_url(&format!("lfg://{TOKEN}")).unwrap();
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.unwrap());
     }
 
@@ -226,13 +226,13 @@ mod tests {
     for reply in [r#"{"fired": null}"#, r#"{"fired": false}"#, r#"{"fired": "cooling_down"}"#, r#"{"fired": 1}"#, "[true]", "not json", ""] {
       let server = MockServer::start().await;
       Mock::given(method("POST"))
-        .and(path(format!("/horn/{}", TOKEN)))
+        .and(path(format!("/horn/{TOKEN}")))
         .respond_with(ResponseTemplate::new(200).set_body_string(reply))
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("lfg://{}", TOKEN)).unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.unwrap(), "reply {}", reply);
+      let svc = from_url(&format!("lfg://{TOKEN}")).unwrap();
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.unwrap(), "reply {reply}");
     }
   }
 
@@ -243,13 +243,13 @@ mod tests {
     {
       let server = MockServer::start().await;
       Mock::given(method("POST"))
-        .and(path(format!("/horn/{}", TOKEN)))
+        .and(path(format!("/horn/{TOKEN}")))
         .respond_with(ResponseTemplate::new(code).set_body_string(reply))
         .expect(1)
         .mount(&server)
         .await;
-      let svc = from_url(&format!("lfg://{}", TOKEN)).unwrap();
-      assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.is_err(), "code {}", code);
+      let svc = from_url(&format!("lfg://{TOKEN}")).unwrap();
+      assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.is_err(), "code {code}");
     }
   }
 

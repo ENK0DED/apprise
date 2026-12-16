@@ -276,7 +276,7 @@ mod tests {
       "pagerduty://somerkey@someapikey/bizarre/code",
     ];
     for url in urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -296,7 +296,7 @@ mod tests {
       "pagerduty://routekey@apikey/?action=invalid",
     ];
     for url in urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -406,7 +406,7 @@ mod tests {
   fn test_actions() {
     let sent = |url: &str, title: &str, body: &str, notify_type: NotifyType| {
       let svc = pagerduty(url);
-      let ctx = ctx("", &format!("{}\r\n{}", title, body), notify_type);
+      let ctx = ctx("", &format!("{title}\r\n{body}"), notify_type);
       svc.payload(&ctx)
     };
 

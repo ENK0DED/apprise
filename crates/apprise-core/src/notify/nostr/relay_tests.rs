@@ -62,7 +62,7 @@ pub(super) fn unmask(data: &[u8]) -> Option<(u8, Vec<u8>, usize)> {
 pub(super) fn accept_for(request: &[u8]) -> String {
   let text = String::from_utf8_lossy(request);
   let key = text.lines().find_map(|l| l.strip_prefix("Sec-WebSocket-Key: ")).unwrap().trim().to_string();
-  B64.encode(Sha1::digest(format!("{}{}", key, WS_ACCEPT_GUID).as_bytes()))
+  B64.encode(Sha1::digest(format!("{key}{WS_ACCEPT_GUID}").as_bytes()))
 }
 
 type Responder = Box<dyn FnMut(&Value) -> Vec<Vec<u8>> + Send>;

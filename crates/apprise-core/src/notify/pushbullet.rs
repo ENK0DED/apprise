@@ -117,7 +117,7 @@ impl Notify for Pushbullet {
       let file_name = if attachment.name.is_empty() { format!("file{:03}.dat", no + 1) } else { attachment.name.clone() };
       let request = json!({ "file_name": file_name, "file_type": attachment.mime_type });
       let Some(response) =
-        self.post(client.post(format!("{}/v2/upload-request", base)).header("Content-Type", "application/json").body(serde_json::to_vec(&request)?)).await
+        self.post(client.post(format!("{base}/v2/upload-request")).header("Content-Type", "application/json").body(serde_json::to_vec(&request)?)).await
       else {
         return Ok(false);
       };
@@ -147,7 +147,7 @@ impl Notify for Pushbullet {
       if crate::delivery::is_delivered(recipient, false) {
         continue;
       }
-      let body_key = format!("body:{}", recipient);
+      let body_key = format!("body:{recipient}");
       if !ctx.body.is_empty() && !crate::delivery::is_delivered(&body_key, false) {
         let mut note = json!({ "type": "note", "title": ctx.title, "body": ctx.body });
         Self::address(&mut note, recipient);
@@ -163,7 +163,7 @@ impl Notify for Pushbullet {
       // upstream sends them to every device)
       let mut attachments_ok = true;
       for (no, file) in files.iter().enumerate() {
-        let attachment_key = format!("attachment:{}:{}", recipient, no);
+        let attachment_key = format!("attachment:{recipient}:{no}");
         if crate::delivery::is_delivered(&attachment_key, false) {
           continue;
         }
@@ -212,15 +212,15 @@ mod tests {
       "user@example.com/abc@def.com/",
       "device/#channel/user@example.com/",
     ] {
-      let url = format!("pbul://{}/{}", a, rest);
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      let url = format!("pbul://{a}/{rest}");
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
     for url in ["pbul://", "pbul://:@/"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
-    let obj = Pushbullet::from_url(&ParsedUrl::parse(&format!("pbul://{}/dev1/%23chan/user@example.com?to=dev1", a)).unwrap()).unwrap();
+    let obj = Pushbullet::from_url(&ParsedUrl::parse(&format!("pbul://{a}/dev1/%23chan/user@example.com?to=dev1")).unwrap()).unwrap();
     assert_eq!(obj.targets, vec!["#chan", "dev1", "user@example.com"]);
-    let obj = Pushbullet::from_url(&ParsedUrl::parse(&format!("pbul://{}", a)).unwrap()).unwrap();
+    let obj = Pushbullet::from_url(&ParsedUrl::parse(&format!("pbul://{a}")).unwrap()).unwrap();
     assert_eq!(obj.targets, vec![PUSHBULLET_SEND_TO_ALL]);
   }
 

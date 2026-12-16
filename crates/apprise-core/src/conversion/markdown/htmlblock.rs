@@ -174,7 +174,7 @@ impl Extractor<'_> {
   fn handle_endtag(&mut self, tag: &str, pos: usize) {
     let text = match self.raw[pos..].find('>') {
       Some(p) => self.raw[pos..pos + p + 1].to_string(),
-      None => format!("</{}>", tag),
+      None => format!("</{tag}>"),
     };
     if self.inraw {
       let after = (pos + text.len()).min(self.raw.len());
@@ -241,14 +241,14 @@ impl Extractor<'_> {
   }
 
   fn handle_comment(&mut self, data: &str, pos: usize) {
-    let text = format!("<!--{}-->", data);
+    let text = format!("<!--{data}-->");
     let is_block = find_inner_blank_line(data).is_some() || !self.inline_close_follows(&text, pos);
     self.handle_empty_tag(text, is_block, pos);
   }
 
   fn unknown_decl(&mut self, data: &str, pos: usize) {
     let end = if data.starts_with("CDATA[") { "]]>" } else { "]>" };
-    self.handle_empty_tag(format!("<![{}{}", data, end), true, pos);
+    self.handle_empty_tag(format!("<![{data}{end}"), true, pos);
   }
 
   fn cdata_end(&self, from: usize) -> Option<usize> {
@@ -291,7 +291,7 @@ impl Extractor<'_> {
       }
       let rest = &raw[i..];
       if rest.starts_with('<') {
-        let starttagopen = rest.starts_with("</>") || b.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic());
+        let starttagopen = rest.starts_with("</>") || b.get(i + 1).is_some_and(u8::is_ascii_alphabetic);
         let k: Option<usize> = if starttagopen {
           Some(self.parse_starttag(i))
         } else if rest.starts_with("</") {
@@ -340,8 +340,8 @@ impl Extractor<'_> {
         }
       } else if let Some(after) = rest.strip_prefix("&#") {
         // &#(?:[0-9]+|[xX][0-9a-fA-F]+)[^0-9a-fA-F]
-        let digits = after.bytes().take_while(|c| c.is_ascii_digit()).count();
-        let hex = if matches!(b.get(i + 2), Some(b'x' | b'X')) { rest[3..].bytes().take_while(|c| c.is_ascii_hexdigit()).count() } else { 0 };
+        let digits = after.bytes().take_while(u8::is_ascii_digit).count();
+        let hex = if matches!(b.get(i + 2), Some(b'x' | b'X')) { rest[3..].bytes().take_while(u8::is_ascii_hexdigit).count() } else { 0 };
         let full = if digits > 0 && b.get(i + 2 + digits).is_some_and(|c| !c.is_ascii_hexdigit()) {
           Some(i + 2 + digits)
         } else if hex > 0 && b.get(i + 3 + hex).is_some_and(|c| !c.is_ascii_hexdigit()) {
@@ -351,7 +351,7 @@ impl Extractor<'_> {
         };
         if let Some(name_end) = full {
           let name = raw[i + 2..name_end].to_string();
-          self.handle_empty_tag(format!("&#{};", name), false, i);
+          self.handle_empty_tag(format!("&#{name};"), false, i);
           i = if b[name_end] == b';' { name_end + 1 } else { name_end };
           continue;
         }
@@ -360,7 +360,7 @@ impl Extractor<'_> {
         if incomplete {
           if end {
             let name = raw[i + 2..].to_string();
-            self.handle_empty_tag(format!("&#{};", name), false, i);
+            self.handle_empty_tag(format!("&#{name};"), false, i);
             i = n;
           }
           break;
@@ -372,14 +372,14 @@ impl Extractor<'_> {
         }
       } else {
         // &([a-zA-Z][-.a-zA-Z0-9]*);
-        let name_len = if b.get(i + 1).is_some_and(|c| c.is_ascii_alphabetic()) {
+        let name_len = if b.get(i + 1).is_some_and(u8::is_ascii_alphabetic) {
           1 + rest[2..].bytes().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'.')).count()
         } else {
           0
         };
         if name_len > 0 && b.get(i + 1 + name_len) == Some(&b';') {
           let name = raw[i + 1..i + 1 + name_len].to_string();
-          self.handle_empty_tag(format!("&{};", name), false, i);
+          self.handle_empty_tag(format!("&{name};"), false, i);
           i += name_len + 2;
           continue;
         }
@@ -440,7 +440,7 @@ impl Extractor<'_> {
   fn parse_endtag(&mut self, i: usize) -> usize {
     let raw = self.raw;
     let b = raw.as_bytes();
-    let is_data = !(b.get(i + 2).is_some_and(|c| c.is_ascii_alphabetic()));
+    let is_data = !(b.get(i + 2).is_some_and(u8::is_ascii_alphabetic));
     let pos = if is_data { None } else { self.stdlib_parse_endtag(i) };
     match pos {
       Some(p) => p,
@@ -497,7 +497,7 @@ impl Extractor<'_> {
     if self.at_line_start(i) || self.intail {
       let p = self.raw[i + 2..].find("?>")?;
       let data = self.raw[i + 2..i + 2 + p].to_string();
-      self.handle_empty_tag(format!("<?{}?>", data), true, i);
+      self.handle_empty_tag(format!("<?{data}?>"), true, i);
       return Some(i + 2 + p + 2);
     }
     self.handle_data("<?");
@@ -537,7 +537,7 @@ impl Extractor<'_> {
       if rest.len() >= 9 && rest.as_bytes()[..9].eq_ignore_ascii_case(b"<!doctype") {
         let p = raw[i + 9..].find('>')?;
         let data = raw[i + 2..i + 9 + p].to_string();
-        self.handle_empty_tag(format!("<!{}>", data), true, i);
+        self.handle_empty_tag(format!("<!{data}>"), true, i);
         return Some(i + 9 + p + 1);
       }
       return self.parse_bogus_comment(i);

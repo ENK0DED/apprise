@@ -137,7 +137,7 @@ impl Notify for Kodi {
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/jsonrpc", schema, self.host, port);
 
     let client = build_client(self.verify_certificate)?;
@@ -232,14 +232,14 @@ mod tests {
       "xbmc://user:pass@localhost:8083",
       "xbmcs://localhost",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["kodi://", "kodis://", "kodi://:@/", "xbmc://", "xbmcs://", "xbmc://:@/"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -265,7 +265,7 @@ mod tests {
 
     // Durations: default, explicit, negative made positive, zero, garbage
     for (query, expected) in [("", 12), ("?duration=14", 14), ("?duration=-3", 3), ("?duration=0", 0), ("?duration=invalid", 12), ("?duration=", 12)] {
-      assert_eq!(parse(&format!("xbmc://localhost{}", query)).unwrap().duration, expected, "{}", query);
+      assert_eq!(parse(&format!("xbmc://localhost{query}")).unwrap().duration, expected, "{query}");
     }
 
     // Images are on unless turned off
@@ -401,7 +401,7 @@ mod tests {
   async fn test_send_failures() {
     for status in [500u16, 999, 204] {
       let (ok, requests) = send_to_mock("kodi://user:pass@", "", &ctx(NotifyType::Info), status).await;
-      assert!(!ok, "status {}", status);
+      assert!(!ok, "status {status}");
       assert_eq!(requests.len(), 1);
     }
     let svc = from_url("kodi://127.0.0.1:1").unwrap();

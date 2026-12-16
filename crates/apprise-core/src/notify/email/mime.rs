@@ -43,7 +43,7 @@ enum Body {
 impl Part {
   /// `MIMEText(text, subtype, "utf-8")`: a quoted-printable UTF-8 part.
   pub fn text_utf8(text: &str, subtype: &str) -> Self {
-    let mut part = Self::leaf(&format!("text/{}; charset=\"utf-8\"", subtype));
+    let mut part = Self::leaf(&format!("text/{subtype}; charset=\"utf-8\""));
     part.push("Content-Transfer-Encoding", "quoted-printable");
     part.body = Body::Leaf(qp_body_encode(text.as_bytes()));
     part
@@ -53,7 +53,7 @@ impl Part {
   // Only PGP/MIME builds these parts
   #[cfg_attr(not(feature = "pgp"), allow(dead_code))]
   pub fn text_ascii(text: &str, subtype: &str) -> Self {
-    let mut part = Self::leaf(&format!("text/{}; charset=\"us-ascii\"", subtype));
+    let mut part = Self::leaf(&format!("text/{subtype}; charset=\"us-ascii\""));
     part.push("Content-Transfer-Encoding", "7bit");
     part.body = Body::Leaf(text.to_string());
     part
@@ -77,7 +77,7 @@ impl Part {
 
   /// `MIMEMultipart(subtype, **params)`; params are written quoted, in order.
   pub fn multipart(subtype: &str, params: &[(&str, &str)]) -> Self {
-    let mut ctype = format!("multipart/{}", subtype);
+    let mut ctype = format!("multipart/{subtype}");
     for (k, v) in params {
       ctype.push_str(&format!("; {}=\"{}\"", k, quote_param(v)));
     }
@@ -122,11 +122,11 @@ impl Part {
   /// `msg.set_type(ctype)`: replace the type, keep its parameters. As in
   /// Python, `MIME-Version` and `Content-Type` move to the end.
   pub fn set_type(&mut self, ctype: &str) {
-    let params = self.header("Content-Type").and_then(|v| v.split_once(';').map(|(_, p)| format!(";{}", p))).unwrap_or_default();
+    let params = self.header("Content-Type").and_then(|v| v.split_once(';').map(|(_, p)| format!(";{p}"))).unwrap_or_default();
     self.remove_header("MIME-Version");
     self.push("MIME-Version", "1.0");
     self.remove_header("Content-Type");
-    self.push("Content-Type", &format!("{}{}", ctype, params));
+    self.push("Content-Type", &format!("{ctype}{params}"));
   }
 
   /// Add a sub-part to a multipart entity.
@@ -161,14 +161,14 @@ impl Part {
             b
           }
         };
-        body.push_str(&format!("--{}\n", boundary));
+        body.push_str(&format!("--{boundary}\n"));
         for (i, text) in texts.iter().enumerate() {
           if i > 0 {
-            body.push_str(&format!("\n--{}\n", boundary));
+            body.push_str(&format!("\n--{boundary}\n"));
           }
           body.push_str(text);
         }
-        body.push_str(&format!("\n--{}--\n", boundary));
+        body.push_str(&format!("\n--{boundary}--\n"));
       }
     }
     if let Some(b) = boundary_needed {
@@ -191,7 +191,7 @@ impl Part {
 
   fn set_boundary(&mut self, boundary: &str) {
     if let Some((_, value, _)) = self.headers.iter_mut().find(|(k, _, _)| k.eq_ignore_ascii_case("Content-Type")) {
-      value.push_str(&format!("; boundary=\"{}\"", boundary));
+      value.push_str(&format!("; boundary=\"{boundary}\""));
     }
   }
 }
@@ -241,12 +241,12 @@ fn quote_param(value: &str) -> String {
 /// `==`, extended with `.N` should it appear in the text.
 fn make_boundary(text: &str) -> String {
   let token = rand::random::<u64>() % (i64::MAX as u64);
-  let boundary = format!("==============={:019}==", token);
+  let boundary = format!("==============={token:019}==");
   let collides = |b: &str| text.lines().any(|line| line.strip_prefix("--").is_some_and(|rest| rest == b || rest.strip_suffix("--") == Some(b)));
   let mut candidate = boundary.clone();
   let mut counter = 0;
   while collides(&candidate) {
-    candidate = format!("{}.{}", boundary, counter);
+    candidate = format!("{boundary}.{counter}");
     counter += 1;
   }
   candidate
@@ -274,7 +274,7 @@ pub fn qp_body_encode(data: &[u8]) -> String {
     if SAFE.contains(&b) {
       translated.push(b as char);
     } else {
-      translated.push_str(&format!("={:02X}", b));
+      translated.push_str(&format!("={b:02X}"));
     }
   }
   const MAXLINELEN: usize = 76;
@@ -305,7 +305,7 @@ pub fn qp_body_encode(data: &[u8]) -> String {
         let q = if room >= 3 {
           quote(last)
         } else if room == 2 {
-          format!("{}=\n", last)
+          format!("{last}=\n")
         } else {
           format!("=\n{}", quote(last))
         };
@@ -407,7 +407,7 @@ mod tests {
     assert_eq!(first, outer.as_string());
     let boundary = boundary_of(outer.header("Content-Type").unwrap()).unwrap();
     assert!(boundary.starts_with("===============") && boundary.ends_with("==") && boundary.len() == 36);
-    assert!(first.ends_with(&format!("\n--{}--\n", boundary)));
+    assert!(first.ends_with(&format!("\n--{boundary}--\n")));
   }
 
   #[test]

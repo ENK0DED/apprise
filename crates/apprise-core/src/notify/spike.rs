@@ -93,7 +93,7 @@ mod tests {
     let urls =
       [format!("spike://{TOKEN}"), format!("spike://?token={TOKEN}"), format!("https://api.spike.sh/v1/alerts/{TOKEN}"), format!("spike://{}", "F".repeat(32))];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -101,7 +101,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = ["spike://".to_string(), "spike://invalid-key".to_string(), format!("spike://{}", "a".repeat(31)), format!("spike://{}-", "a".repeat(31))];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

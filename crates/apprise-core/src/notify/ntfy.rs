@@ -199,7 +199,7 @@ impl Ntfy {
     // Non-ASCII click URLs are encoded once here (and again when sent)
     let click = arg(url, "click").map(|c| if c.is_ascii() { c } else { quote(&c, ":/?&=[]") });
 
-    let xtags = url.get("xtags").filter(|v| !v.is_empty()).or_else(|| url.get("tags")).map(|t| parse_list(&unquote(t))).unwrap_or_default();
+    let xtags = url.get("xtags").filter(|v| !v.is_empty()).or_else(|| url.get("tags")).map_or_default(|t| parse_list(&unquote(t)));
 
     // Upstream parse_bool() with a default of yes
     let include_image = url.get("image").is_none_or(|v| parse_bool_or(v, true));
@@ -228,7 +228,7 @@ impl Ntfy {
       tags: url
         .assigned_tags
         .clone()
-        .unwrap_or_else(|| url.get("tag").map(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()).unwrap_or_default()),
+        .unwrap_or_else(|| url.get("tag").map_or_default(|t| t.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())),
     })
   }
 
@@ -261,7 +261,7 @@ impl Ntfy {
     if self.auth == Auth::Token
       && let Some(t) = &self.token
     {
-      list.push(("Authorization", format!("Bearer {}", t)));
+      list.push(("Authorization", format!("Bearer {t}")));
     }
     if let Some(icon) = icon {
       list.push(("X-Icon", icon.to_string()));
@@ -289,7 +289,7 @@ impl Ntfy {
     }
     let mut map = HeaderMap::new();
     for (k, v) in list {
-      let value = HeaderValue::from_str(&v).map_err(|_| NotifyError::InvalidParam(format!("invalid value for header {}", k)))?;
+      let value = HeaderValue::from_str(&v).map_err(|_| NotifyError::InvalidParam(format!("invalid value for header {k}")))?;
       map.insert(HeaderName::from_bytes(k.as_bytes()).expect("valid header name"), value);
     }
     Ok(map)
@@ -339,7 +339,7 @@ impl Ntfy {
             NotifyFormat::Text => "text/plain",
             NotifyFormat::Html => "text/html",
           };
-          let content = if title.is_empty() { body.to_string() } else { format!("{}\n{}", title, body) };
+          let content = if title.is_empty() { body.to_string() } else { format!("{title}\n{body}") };
           let att = Attachment { name: format!("{}.txt", uuid4()), data: content.into_bytes(), mime_type: mime.into() };
           return Box::pin(self.send_one(client, ctx, topic, ("", ""), Some(&att), icon)).await;
         }
@@ -349,7 +349,7 @@ impl Ntfy {
         client.post(&url).headers(headers).body(serde_json::to_string(&json)?)
       }
       Some(att) => {
-        url = format!("{}/{}", url, topic);
+        url = format!("{url}/{topic}");
         let mut params: Vec<(&str, &str)> = vec![("filename", &att.name)];
         params.extend(fields);
         client.post(&url).headers(headers).query(&params).body(att.data.clone())
@@ -378,7 +378,7 @@ impl Ntfy {
     }
     let text = resp.text().await.unwrap_or_default();
     let (error, code) = match serde_json::from_str::<Value>(&text) {
-      Ok(v) => (v.get("error").and_then(|e| e.as_str()).unwrap_or("").to_string(), v.get("code").and_then(|c| c.as_i64()).unwrap_or(status as i64)),
+      Ok(v) => (v.get("error").and_then(|e| e.as_str()).unwrap_or("").to_string(), v.get("code").and_then(serde_json::Value::as_i64).unwrap_or(status as i64)),
       Err(_) => (String::new(), status as i64),
     };
     tracing::warn!("Failed to send ntfy notification to topic '{}': {}{}error={}.", topic, error, if error.is_empty() { "" } else { ", " }, code);
@@ -509,7 +509,7 @@ mod tests {
       "ntfy://user:pass@localhost:8083/topic1/topic2/",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -524,7 +524,7 @@ mod tests {
       "ntfys://user:web@-_/topic",
       "ntfys://-_/topic?token=abc",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -592,7 +592,7 @@ mod tests {
       ("urgent", "default"),
       ("", "default"),
     ] {
-      assert_eq!(ntfy(&format!("ntfy://localhost/t?priority={}", value)).priority, expected, "{value}");
+      assert_eq!(ntfy(&format!("ntfy://localhost/t?priority={value}")).priority, expected, "{value}");
     }
 
     let n = ntfy("ntfy://localhost/t?attach=http://example.com/path/file.jpg");
@@ -737,7 +737,7 @@ mod tests {
     let query: Vec<(String, String)> = requests[0].url.query_pairs().into_owned().collect();
     assert_eq!(query.len(), 1);
     assert!(query[0].1.ends_with(".txt") && query[0].1.len() == 40);
-    assert_eq!(requests[0].body, format!("Title\n{}", body).into_bytes());
+    assert_eq!(requests[0].body, format!("Title\n{body}").into_bytes());
   }
 
   #[tokio::test]

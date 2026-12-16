@@ -69,7 +69,7 @@ impl Synology {
 
   fn api_url(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port_str = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port_str = self.port.map_or_default(|p| format!(":{p}"));
     format!("{}://{}{}{}/webapi/entry.cgi", schema, self.host, port_str, self.fullpath)
   }
 }
@@ -138,7 +138,7 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["synology://:@/", "synology://", "synologys://", "synology://user@localhost"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     for url in [
       "synology://localhost/token",
@@ -150,7 +150,7 @@ mod tests {
       "synologys://localhost:8080/token/path/",
       "synology://localhost:8080/path?+HeaderKey=HeaderValue",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

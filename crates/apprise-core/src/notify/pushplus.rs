@@ -194,7 +194,7 @@ impl Notify for PushPlus {
         continue;
       }
 
-      tracing::info!("Sent PushPlus notification{}.", topic.map(|t| format!(" to topic {}", t)).unwrap_or_default());
+      tracing::info!("Sent PushPlus notification{}.", topic.map_or_default(|t| format!(" to topic {t}")));
       crate::delivery::mark_delivered(key, false);
     }
     Ok(!has_error)
@@ -242,7 +242,7 @@ mod tests {
       format!("https://www.pushplus.plus/send?token={}", GOOD_TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -258,29 +258,29 @@ mod tests {
       format!("https://pushplus.plus/send?token={}", GOOD_TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_parsing() {
-    let p = pushplus(&format!("pushplus://{}", GOOD_TOKEN));
+    let p = pushplus(&format!("pushplus://{GOOD_TOKEN}"));
     assert_eq!((p.channel, p.topics.len(), p.webhook.as_deref()), ("wechat", 0, None));
-    assert_eq!(pushplus(&format!("wecom://{}", GOOD_TOKEN)).channel, "cp");
-    assert_eq!(pushplus(&format!("wecom://{}?channel=mail", GOOD_TOKEN)).channel, "mail");
-    assert_eq!(pushplus(&format!("pushplus://{}?channel=WeCom", GOOD_TOKEN)).channel, "cp");
-    assert_eq!(pushplus(&format!("pushplus://{}?mode=sms&channel=mail", GOOD_TOKEN)).channel, "mail");
+    assert_eq!(pushplus(&format!("wecom://{GOOD_TOKEN}")).channel, "cp");
+    assert_eq!(pushplus(&format!("wecom://{GOOD_TOKEN}?channel=mail")).channel, "mail");
+    assert_eq!(pushplus(&format!("pushplus://{GOOD_TOKEN}?channel=WeCom")).channel, "cp");
+    assert_eq!(pushplus(&format!("pushplus://{GOOD_TOKEN}?mode=sms&channel=mail")).channel, "mail");
 
-    let p = pushplus(&format!("pushplus://myhook@{}/g2/bad!t?to=g1,g2", GOOD_TOKEN));
+    let p = pushplus(&format!("pushplus://myhook@{GOOD_TOKEN}/g2/bad!t?to=g1,g2"));
     assert_eq!(p.channel, "webhook");
     assert_eq!(p.webhook.as_deref(), Some("myhook"));
     assert_eq!(p.topics, vec!["g1", "g2"]);
 
     // A user part does not override an explicit channel or name
-    let p = pushplus(&format!("pushplus://user@{}?channel=mail&name=hook", GOOD_TOKEN));
+    let p = pushplus(&format!("pushplus://user@{GOOD_TOKEN}?channel=mail&name=hook"));
     assert_eq!((p.channel, p.webhook.as_deref()), ("mail", Some("hook")));
 
-    let p = pushplus(&format!("https://www.pushplus.plus/send?token={}&topic=grp", GOOD_TOKEN));
+    let p = pushplus(&format!("https://www.pushplus.plus/send?token={GOOD_TOKEN}&topic=grp"));
     assert_eq!(p.token, GOOD_TOKEN);
     assert_eq!(p.topics, vec!["grp"]);
   }
@@ -291,7 +291,7 @@ mod tests {
     let server = MockServer::builder().start().await;
     Mock::given(method("POST")).and(path("/send")).and(header("content-type", "application/json")).respond_with(good()).expect(2).mount(&server).await;
     let token = "a".repeat(32);
-    let svc = from_url(&format!("pushplus://myhook@{}/g1/bad!t?to=g0", token)).unwrap();
+    let svc = from_url(&format!("pushplus://myhook@{token}/g1/bad!t?to=g0")).unwrap();
     let ctx = NotifyContext { body: "B ü".into(), body_format: NotifyFormat::Html, ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
@@ -310,7 +310,7 @@ mod tests {
     for (format, template) in [(NotifyFormat::Text, "txt"), (NotifyFormat::Markdown, "markdown"), (NotifyFormat::Html, "html")] {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/send")).respond_with(good()).expect(1).mount(&server).await;
-      let svc = from_url(&format!("pushplus://{}", GOOD_TOKEN)).unwrap();
+      let svc = from_url(&format!("pushplus://{GOOD_TOKEN}")).unwrap();
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), body_format: format, ..Default::default() };
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
       let body: Value = serde_json::from_slice(&crate::notify::custom_json::requests_to(&server, "POST", "/send").await[0].body).unwrap();
@@ -331,7 +331,7 @@ mod tests {
     ] {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/send")).respond_with(response).expect(1).mount(&server).await;
-      let svc = from_url(&format!("pushplus://{}", GOOD_TOKEN)).unwrap();
+      let svc = from_url(&format!("pushplus://{GOOD_TOKEN}")).unwrap();
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     }
   }
@@ -341,7 +341,7 @@ mod tests {
     let details = PushPlus::static_details();
     assert_eq!(details.service_name, "Pushplus");
     assert_eq!(details.protocols, vec!["pushplus", "wecom"]);
-    let svc = from_url(&format!("pushplus://{}", GOOD_TOKEN)).unwrap();
+    let svc = from_url(&format!("pushplus://{GOOD_TOKEN}")).unwrap();
     assert_eq!(svc.notify_format(), NotifyFormat::Html);
     assert_eq!((svc.body_maxlen(), svc.title_maxlen()), (20000, 200));
   }
@@ -360,7 +360,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path("/send")).respond_with(good()).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("pushplus://{}/g1/g2?retry=1&wait=0", GOOD_TOKEN)));
+    assert!(a.add(&format!("pushplus://{GOOD_TOKEN}/g1/g2?retry=1&wait=0")));
     assert!(
       crate::notify::with_test_base(server.uri(), a.notify(&NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() })).await.is_success()
     );

@@ -240,7 +240,7 @@ impl Scan {
               if name.rsplit(':').next() == Some("stream") {
                 return Ok(Some(Item::Event(Event::StreamClose, self.pos)));
               }
-              return Err(format!("unexpected closing tag </{}>", name));
+              return Err(format!("unexpected closing tag </{name}>"));
             }
             self.depth -= 1;
             if self.depth == 0 {
@@ -475,7 +475,7 @@ mod tests {
       "y<",
       "/body></message>",
     ]);
-    assert_eq!(got.len(), 2, "{:?}", got);
+    assert_eq!(got.len(), 2, "{got:?}");
     let Event::Stanza(message) = &got[1] else { panic!("{:?}", got[1]) };
     assert_eq!(message.child("body").unwrap().text, "xy");
 
@@ -489,7 +489,7 @@ mod tests {
         got.push(event);
       }
     }
-    assert_eq!(got.len(), 3, "{:?}", got);
+    assert_eq!(got.len(), 3, "{got:?}");
     let Event::Stanza(message) = &got[1] else { panic!("{:?}", got[1]) };
     assert_eq!(message.attr("to"), Some("\u{263A}>"));
     assert_eq!(message.child("body").unwrap().text, "caf\u{e9} <b>");
@@ -510,7 +510,7 @@ mod tests {
       reader.feed(chunk.as_bytes());
       fed += chunk.len();
       match reader.next_event() {
-        Ok(None) => assert!(fed <= MAX_STANZA_LEN, "still buffering after {} bytes", fed),
+        Ok(None) => assert!(fed <= MAX_STANZA_LEN, "still buffering after {fed} bytes"),
         other => break other,
       }
     };
@@ -533,7 +533,7 @@ mod tests {
       reader.feed(" ".repeat(MAX_STANZA_LEN / 2).as_bytes());
       assert_eq!(reader.next_event(), Ok(None));
     }
-    reader.feed(format!("<message>{}</message>", body).as_bytes());
+    reader.feed(format!("<message>{body}</message>").as_bytes());
     let Ok(Some(Event::Stanza(message))) = reader.next_event() else { panic!() };
     assert_eq!(message.text.len(), body.len());
   }
@@ -562,9 +562,9 @@ mod tests {
       let _ = tx.send((got, start.elapsed()));
     });
     let (got, elapsed) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("the reader rescans what it has already seen");
-    let Some(Event::Stanza(features)) = got else { panic!("{:?}", got) };
+    let Some(Event::Stanza(features)) = got else { panic!("{got:?}") };
     assert_eq!(features.children.len(), 16 * 1024);
-    assert!(elapsed < std::time::Duration::from_secs(5), "{:?}", elapsed);
+    assert!(elapsed < std::time::Duration::from_secs(5), "{elapsed:?}");
   }
 
   #[test]

@@ -18,7 +18,7 @@ upstream counterpart. Issues that only affect this port belong in
 - Your code is formatted and passes clippy:
   ```bash
   cargo fmt --all -- --check
-  cargo clippy --workspace --all-targets
+  cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
   ```
 
 - Your changes are covered by tests, and the test suites pass (see
@@ -33,7 +33,7 @@ upstream counterpart. Issues that only affect this port belong in
 
 ### System Requirements
 
-- Rust >= 1.96 (install via [rustup](https://rustup.rs/))
+- Rust >= 1.100.1 (install via [rustup](https://rustup.rs/))
 - [Bun](https://bun.sh/) (for NAPI bindings and JS tests)
 - `git`
 
@@ -44,7 +44,7 @@ git clone https://github.com/ENK0DED/apprise.git
 cd apprise
 
 # Verify Rust toolchain
-cargo check
+cargo check --locked --workspace
 
 # Install JS dependencies (for NAPI bindings)
 cd crates/apprise-napi
@@ -59,11 +59,11 @@ The core library has optional Cargo features, so test it with the default
 features, with none, and with the ones that are off by default:
 
 ```bash
-cargo test -p apprise-core                             # default features
-cargo test -p apprise-core --no-default-features       # every optional feature off
-cargo test -p apprise-core --features desktop,blink1   # adds desktop notifications and Blink(1)
-cargo test -p apprise-core --features pgp,amqp         # adds PGP/MIME email and AMQP 1.0
-cargo test -p apprise-cli                              # the command line tool
+cargo test --locked -p apprise-core                             # default features
+cargo test --locked -p apprise-core --no-default-features       # every optional feature off
+cargo test --locked -p apprise-core --features desktop,blink1   # adds desktop notifications and Blink(1)
+cargo test --locked -p apprise-core --features pgp,amqp         # adds PGP/MIME email and AMQP 1.0
+cargo test --locked -p apprise-cli                              # the command line tool
 ```
 
 The PGP tests (`utils::pgp`, and the PGP/MIME email and Delta Chat tests)
@@ -71,7 +71,7 @@ and the AMQP 1.0 tests (`notify::amqp::v10`) only run with `pgp,amqp`.
 
 While working on one plugin, run just its tests:
 ```bash
-cargo test -p apprise-core --lib notify::gotify
+cargo test --locked -p apprise-core --lib notify::gotify
 ```
 
 For the NAPI bindings:
@@ -91,9 +91,9 @@ provenance by itself. Each package (`@enk0ded/apprise` and every
 `@enk0ded/apprise-<platform>`) needs `ENK0DED/apprise` with the `CI.yml`
 workflow set as its trusted publisher on npmjs.com.
 
-CI runs `cargo test --workspace --exclude apprise-napi`, the core tests in
-the other three feature sets above and the lint steps (clippy also with
-`pgp,amqp`). It builds the CLI with desktop support on Windows and runs the
+CI runs `cargo test --locked --workspace --exclude apprise-napi`, the core tests in
+the other three feature sets above and the lint steps below. It builds
+the CLI with desktop support on Windows and runs the
 desktop tests there, builds and runs the Docker image, builds the bindings for
 every platform they ship for and tests them on Linux, macOS and Windows, and
 checks every npm package's contents before publishing.
@@ -106,10 +106,17 @@ fails when `apprise.1` or `apprise.1.html` no longer match their source.
 
 ## Linting & Formatting
 
+The workspace tracks stable Rust with Edition 2024 and shares its lint
+settings across all three crates. Rustfmt uses two spaces and a maximum
+width of 160 columns. CI treats Rust and documentation warnings as errors.
+
 ```bash
-cargo fmt --all                          # Format Rust code (rustfmt.toml: 2 spaces, width 160)
-cargo clippy --workspace --all-targets   # Lint Rust code, tests included
-cd crates/apprise-napi && bun lint       # Lint JS/TS
+cargo fmt --all -- --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo clippy --locked -p apprise-core --all-targets --no-default-features -- -D warnings
+RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --no-deps --all-features
+cd crates/apprise-napi && bun lint
 ```
 
 ---

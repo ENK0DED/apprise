@@ -36,8 +36,8 @@ impl Target {
   /// still different targets.
   fn key(&self) -> String {
     match self {
-      Self::Channel(name) => format!("#{}", name),
-      Self::ChannelId(id) => format!("+{}", id),
+      Self::Channel(name) => format!("#{name}"),
+      Self::ChannelId(id) => format!("+{id}"),
     }
   }
 }
@@ -165,14 +165,14 @@ impl Mattermost {
   /// `{schema}://{host}{port}{fullpath}` without a trailing slash.
   fn base_url(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     format!("{}://{}{}{}", schema, self.host, port, self.fullpath.trim_end_matches('/'))
   }
 
   /// Resolve a channel name to its ID through the team (bot mode). Results
   /// are kept in the persistent store.
   async fn channel_lookup(&self, client: &reqwest::Client, channel: &str) -> Option<String> {
-    let key = format!("c:{}", channel);
+    let key = format!("c:{channel}");
     if let Some(cached) = crate::storage::with_service_store(|s| s.get(&key)).flatten().and_then(|v| v.as_str().filter(|s| !s.is_empty()).map(str::to_string)) {
       return Some(cached);
     }
@@ -340,7 +340,7 @@ impl Notify for Mattermost {
 
     let mut has_error = false;
     for target in targets {
-      let key = target.map(Target::key).unwrap_or_default();
+      let key = target.map_or_default(Target::key);
       // Skip a target that already accepted this message
       if is_delivered(&key, false) {
         continue;
@@ -480,7 +480,7 @@ mod tests {
       "mmost://localhost:invalid-port/3ccdd113474722377935511fc85d3dd4",
       "mmost://localhost/token?mode=invalid",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -505,7 +505,7 @@ mod tests {
       "mmost://localhost/token?mode=w",
       "mmost://localhost/token?mode=b&to=channel-id-1",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -565,9 +565,9 @@ mod tests {
     let base = format!("mmost://127.0.0.1:{}/a/path/token", port(&server));
 
     // No user, no channel and no image: the app ID is the username
-    assert!(mm(&format!("{}?image=no", base)).send(&ctx("body")).await.unwrap());
+    assert!(mm(&format!("{base}?image=no")).send(&ctx("body")).await.unwrap());
     // An icon URL wins over the image
-    assert!(mm(&format!("{}?icon_url=http://x/icon.png", base)).send(&ctx("body")).await.unwrap());
+    assert!(mm(&format!("{base}?icon_url=http://x/icon.png")).send(&ctx("body")).await.unwrap());
 
     let posts = requests_to(&server, "POST", "/a/path/hooks/token").await;
     assert_eq!(json_body(&posts[0]), json!({"text": "body", "username": "Apprise"}));

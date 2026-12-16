@@ -1,7 +1,7 @@
 //! Local file configuration (upstream `apprise/config/file.py`).
 
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use regex_lite::Regex;
 
@@ -24,8 +24,8 @@ pub async fn read_file(path: &Path, encoding: &str) -> Result<(String, Option<Co
 
 /// Upstream `^.*\.ya?ml\s*$` on the file name.
 fn yaml_by_name(name: &str) -> bool {
-  static RE: OnceLock<Regex> = OnceLock::new();
-  RE.get_or_init(|| Regex::new(r"(?i)^.*\.ya?ml\s*$").unwrap()).is_match(name)
+  static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^.*\.ya?ml\s*$").unwrap());
+  RE.is_match(name)
 }
 
 /// Decode bytes with the `?encoding=` a source names. UTF-8 (the default),

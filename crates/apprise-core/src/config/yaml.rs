@@ -75,7 +75,7 @@ fn yaml_list(v: &Value) -> Vec<String> {
   fn walk(v: &Value, out: &mut Vec<String>) {
     match v {
       Value::String(s) => out.extend(parse_list(s)),
-      Value::Int(_) | Value::Float(_) => out.extend(yaml_text(v).as_deref().map(parse_list).unwrap_or_default()),
+      Value::Int(_) | Value::Float(_) => out.extend(yaml_text(v).as_deref().map_or_default(parse_list)),
       Value::Sequence(seq) => seq.iter().for_each(|e| walk(e, out)),
       _ => {}
     }
@@ -329,14 +329,14 @@ fn rewrite_raw(parsed: &mut ParsedUrl, part: bool, overridden: &dyn Fn(&str) -> 
   let authority = if part {
     let mut out = String::new();
     if parsed.user.is_some() || parsed.password.is_some() {
-      out.push_str(&parsed.user.as_deref().map(|u| quote(u, "")).unwrap_or_default());
+      out.push_str(&parsed.user.as_deref().map_or_default(|u| quote(u, "")));
       if let Some(password) = &parsed.password {
         out.push(':');
         out.push_str(&quote(password, ""));
       }
       out.push('@');
     }
-    out.push_str(&parsed.host.as_deref().map(|h| quote(h, ":[]")).unwrap_or_default());
+    out.push_str(&parsed.host.as_deref().map_or_default(|h| quote(h, ":[]")));
     if let Some(port) = parsed.port {
       out.push_str(&format!(":{port}"));
     }
@@ -374,7 +374,7 @@ pub fn parse_yaml(content: &str, opts: &LoadOptions) -> Result<ParseOutput, Conf
           parsed,
           placeholders: map.clone(),
           names,
-          location: format!("YAML entry #{}, item #{}", entry, item),
+          location: format!("YAML entry #{entry}, item #{item}"),
         })));
         continue;
       }
@@ -402,7 +402,7 @@ fn collect(content: &str, opts: &LoadOptions) -> Result<CollectOutput, ConfigErr
     Err(e) => {
       tracing::error!("Invalid Apprise YAML data specified.");
       tracing::debug!("YAML Exception: {}", e);
-      return Err(ConfigError::InvalidFormat(format!("invalid YAML: {}", e)));
+      return Err(ConfigError::InvalidFormat(format!("invalid YAML: {e}")));
     }
   };
 
@@ -421,9 +421,9 @@ fn collect(content: &str, opts: &LoadOptions) -> Result<CollectOutput, ConfigErr
     _ => false,
   };
   if !version_ok {
-    let shown = get("version").map(yaml_scalar).unwrap_or_default();
+    let shown = get("version").map_or_default(yaml_scalar);
     tracing::error!("Invalid Apprise YAML version specified {}.", shown);
-    return Err(ConfigError::InvalidFormat(format!("unsupported YAML version {}", shown)));
+    return Err(ConfigError::InvalidFormat(format!("unsupported YAML version {shown}")));
   }
 
   tracing::debug!("Apprise YAML template variables are {}.", if opts.allow_templates { "enabled" } else { "disabled" });
@@ -435,7 +435,7 @@ fn collect(content: &str, opts: &LoadOptions) -> Result<CollectOutput, ConfigErr
   {
     let schema = TemplateSchema::parse(entries).map_err(|e| {
       tracing::error!("Invalid Apprise YAML template section. {}", e);
-      ConfigError::InvalidFormat(format!("invalid template section: {}", e))
+      ConfigError::InvalidFormat(format!("invalid template section: {e}"))
     })?;
     if !schema.is_empty() {
       let map = PlaceholderMap::new(schema, content).map_err(|e| {
@@ -1102,9 +1102,9 @@ urls:
       "urls:\n  - json://localhost/?format=text:\n      format: markdown\n      tag: x\n",
     ] {
       let got = resolved(content);
-      assert_eq!(got.len(), 1, "{}", content);
-      assert_eq!(got[0].get("format"), Some("markdown"), "{}", content);
-      assert_eq!(got[0].tags(), vec!["x"], "{}", content);
+      assert_eq!(got.len(), 1, "{content}");
+      assert_eq!(got[0].get("format"), Some("markdown"), "{content}");
+      assert_eq!(got[0].tags(), vec!["x"], "{content}");
     }
     // A child setting beats a sibling, which beats the URL
     let got = resolved("urls:\n  - json://localhost/?retry=1&wait=1:\n      retry: 3\n    retry: 2\n    wait: 4\n");
@@ -1153,7 +1153,7 @@ urls:
       (list(&p.qsd_add), list(&p.qsd_colon), list(&p.qsd_del))
     };
     let none: Vec<String> = Vec::new();
-    let strs = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let strs = |v: &[&str]| v.iter().map(ToString::to_string).collect::<Vec<_>>();
     assert_eq!(args("urls:\n  - json://localhost/?+X-A=1&:keep=u&-drop=u:\n      +X-B: 2\n"), (strs(&["X-B=2"]), strs(&["keep=u"]), strs(&["drop=u"])));
     assert_eq!(args("urls:\n  - json://localhost/?+X-A=1:\n      - +X-C: c\n    +X-S: s\n"), (strs(&["X-C=c"]), none.clone(), none.clone()));
     assert_eq!(args("urls:\n  - json://localhost/?+X-A=1&:k=u:\n      - tag: t\n    +X-S: s\n"), (strs(&["X-S=s"]), strs(&["k=u"]), none.clone()));
@@ -1299,7 +1299,7 @@ urls:
       .filter(|r| r.url.path() != "/")
       .map(|r| {
         let key = ["x-gotify-key", "authorization"].iter().find_map(|h| r.headers.get(*h)).map(|v| v.to_str().unwrap().to_string());
-        let query = r.url.query().map(|q| format!("?{q}")).unwrap_or_default();
+        let query = r.url.query().map_or_default(|q| format!("?{q}"));
         format!("{} {}{} {}", r.method, r.url.path(), query, key.unwrap_or_default())
       })
       .collect();
@@ -1429,12 +1429,12 @@ urls:
   #[test]
   fn test_asset_time_zone() {
     use crate::utils::time::Timezone;
-    let zone = |content: &str| parse(&format!("asset:\n{}\nurls:\n  - json://localhost\n", content)).asset.unwrap().timezone;
+    let zone = |content: &str| parse(&format!("asset:\n{content}\nurls:\n  - json://localhost\n")).asset.unwrap().timezone;
     assert_eq!(zone("  tz: ' Z '"), Some(Timezone::utc()));
     assert_eq!(zone("  timezone: etc/utc"), Some(Timezone::utc()));
     // Invalid values are ignored: unknown names, paths, non-text
     for content in ["  tz: invalid", "  tz: /etc/passwd", "  tz: ../../etc/passwd", "  tz: 5", "  tz: [utc]"] {
-      assert_eq!(zone(content), None, "{}", content);
+      assert_eq!(zone(content), None, "{content}");
     }
     // `timezone` wins over `tz`, even when it is null
     assert_eq!(zone("  timezone: ~\n  tz: utc"), None);
@@ -1497,14 +1497,14 @@ urls:
     assert_eq!((got[0].user.as_deref(), got[0].password.as_deref()), (None, None));
     // Other values that are not text: the entry does not load
     for setting in ["user: yes", "password: on", "pass: true", "host: yes", "user: [a]", "host: {a: 1}"] {
-      assert!(resolved(&format!("urls:\n  - json://u@localhost/x:\n      {}\n  - json://localhost/y\n", setting)).len() == 1, "{}", setting);
+      assert!(resolved(&format!("urls:\n  - json://u@localhost/x:\n      {setting}\n  - json://localhost/y\n")).len() == 1, "{}", setting);
     }
     // port is int() of the value
     for (setting, port) in
       [("yes", Some(1)), ("no", None), ("0x1F", Some(31)), ("1:30", Some(90)), ("8080.9", Some(8080)), ("'8080'", Some(8080)), ("abc", None)]
     {
-      let got = resolved(&format!("urls:\n  - json://localhost:\n      port: {}\n", setting));
-      assert_eq!(got[0].port, port, "{}", setting);
+      let got = resolved(&format!("urls:\n  - json://localhost:\n      port: {setting}\n"));
+      assert_eq!(got[0].port, port, "{setting}");
     }
     // A number is kept as its text (upstream cannot load the entry)
     let got = resolved("urls:\n  - json://localhost:\n      user: 123\n      password: 4.5\n");

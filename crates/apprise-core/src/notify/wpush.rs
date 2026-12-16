@@ -182,7 +182,7 @@ impl Notify for WPush {
       if crate::delivery::is_delivered(key, false) {
         continue;
       }
-      let label = topic.map(|t| format!(" to topic {}", t)).unwrap_or_default();
+      let label = topic.map_or_default(|t| format!(" to topic {t}"));
       // serde_json keeps non-ASCII text (Chinese) as UTF-8, like ensure_ascii=False
       let body = serde_json::to_vec(&self.payload(ctx, topic))?;
       crate::notify::throttle().await;
@@ -270,21 +270,21 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
-      format!("wpush://{}", KEY),
-      format!("wpush://?apikey={}", KEY),
-      format!("wpush://{}?channel=feishu", KEY),
-      format!("wpush://{}?channel=feishu,dingtalk,qqbot", KEY),
-      format!("wpush://{}/topic1/topic2", KEY),
-      format!("wpush://{}?to=topic1,topic2", KEY),
-      format!("wpush://{}?topic_code=mytopic", KEY),
-      format!("wpush://{}?topic=mytopic", KEY),
-      format!("wpush://{}?channel=qqbot&group=123456", KEY),
-      format!("wpush://{}?channel=qqbot&option=123456", KEY),
-      format!("wpush://{}?url=https://example.com/", KEY),
-      format!("https://api.wpush.cn/api/v1/send?apikey={}", KEY),
-      format!("https://api.wpush.cn/api/v1/send?channel=mail&apikey={}", KEY),
+      format!("wpush://{KEY}"),
+      format!("wpush://?apikey={KEY}"),
+      format!("wpush://{KEY}?channel=feishu"),
+      format!("wpush://{KEY}?channel=feishu,dingtalk,qqbot"),
+      format!("wpush://{KEY}/topic1/topic2"),
+      format!("wpush://{KEY}?to=topic1,topic2"),
+      format!("wpush://{KEY}?topic_code=mytopic"),
+      format!("wpush://{KEY}?topic=mytopic"),
+      format!("wpush://{KEY}?channel=qqbot&group=123456"),
+      format!("wpush://{KEY}?channel=qqbot&option=123456"),
+      format!("wpush://{KEY}?url=https://example.com/"),
+      format!("https://api.wpush.cn/api/v1/send?apikey={KEY}"),
+      format!("https://api.wpush.cn/api/v1/send?channel=mail&apikey={KEY}"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -293,23 +293,23 @@ mod tests {
     for url in [
       "wpush://".to_string(),
       "wpush://short".to_string(),
-      format!("wpush://{}a", KEY),
+      format!("wpush://{KEY}a"),
       format!("wpush://WPUSH{}", "-".repeat(27)),
-      format!("wpush://{}?channel=nope", KEY),
-      format!("wpush://{}?channel=feishu,nope", KEY),
-      format!("wpush://{}?group=123456&topic_code=mytopic", KEY),
-      format!("wpush://{}/topic?option=123456", KEY),
+      format!("wpush://{KEY}?channel=nope"),
+      format!("wpush://{KEY}?channel=feishu,nope"),
+      format!("wpush://{KEY}?group=123456&topic_code=mytopic"),
+      format!("wpush://{KEY}/topic?option=123456"),
       "https://api.wpush.cn/api/v1/send?channel=mail".to_string(),
-      format!("https://other.example.com/api/v1/send?apikey={}", KEY),
+      format!("https://other.example.com/api/v1/send?apikey={KEY}"),
       "https://api.wpush.cn/api/v1/send".to_string(),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_parse_fields() {
-    let obj = parse(&format!("wpush://{}", KEY)).unwrap();
+    let obj = parse(&format!("wpush://{KEY}")).unwrap();
     assert_eq!(obj.apikey, KEY);
     assert_eq!(obj.channels, vec![DEFAULT_CHANNEL]);
     assert!(obj.topics.is_empty());
@@ -317,24 +317,24 @@ mod tests {
     assert!(obj.click_url.is_none());
 
     // Channels ignore case and duplicates and are stored sorted
-    assert_eq!(parse(&format!("wpush://{}?channel=Feishu,dingtalk,feishu", KEY)).unwrap().channels, vec!["dingtalk", "feishu"]);
-    assert_eq!(parse(&format!("wpush://{}?channel=QQBOT,app,APP,feishu", KEY)).unwrap().channels, vec!["app", "feishu", "qqbot"]);
+    assert_eq!(parse(&format!("wpush://{KEY}?channel=Feishu,dingtalk,feishu")).unwrap().channels, vec!["dingtalk", "feishu"]);
+    assert_eq!(parse(&format!("wpush://{KEY}?channel=QQBOT,app,APP,feishu")).unwrap().channels, vec!["app", "feishu", "qqbot"]);
 
     // Topics from every source, sorted and de-duplicated
-    let obj = parse(&format!("wpush://{}/zeta/alpha/?to=beta,alpha&topic_code=gamma&topic=delta", KEY)).unwrap();
+    let obj = parse(&format!("wpush://{KEY}/zeta/alpha/?to=beta,alpha&topic_code=gamma&topic=delta")).unwrap();
     assert_eq!(obj.topics, vec!["alpha", "beta", "delta", "gamma", "zeta"]);
 
     // ?group= wins over ?option=; a blank group is ignored
-    assert_eq!(parse(&format!("wpush://{}?group=group1&option=other", KEY)).unwrap().group.as_deref(), Some("group1"));
-    assert_eq!(parse(&format!("wpush://{}?option=ops", KEY)).unwrap().group.as_deref(), Some("ops"));
-    assert!(parse(&format!("wpush://{}/topic?group=%20", KEY)).unwrap().group.is_none());
+    assert_eq!(parse(&format!("wpush://{KEY}?group=group1&option=other")).unwrap().group.as_deref(), Some("group1"));
+    assert_eq!(parse(&format!("wpush://{KEY}?option=ops")).unwrap().group.as_deref(), Some("ops"));
+    assert!(parse(&format!("wpush://{KEY}/topic?group=%20")).unwrap().group.is_none());
 
     // ?apikey= wins over the host
     let other = "WPUSHabcdefghijklmnopqrstuvwxyz0";
-    assert_eq!(parse(&format!("wpush://{}?apikey={}", KEY, other)).unwrap().apikey, other);
+    assert_eq!(parse(&format!("wpush://{KEY}?apikey={other}")).unwrap().apikey, other);
 
     // Native URLs keep their other arguments
-    let obj = parse(&format!("https://api.wpush.cn/api/v1/send?apikey={}&channel=mail", KEY)).unwrap();
+    let obj = parse(&format!("https://api.wpush.cn/api/v1/send?apikey={KEY}&channel=mail")).unwrap();
     assert_eq!(obj.apikey, KEY);
     assert_eq!(obj.channels, vec!["mail"]);
   }
@@ -367,7 +367,7 @@ mod tests {
 
   #[test]
   fn test_service_attributes() {
-    let svc = from_url(&format!("wpush://{}", KEY)).unwrap();
+    let svc = from_url(&format!("wpush://{KEY}")).unwrap();
     assert_eq!(svc.body_maxlen(), 10000);
     assert_eq!(svc.title_maxlen(), 255);
     assert!(!svc.attachment_support());
@@ -386,7 +386,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("wpush://{}", KEY)).unwrap();
+    let svc = from_url(&format!("wpush://{KEY}")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("Title", "Body"))).await.unwrap());
     let requests = received(&server).await;
     assert_eq!(bodies(&requests)[0], json!({ "apikey": KEY, "title": "Title", "content": "Body", "channel": "wechat" }));
@@ -395,7 +395,7 @@ mod tests {
 
   #[tokio::test]
   async fn test_send_unicode_body_is_utf8() {
-    let (ok, requests) = send_with(&format!("wpush://{}", KEY), &ctx("你好", "中文 🦄"), 200, GOOD_RESPONSE).await;
+    let (ok, requests) = send_with(&format!("wpush://{KEY}"), &ctx("你好", "中文 🦄"), 200, GOOD_RESPONSE).await;
     assert!(ok);
     // Non-ASCII text is sent as UTF-8, not \u escapes
     assert!(String::from_utf8(requests[0].body.clone()).unwrap().contains("你好"));
@@ -404,14 +404,14 @@ mod tests {
 
   #[tokio::test]
   async fn test_send_title_falls_back_to_body() {
-    let (_, requests) = send_with(&format!("wpush://{}", KEY), &ctx("", "Body only"), 200, GOOD_RESPONSE).await;
+    let (_, requests) = send_with(&format!("wpush://{KEY}"), &ctx("", "Body only"), 200, GOOD_RESPONSE).await;
     assert_eq!(bodies(&requests)[0]["title"], "Body only");
   }
 
   #[tokio::test]
   async fn test_send_channels_group_and_url() {
     // Matches pycapture for the same URL
-    let url = format!("wpush://{}?channel=QQBOT,app,APP,feishu&group=group1&option=other&url=https://example.com", KEY);
+    let url = format!("wpush://{KEY}?channel=QQBOT,app,APP,feishu&group=group1&option=other&url=https://example.com");
     let (ok, requests) = send_with(&url, &ctx("Title", "Body"), 200, GOOD_RESPONSE).await;
     assert!(ok);
     assert_eq!(
@@ -422,7 +422,7 @@ mod tests {
 
   #[tokio::test]
   async fn test_send_multiple_topics() {
-    let (ok, requests) = send_with(&format!("wpush://{}/zeta/alpha/?to=beta,alpha", KEY), &ctx("", "B"), 200, GOOD_RESPONSE).await;
+    let (ok, requests) = send_with(&format!("wpush://{KEY}/zeta/alpha/?to=beta,alpha"), &ctx("", "B"), 200, GOOD_RESPONSE).await;
     assert!(ok);
     let payloads = bodies(&requests);
     let topics: Vec<&str> = payloads.iter().map(|p| p["topic_code"].as_str().unwrap()).collect();
@@ -436,7 +436,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_instance_options() {
     for channel in ["feishu", "dingtalk", "webhook", "wechat_work"] {
-      let (ok, requests) = send_with(&format!("wpush://{}?channel={}&option=ops", KEY, channel), &ctx("t", "b"), 200, GOOD_RESPONSE).await;
+      let (ok, requests) = send_with(&format!("wpush://{KEY}?channel={channel}&option=ops"), &ctx("t", "b"), 200, GOOD_RESPONSE).await;
       assert!(ok);
       let payload = &bodies(&requests)[0];
       assert_eq!(payload["option"], "ops");
@@ -446,7 +446,7 @@ mod tests {
 
   #[tokio::test]
   async fn test_send_rejections() {
-    let url = format!("wpush://{}", KEY);
+    let url = format!("wpush://{KEY}");
     for (status, response) in [
       (200u16, BAD_RESPONSE),
       (200, "not-json"),
@@ -461,7 +461,7 @@ mod tests {
       (201, GOOD_RESPONSE),
     ] {
       let (ok, _) = send_with(&url, &ctx("t", "b"), status, response).await;
-      assert!(!ok, "{} {}", status, response);
+      assert!(!ok, "{status} {response}");
     }
     let svc = from_url(&url).unwrap();
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx("t", "b"))).await.unwrap());
@@ -480,10 +480,10 @@ mod tests {
         .mount(&server)
         .await;
 
-      let svc = from_url(&format!("wpush://{}", KEY)).unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {}", status);
+      let svc = from_url(&format!("wpush://{KEY}")).unwrap();
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {status}");
       // The credentials never reach the redirect target
-      assert!(received(&target).await.is_empty(), "status {}", status);
+      assert!(received(&target).await.is_empty(), "status {status}");
     }
   }
 
@@ -497,7 +497,7 @@ mod tests {
       .mount(&server)
       .await;
     Mock::given(method("POST")).and(path("/api/v1/send")).respond_with(ResponseTemplate::new(200).set_body_string(GOOD_RESPONSE)).mount(&server).await;
-    let svc = from_url(&format!("wpush://{}/one/two", KEY)).unwrap();
+    let svc = from_url(&format!("wpush://{KEY}/one/two")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap());
     // The second topic is still tried
     assert_eq!(received(&server).await.len(), 2);
@@ -517,7 +517,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path("/api/v1/send")).respond_with(ResponseTemplate::new(200).set_body_string(GOOD_RESPONSE)).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("wpush://{}/one/two?retry=1&wait=0", KEY)));
+    assert!(a.add(&format!("wpush://{KEY}/one/two?retry=1&wait=0")));
     assert!(crate::notify::with_test_base(server.uri(), a.notify(&ctx("t", "b"))).await.is_success());
     let sent: Vec<Value> = crate::notify::custom_json::requests_to(&server, "POST", "/api/v1/send")
       .await

@@ -119,7 +119,7 @@ impl SmtpConnection {
     let addr = super::tests::smtp_target(addr.0, addr.1);
     let tcp = match tokio::time::timeout(config.timeout, TcpStream::connect(addr)).await {
       Ok(Ok(tcp)) => tcp,
-      Ok(Err(e)) => return err(format!("connect failed: {}", e)),
+      Ok(Err(e)) => return err(format!("connect failed: {e}")),
       Err(_) => return err("connect timed out"),
     };
     let mut conn = Self {
@@ -149,7 +149,7 @@ impl SmtpConnection {
     let (code, msg) = self.reply().await?;
     if code != 220 {
       self.close();
-      return err(format!("connect error {}: {}", code, msg));
+      return err(format!("connect error {code}: {msg}"));
     }
     if config.mode == SecureMode::StartTls {
       tracing::debug!("Securing connection with STARTTLS...");
@@ -159,7 +159,7 @@ impl SmtpConnection {
       }
       let (code, msg) = self.command("STARTTLS").await?;
       if code != 220 {
-        return err(format!("STARTTLS refused {}: {}", code, msg));
+        return err(format!("STARTTLS refused {code}: {msg}"));
       }
       self.upgrade(&config.tls).await?;
       // RFC 3207: forget what the server said before the TLS negotiation
@@ -185,13 +185,13 @@ impl SmtpConnection {
       return err("connection is not plaintext");
     };
     let host = self.host.trim_matches(|c| c == '[' || c == ']');
-    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| SmtpError(format!("invalid server name: {}", e)))?;
+    let name = rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| SmtpError(format!("invalid server name: {e}")))?;
     match tokio::time::timeout(self.timeout, tls.connect(name, tcp)).await {
       Ok(Ok(stream)) => {
         self.stream = Stream::Tls(Box::new(stream));
         Ok(())
       }
-      Ok(Err(e)) => err(format!("TLS handshake failed: {}", e)),
+      Ok(Err(e)) => err(format!("TLS handshake failed: {e}")),
       Err(_) => err("TLS handshake timed out"),
     }
   }
@@ -224,18 +224,18 @@ impl SmtpConnection {
       // The size counts the CRLF message before dot-stuffing, as smtplib does
       options = format!(" size={}", crlf_len(message));
     }
-    let (code, resp) = self.command(&format!("mail from:<{}>{}", from, options)).await?;
+    let (code, resp) = self.command(&format!("mail from:<{from}>{options}")).await?;
     if code != 250 {
       if code == 421 {
         self.close();
       } else {
         self.rset().await;
       }
-      return err(format!("sender refused {}: {}", code, resp));
+      return err(format!("sender refused {code}: {resp}"));
     }
     let mut refused = Vec::new();
     for rcpt in to {
-      let (code, resp) = self.command(&format!("rcpt to:<{}>", rcpt)).await?;
+      let (code, resp) = self.command(&format!("rcpt to:<{rcpt}>")).await?;
       if code != 250 && code != 251 {
         refused.push((rcpt.clone(), code, resp));
       }
@@ -254,7 +254,7 @@ impl SmtpConnection {
     }
     let (code, resp) = self.command("data").await?;
     if code != 354 {
-      return err(format!("data refused {}: {}", code, resp));
+      return err(format!("data refused {code}: {resp}"));
     }
     self.write(&data).await?;
     let (code, resp) = self.reply().await?;
@@ -264,7 +264,7 @@ impl SmtpConnection {
       } else {
         self.rset().await;
       }
-      return err(format!("data error {}: {}", code, resp));
+      return err(format!("data error {code}: {resp}"));
     }
     Ok(refused)
   }
@@ -295,7 +295,7 @@ impl SmtpConnection {
     if !(200..=299).contains(&code) {
       let (code, msg) = self.command(&format!("helo {}", self.local_hostname)).await?;
       if !(200..=299).contains(&code) {
-        return err(format!("helo error {}: {}", code, msg));
+        return err(format!("helo error {code}: {msg}"));
       }
     }
     self.greeted = true;
@@ -351,7 +351,7 @@ impl SmtpConnection {
     for method in methods {
       match self.auth(method, user, password).await? {
         (235 | 503, _) => return Ok(()),
-        (code, _) => last = SmtpError(format!("authentication failed with {} ({})", method, code)),
+        (code, _) => last = SmtpError(format!("authentication failed with {method} ({code})")),
       }
     }
     Err(last)
@@ -362,7 +362,7 @@ impl SmtpConnection {
     let (mut code, mut resp) = match method {
       // CRAM-MD5 has no initial response
       "CRAM-MD5" => self.command("AUTH CRAM-MD5").await?,
-      "PLAIN" => self.command(&format!("AUTH PLAIN {}", b64(format!("\0{}\0{}", user, password).as_bytes()))).await?,
+      "PLAIN" => self.command(&format!("AUTH PLAIN {}", b64(format!("\0{user}\0{password}").as_bytes()))).await?,
       _ => self.command(&format!("AUTH LOGIN {}", b64(user.as_bytes()))).await?,
     };
     let mut challenges = usize::from(method != "CRAM-MD5");
@@ -375,7 +375,7 @@ impl SmtpConnection {
           mac.update(&challenge);
           format!("{} {}", user, hex::encode(mac.finalize().into_bytes()))
         }
-        "PLAIN" => format!("\0{}\0{}", user, password),
+        "PLAIN" => format!("\0{user}\0{password}"),
         _ if challenges < 2 => user.to_string(),
         _ => password.to_string(),
       };
@@ -389,7 +389,7 @@ impl SmtpConnection {
 
   /// Send one command line and read the reply.
   async fn command(&mut self, line: &str) -> Result<(i32, String), SmtpError> {
-    self.write(format!("{}\r\n", line).as_bytes()).await?;
+    self.write(format!("{line}\r\n").as_bytes()).await?;
     self.reply().await
   }
 
@@ -415,7 +415,7 @@ impl SmtpConnection {
       Ok(Ok(())) => Ok(()),
       Ok(Err(e)) => {
         self.close();
-        err(format!("write failed: {}", e))
+        err(format!("write failed: {e}"))
       }
       Err(_) => {
         self.close();
@@ -614,12 +614,12 @@ mod tests {
       let (port, mut sent) = endless_reply(greeting, line).await;
       let start = std::time::Instant::now();
       let result = open(port, mode).await;
-      assert_eq!(result.err().map(|e| e.0).as_deref(), Some(expected), "{:?}", greeting);
+      assert_eq!(result.err().map(|e| e.0).as_deref(), Some(expected), "{greeting:?}");
       assert!(start.elapsed() < Duration::from_secs(4), "{:?}", start.elapsed());
       if !greeting.is_empty() {
         // What the socket buffers took on top of the limit
         let sent = sent.recv().await.unwrap();
-        assert!(sent < 256 * MAX_REPLY_LEN, "the server sent {} bytes", sent);
+        assert!(sent < 256 * MAX_REPLY_LEN, "the server sent {sent} bytes");
       }
     }
   }

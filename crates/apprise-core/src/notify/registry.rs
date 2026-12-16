@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 
 use super::{ConfiguredService, Notify, ServiceOptions};
 use crate::utils::cwe312::cwe312_url;
@@ -9,8 +9,8 @@ pub type FactoryFn = fn(&ParsedUrl) -> Option<Box<dyn Notify>>;
 
 /// Global schema → factory mapping
 pub fn registry() -> &'static HashMap<String, FactoryFn> {
-  static REGISTRY: OnceLock<HashMap<String, FactoryFn>> = OnceLock::new();
-  REGISTRY.get_or_init(build_registry)
+  static REGISTRY: LazyLock<HashMap<String, FactoryFn>> = LazyLock::new(build_registry);
+  &REGISTRY
 }
 
 /// All service details, ordered alphabetically by service name
@@ -468,22 +468,22 @@ pub fn is_supported_schema(schema: &str) -> bool {
 
 /// The friendly service name for a schema, or the schema itself.
 pub fn service_name(schema: &str) -> String {
-  static NAMES: OnceLock<HashMap<&'static str, &'static str>> = OnceLock::new();
-  let names = NAMES.get_or_init(|| all_service_details().into_iter().flat_map(|d| d.protocols.into_iter().map(move |p| (p, d.service_name))).collect());
-  names.get(schema).map(|s| s.to_string()).unwrap_or_else(|| format!("{}://", schema))
+  static NAMES: LazyLock<HashMap<&'static str, &'static str>> =
+    LazyLock::new(|| all_service_details().into_iter().flat_map(|d| d.protocols.into_iter().map(move |p| (p, d.service_name))).collect());
+  NAMES.get(schema).map(ToString::to_string).unwrap_or_else(|| format!("{schema}://"))
 }
 
 /// Upstream `GET_SCHEMA_RE` (`\s*(?P<schema>[a-z0-9]{1,32})://.*$`):
 /// the lowercase schema of something that looks like a URL.
 pub fn url_schema(url: &str) -> Option<String> {
   let t = url.trim_start();
-  let len = t.bytes().take_while(|b| b.is_ascii_alphanumeric()).count();
+  let len = t.bytes().take_while(u8::is_ascii_alphanumeric).count();
   if !(1..=32).contains(&len) || !t[len..].starts_with("://") {
     return None;
   }
   // `.` does not cross a newline; `$` may sit before a final one.
   let rest = &t[len + 3..];
-  let rest = rest.strip_suffix('\n').unwrap_or(rest);
+  let rest = rest.trim_suffix('\n');
   if rest.contains('\n') {
     return None;
   }
@@ -595,16 +595,11 @@ pub static NATIVE_URLS: &[NativeUrl] = &[
 /// The `parse_native_url()` conversions. Each returns the plugin URL that
 /// upstream builds before calling the plugin's own `parse_url()`.
 mod native {
-  use std::sync::OnceLock;
+  use std::sync::LazyLock;
 
   use regex_lite::{Captures, Regex};
 
   use crate::utils::parse::{parse_qsd, quote, unquote};
-
-  /// Compile a pattern once.
-  fn re(cell: &'static OnceLock<Regex>, pattern: &str) -> &'static Regex {
-    cell.get_or_init(|| Regex::new(pattern).expect("valid native URL pattern"))
-  }
 
   /// A capture group's text, or "" when it did not take part.
   fn group<'a>(c: &'a Captures<'_>, name: &str) -> &'a str {
@@ -613,13 +608,13 @@ mod native {
 
   /// Append `key=value` to a `?...` params string (or start one).
   fn with_param(params: &str, kv: &str) -> String {
-    if params.is_empty() { format!("?{}", kv) } else { format!("{}&{}", params, kv) }
+    if params.is_empty() { format!("?{kv}") } else { format!("{params}&{kv}") }
   }
 
   macro_rules! pattern {
     ($p:expr) => {{
-      static RE: OnceLock<Regex> = OnceLock::new();
-      re(&RE, $p)
+      static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new($p).expect("valid native URL pattern"));
+      &*RE
     }};
   }
 
@@ -650,7 +645,7 @@ mod native {
     )
     .captures(url)?;
     let schema = if c.name("secure").is_some() { "lametrics" } else { "lametric" };
-    let app_ver = c.name("app_ver").map(|m| format!("/{}", m.as_str())).unwrap_or_default();
+    let app_ver = c.name("app_ver").map_or_default(|m| format!("/{}", m.as_str()));
     Some(format!("{}://{}{}/{}", schema, group(&c, "app_id"), app_ver, group(&c, "params")))
   }
 
@@ -680,7 +675,7 @@ mod native {
 
   pub fn notica(url: &str) -> Option<String> {
     let c = pattern!(r"(?i)^https?://notica\.us/?\??(?P<token>[^&]+)([&\s]*(?P<params>.+))?$").captures(url)?;
-    let params = c.name("params").map(|m| format!("?{}", m.as_str())).unwrap_or_default();
+    let params = c.name("params").map_or_default(|m| format!("?{}", m.as_str()));
     Some(format!("notica://{}/{}", group(&c, "token"), params))
   }
 
@@ -763,7 +758,7 @@ mod native {
 
   pub fn ifttt(url: &str) -> Option<String> {
     let c = pattern!(r"(?i)^https?://maker\.ifttt\.com/use/(?P<webhook_id>[A-Z0-9_-]+)((?P<events>(/[A-Z0-9_-]+)+))?/?(?P<params>\?.+)?$").captures(url)?;
-    let events = c.name("events").map(|m| format!("@{}", m.as_str())).unwrap_or_default();
+    let events = c.name("events").map_or_default(|m| format!("@{}", m.as_str()));
     Some(format!("ifttt://{}{}{}", group(&c, "webhook_id"), events, group(&c, "params")))
   }
 
@@ -778,7 +773,7 @@ mod native {
     )
     .captures(url)?;
     let schema = if group(&c, "secure").is_empty() { "apprise" } else { "apprises" };
-    let port = c.name("port").map(|m| format!(":{}", m.as_str())).unwrap_or_default();
+    let port = c.name("port").map_or_default(|m| format!(":{}", m.as_str()));
     let mut params = group(&c, "params").to_string();
     // Native URLs default to the v1 API unless ?version= says otherwise.
     let has_version = parse_qsd(params.trim_start_matches('?'), false).qsd.iter().any(|(k, v)| k.eq_ignore_ascii_case("version") && !v.is_empty());
@@ -790,7 +785,7 @@ mod native {
 
   pub fn wecombot(url: &str) -> Option<String> {
     let c = pattern!(r"(?i)^https?://qyapi\.weixin\.qq\.com/cgi-bin/webhook/send/?\?key=(?P<key>[A-Z0-9_-]+)/?&?(?P<params>.+)?$").captures(url)?;
-    let params = c.name("params").map(|m| format!("?{}", m.as_str())).unwrap_or_default();
+    let params = c.name("params").map_or_default(|m| format!("?{}", m.as_str()));
     Some(format!("wecombot://{}{}", group(&c, "key"), params))
   }
 
@@ -823,7 +818,7 @@ mod native {
 
   pub fn kook(url: &str) -> Option<String> {
     let c = pattern!(r"(?i)^https?://www\.kookapp\.cn/api/v3/incoming/(?P<key>[A-Za-z0-9_=+-]+)/?(?P<params>\?.+)?$").captures(url)?;
-    let extra = c.name("params").map(|m| format!("&{}", m.as_str().trim_start_matches('?'))).unwrap_or_default();
+    let extra = c.name("params").map_or_default(|m| format!("&{}", m.as_str().trim_start_matches('?')));
     Some(format!("kook://{}/?mode=webhook{}", group(&c, "key"), extra))
   }
 
@@ -856,7 +851,7 @@ mod native {
     };
     let prefix = if group(&c, "path").eq_ignore_ascii_case("bots") { "@" } else { "#" };
     let target = quote(&format!("{}{}", prefix, group(&c, "name")), "@");
-    let company = c.name("company").map(|m| format!("&company={}", m.as_str())).unwrap_or_default();
+    let company = c.name("company").map_or_default(|m| format!("&company={}", m.as_str()));
     Some(format!("cliq://{}/{}?region={}{}", group(&c, "token"), target, region, company))
   }
 
@@ -1014,7 +1009,7 @@ mod tests {
   #[test]
   fn test_native_url_conversions_match_upstream() {
     for (url, expected) in NATIVE_VECTORS {
-      assert_eq!(convert(url).as_deref(), *expected, "native conversion of {}", url);
+      assert_eq!(convert(url).as_deref(), *expected, "native conversion of {url}");
     }
   }
 

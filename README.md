@@ -24,7 +24,7 @@ System Administrators and DevOps who wish to send a notification now no longer n
 
 [![CI](https://github.com/ENK0DED/apprise/actions/workflows/CI.yml/badge.svg)](https://github.com/ENK0DED/apprise/actions/workflows/CI.yml)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/rust-1.96%2B-orange.svg)](https://www.rust-lang.org/)
+[![Rust](https://img.shields.io/badge/rust-1.100.1%2B-orange.svg)](https://www.rust-lang.org/)
 [![Upstream](https://img.shields.io/badge/upstream-Apprise%202.1.0-informational.svg)](https://github.com/caronc/apprise)
 
 Visit upstream's [Official Documentation](https://appriseit.com/getting-started/) site for more information on Apprise. Its service pages describe the URLs this port accepts as well.
@@ -289,19 +289,19 @@ CI publishes only the Node.js package. There are no prebuilt `apprise` binaries 
 
 ## Command Line Tool (Cargo)
 
-You need Rust 1.96 or newer (install it with [rustup](https://rustup.rs/)). From a clone of this repository:
+You need Rust 1.100.1 or newer (install it with [rustup](https://rustup.rs/)). From a clone of this repository:
 ```bash
 git clone https://github.com/ENK0DED/apprise.git
 cd apprise
 
 # Build the apprise binary and install it into ~/.cargo/bin
-cargo install --path crates/apprise-cli
+cargo install --locked --path crates/apprise-cli
 
 # The same with optional features added (see Cargo Features below)
-cargo install --path crates/apprise-cli --features pgp,desktop
+cargo install --locked --path crates/apprise-cli --features pgp,desktop
 ```
 
-To build without installing, run `cargo build --release -p apprise-cli`; the binary is `target/release/apprise`. The release profile optimises for size, and TLS comes from rustls, so the binary needs no OpenSSL or Python.
+To build without installing, run `cargo build --locked --release -p apprise-cli`; the binary is `target/release/apprise`. The release profile optimises for size, and TLS comes from rustls, so the binary needs no OpenSSL or Python.
 
 ## Docker
 
@@ -363,7 +363,7 @@ A program that uses the library picks its features in its own `Cargo.toml`:
 apprise-core = { git = "https://github.com/ENK0DED/apprise", default-features = false, features = ["email", "yaml"] }
 ```
 
-To build a smaller CLI, turn the defaults off and pick what you need, for example `cargo install --path crates/apprise-cli --no-default-features --features email,yaml`.
+To build a smaller CLI, turn the defaults off and pick what you need, for example `cargo install --locked --path crates/apprise-cli --no-default-features --features email,yaml`.
 
 # Command Line Usage
 

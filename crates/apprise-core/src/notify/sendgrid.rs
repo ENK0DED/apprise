@@ -39,7 +39,7 @@ impl SendGrid {
     }
     // A YAML `from_email:` replaces the sender the URL gives (upstream
     // passes it to the constructor)
-    let from = url.kwarg("from_email").map_or_else(|| format!("{}@{}", password, host), str::to_string);
+    let from = url.kwarg("from_email").map_or_else(|| format!("{password}@{host}"), str::to_string);
     let Some(from_email) = is_email(&from).map(|e| e.full_email) else {
       tracing::warn!("Invalid ~From~ email specified: {}", from);
       return None;
@@ -223,7 +223,7 @@ mod tests {
   use wiremock::{Mock, MockServer, ResponseTemplate};
 
   fn parse(url: &str) -> SendGrid {
-    SendGrid::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    SendGrid::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   async fn mock(status: u16) -> MockServer {
@@ -254,7 +254,7 @@ mod tests {
       "sendgrid://abcd:user@example.com/newuser@example.com?template=8b799edf-6f98-4d3a-9be7-2862fb4e5752&+sub=value&+sub2=value2",
       "sendgrid://abcd:user@example.ca/newuser@example.ca",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -270,7 +270,7 @@ mod tests {
       // The host must be a valid hostname
       "sendgrid://abcd:user@-invalid-.com",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -377,7 +377,7 @@ mod tests {
     for status in [500u16, 999, 429] {
       let server = mock(status).await;
       let svc = from_url("sendgrid://abcd:user@example.ca/newuser@example.ca").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {status}");
     }
     let server = mock(200).await;
     let svc = from_url("sendgrid://abcd:user@example.com/bademailaddress").unwrap();

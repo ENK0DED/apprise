@@ -103,10 +103,10 @@ mod tests {
       format!("pushme://?push_key={}&status=no", "p".repeat(6)),
     ];
     for url in &valid {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     for url in ["pushme://", "pushme://:@/"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     let obj = PushMe::from_url(&ParsedUrl::parse("pushme://host?push_key=pk&status=no").unwrap()).unwrap();
     assert_eq!((obj.token.as_str(), obj.status), ("pk", false));

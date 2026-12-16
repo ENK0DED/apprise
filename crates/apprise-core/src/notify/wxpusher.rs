@@ -129,7 +129,7 @@ impl Notify for WxPusher {
       .await?;
     let status = resp.status();
     let body = resp.text().await.unwrap_or_default();
-    let code = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v.get("code").and_then(|c| c.as_i64()));
+    let code = serde_json::from_str::<serde_json::Value>(&body).ok().and_then(|v| v.get("code").and_then(serde_json::Value::as_i64));
     if status == reqwest::StatusCode::OK && code == Some(1000) {
       tracing::info!("Sent WxPusher notification to {} targets.", self.users.len() + self.topics.len());
       Ok(true)
@@ -167,7 +167,7 @@ mod tests {
       format!("wxpusher://AT_appid/{}/{}/", "2".repeat(11), "3".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -175,7 +175,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["wxpusher://", "wxpusher://:@/", "wxpusher://invalid", "wxpusher://AT_", "wxpusher://123?token=AT_a%20b"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

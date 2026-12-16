@@ -47,7 +47,7 @@ impl Msg91 {
       }
     }
 
-    let short_url = url.get("short_url").filter(|v| !v.trim().is_empty()).map(parse_bool).unwrap_or(false);
+    let short_url = url.get("short_url").filter(|v| !v.trim().is_empty()).is_some_and(parse_bool);
 
     let template_mapping: Vec<(String, String)> = url.qsd_colon.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
 
@@ -152,7 +152,7 @@ impl Notify for Msg91 {
         tracing::warn!(
           "Failed to send MSG91 notification to {}: {}error={}.",
           self.targets.join(","),
-          status.canonical_reason().map(|r| format!("{}, ", r)).unwrap_or_default(),
+          status.canonical_reason().map_or_default(|r| format!("{r}, ")),
           status.as_u16()
         );
         tracing::debug!("Response Details: {}", resp.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
@@ -193,7 +193,7 @@ mod tests {
       format!("msg91://{}@a_b", "t".repeat(20)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -211,7 +211,7 @@ mod tests {
       format!("msg91://{}@{}/15551232000?short_url=yes", tmpl, key),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -219,12 +219,12 @@ mod tests {
   fn test_from_url_fields() {
     let tmpl = "t".repeat(20);
     let key = "a".repeat(23);
-    let m = msg91(&format!("msg91://{}@{}/15551232000/abcd/+1%20(555)%20123-3456?short_url=yes&to=15551232001", tmpl, key));
+    let m = msg91(&format!("msg91://{tmpl}@{key}/15551232000/abcd/+1%20(555)%20123-3456?short_url=yes&to=15551232001"));
     assert_eq!(m.authkey, key);
     assert_eq!(m.template, tmpl);
     assert_eq!(m.targets, vec!["15551232000", "15551233456", "15551232001"]);
     assert!(m.short_url);
-    assert!(!msg91(&format!("msg91://{}@{}/15551232000", tmpl, key)).short_url);
+    assert!(!msg91(&format!("msg91://{tmpl}@{key}/15551232000")).short_url);
   }
 
   #[test]

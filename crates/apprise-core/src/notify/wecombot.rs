@@ -112,7 +112,7 @@ mod tests {
       "http://QYAPI.weixin.qq.com/cgi-bin/webhook/send?KEY=ab_c",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -126,7 +126,7 @@ mod tests {
       "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

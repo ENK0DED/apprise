@@ -52,7 +52,7 @@ impl Syslog {
       facility,
       // An unrecognised value reads as false, as upstream `parse_bool()` does
       log_pid: url.get("logpid").map(parse_bool).unwrap_or(true),
-      log_perror: url.get("logperror").map(parse_bool).unwrap_or(false),
+      log_perror: url.get("logperror").is_some_and(parse_bool),
       connect_timeout: timeouts.connect_timeout().unwrap_or(Duration::from_secs(4)),
       write_timeout: timeouts.read_timeout().unwrap_or(Duration::from_secs(4)),
       tags: url.tags(),
@@ -73,7 +73,7 @@ impl Syslog {
   /// The tag the C library puts after the timestamp: `Apprise[PID]` with
   /// `LOG_PID`, otherwise just the identity.
   fn tag(&self, app_id: &str, pid: u32) -> String {
-    if self.log_pid { format!("{}[{}]", app_id, pid) } else { app_id.to_string() }
+    if self.log_pid { format!("{app_id}[{pid}]") } else { app_id.to_string() }
   }
 
   /// The record the C library writes to the log socket:
@@ -100,7 +100,7 @@ fn message(ctx: &NotifyContext) -> String {
 async fn write_record(path: &str, record: &[u8], connect_timeout: Duration, write_timeout: Duration) -> std::io::Result<()> {
   use tokio::io::AsyncWriteExt;
   use tokio::time::timeout;
-  let timed_out = |what: &str| std::io::Error::new(std::io::ErrorKind::TimedOut, format!("timed out {}", what));
+  let timed_out = |what: &str| std::io::Error::new(std::io::ErrorKind::TimedOut, format!("timed out {what}"));
   let socket = tokio::net::UnixDatagram::unbound()?;
   match socket.connect(path) {
     Ok(()) => timeout(write_timeout, socket.send(record)).await.map_err(|_| timed_out("writing to the log socket"))?.map(|_| ()),
@@ -213,14 +213,14 @@ mod tests {
       "syslog://local5",
       "syslog://user/",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["syslog://_/?facility=invalid", "syslog://localhost", "syslog://_", "syslog://kern:garbage"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -297,8 +297,8 @@ mod tests {
     let svc = from_url("syslog://").unwrap();
     assert!(crate::notify::with_test_base(path.to_str().unwrap(), svc.send(&ctx("", "Body", NotifyType::Info))).await.unwrap());
     let record = String::from_utf8(server.await.unwrap()).unwrap();
-    assert!(record.starts_with("<14>"), "{:?}", record);
-    assert!(record.ends_with(&format!(" Apprise[{}]: Body\0", std::process::id())), "{:?}", record);
+    assert!(record.starts_with("<14>"), "{record:?}");
+    assert!(record.ends_with(&format!(" Apprise[{}]: Body\0", std::process::id())), "{record:?}");
   }
 
   /// Send to a logger that is stuck at `path` on a runtime of its own,
@@ -385,7 +385,7 @@ mod tests {
     let svc = from_url("syslog://").unwrap();
     assert!(crate::notify::with_test_base(path.to_str().unwrap(), svc.send(&ctx("", "Body", NotifyType::Info))).await.unwrap());
     let record = String::from_utf8(logger.join().unwrap()).unwrap();
-    assert!(record.ends_with(": Body\0"), "{:?}", record);
+    assert!(record.ends_with(": Body\0"), "{record:?}");
     drop(pending);
   }
 

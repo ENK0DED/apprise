@@ -212,7 +212,7 @@ mod tests {
       format!("ilert://{KEY}?action=ack&dedup=disk-full&priority=high&route=ops&click=https://example.com&image=no&+env=prod"),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -220,7 +220,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = ["ilert://".to_string(), "ilert://invalid!key".to_string(), format!("ilert://{KEY}?action=invalid"), format!("ilert://{KEY}?priority=urgent")];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

@@ -56,7 +56,7 @@ impl Timezone {
 
   /// The zone's offset from UTC at `unix_secs`.
   pub fn offset_at(&self, unix_secs: i64) -> FixedOffset {
-    let secs = self.rules.as_ref().and_then(|tz| tz.find_local_time_type(unix_secs).ok()).map_or(0, |t| t.ut_offset());
+    let secs = self.rules.as_ref().and_then(|tz| tz.find_local_time_type(unix_secs).ok()).map_or(0, tz::LocalTimeType::ut_offset);
     FixedOffset::east_opt(secs).unwrap_or_else(|| chrono::Utc.fix())
   }
 
@@ -202,7 +202,7 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<String>) {
   let Ok(entries) = std::fs::read_dir(dir) else { return };
   for entry in entries.flatten() {
     let Some(file_name) = entry.file_name().to_str().map(str::to_string) else { continue };
-    let name = if prefix.is_empty() { file_name.clone() } else { format!("{}/{}", prefix, file_name) };
+    let name = if prefix.is_empty() { file_name.clone() } else { format!("{prefix}/{file_name}") };
     match entry.file_type() {
       Ok(t) if t.is_dir() => {
         if depth < 3 && !(depth == 0 && matches!(file_name.as_str(), "posix" | "right")) {
@@ -259,7 +259,7 @@ pub(crate) mod testing {
     block(&mut out);
     header(&mut out);
     block(&mut out);
-    out.extend_from_slice(format!("\n{}\n", tz_string).as_bytes());
+    out.extend_from_slice(format!("\n{tz_string}\n").as_bytes());
     out
   }
 
@@ -316,7 +316,7 @@ mod tests {
   fn test_utc_variants() {
     let (_dir, db) = database();
     for name in ["UTC", "utc", " utc ", "Z", "z", "GMT", "gmt", "Etc/UTC", "etc/utc", "Etc/GMT", "GMT0", "UTC0"] {
-      assert_eq!(lookup(&db, name), Some(Timezone::utc()), "{}", name);
+      assert_eq!(lookup(&db, name), Some(Timezone::utc()), "{name}");
     }
     // No database needed
     assert_eq!(lookup(&Source::None, "UTC"), Some(Timezone::utc()));
@@ -357,7 +357,7 @@ mod tests {
   fn test_unknown_names() {
     let (_dir, db) = database();
     for name in ["", "  ", "invalid", "+05:00", "-08:00", "UTC+5", "EST5EDT", "zone.tab", "Antarctica/Broken", "Broken"] {
-      assert_eq!(name_of(&db, name), None, "{}", name);
+      assert_eq!(name_of(&db, name), None, "{name}");
     }
     assert_eq!(name_of(&Source::None, "America/Toronto"), None);
   }
@@ -379,7 +379,7 @@ mod tests {
       "/etc/shadow",
       "../../etc/passwd",
     ] {
-      assert_eq!(name_of(&db, name), None, "{}", name);
+      assert_eq!(name_of(&db, name), None, "{name}");
     }
     assert!(is_zone_identifier("Etc/GMT+5"));
     assert!(is_zone_identifier("America/Port-au-Prince"));

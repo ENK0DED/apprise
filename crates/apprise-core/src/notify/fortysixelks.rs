@@ -164,7 +164,7 @@ mod tests {
       "https://user1:pass@api.46elks.com/a1/other?to=15551234511",
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -183,7 +183,7 @@ mod tests {
       "https://user1:pass@API.46elks.com/A1/SMS/?to=15551234511",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -259,7 +259,7 @@ mod tests {
     for to in ["15551234567", "%2B46701234534"] {
       Mock::given(method("POST"))
         .and(path("/a1/sms"))
-        .and(body_string(format!("to={}&message=body", to)))
+        .and(body_string(format!("to={to}&message=body")))
         .respond_with(ResponseTemplate::new(200))
         .expect(1)
         .mount(&server)

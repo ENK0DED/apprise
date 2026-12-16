@@ -40,14 +40,7 @@ impl ClickSend {
       }
     }
 
-    Some(Self {
-      user,
-      password,
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
-      targets,
-      verify_certificate: url.verify_certificate(),
-      tags: url.tags(),
-    })
+    Some(Self { user, password, batch: url.get("batch").is_some_and(parse_bool), targets, verify_certificate: url.verify_certificate(), tags: url.tags() })
   }
 
   pub fn static_details() -> ServiceDetails {
@@ -159,7 +152,7 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["clicksend://", "clicksend://:@/", "clicksend://user@15551234567", "clicksend://user@15551234567?key="] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -175,7 +168,7 @@ mod tests {
       format!("clicksend://{}?user=user&pass=abc123", "3".repeat(14)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 

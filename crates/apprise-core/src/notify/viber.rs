@@ -168,7 +168,7 @@ mod tests {
       "viber://token/t10",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -176,7 +176,7 @@ mod tests {
   fn test_invalid_urls() {
     let urls = vec!["viber://", "viber:///", "viber://%20/target"];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

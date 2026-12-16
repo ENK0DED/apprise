@@ -41,9 +41,9 @@ impl Flock {
     let mut has_error = false;
     for target in parse_list(&raw_targets.join(" ")) {
       if let Some(id) = match_target(&target, &["@", "u:"], true) {
-        targets.push(format!("u:{}", id));
+        targets.push(format!("u:{id}"));
       } else if let Some(id) = match_target(&target, &["#", "g:"], false) {
-        targets.push(format!("g:{}", id));
+        targets.push(format!("g:{id}"));
       } else {
         has_error = true;
         tracing::warn!("Ignoring invalid Flock target ({}) specified.", target);
@@ -119,7 +119,7 @@ impl Notify for Flock {
     let title = escape_html(&ctx.title);
     // An HTML body is already FlockML-ready; anything else is escaped
     let body = if ctx.body_format == NotifyFormat::Html { ctx.body.clone() } else { escape_html(&ctx.body) };
-    let flockml = format!("<flockml>{}{}</flockml>", if title.is_empty() { String::new() } else { format!("<b>{}</b><br/>", title) }, body);
+    let flockml = format!("<flockml>{}{}</flockml>", if title.is_empty() { String::new() } else { format!("<b>{title}</b><br/>") }, body);
 
     let profile_image = if self.include_image { ctx.image_url(NotifyImageSize::Xy72).map(Value::String).unwrap_or(Value::Null) } else { Value::Null };
     let payload = json!({
@@ -211,7 +211,7 @@ mod tests {
       format!("flock://{}/", t),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -227,7 +227,7 @@ mod tests {
       "flock://bad_token".to_string(),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     // Native URL with a token of the wrong length
     assert!(from_url("https://api.flock.com/hooks/sendMessage/abc/").is_none());

@@ -107,8 +107,8 @@ impl Trigv {
     match &self.host {
       Some(host) => {
         let schema = if self.secure { "https" } else { "http" };
-        let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
-        format!("{}://{}{}/api/v1/events", schema, host, port)
+        let port = self.port.map_or_default(|p| format!(":{p}"));
+        format!("{schema}://{host}{port}/api/v1/events")
       }
       None => format!("{}/api/v1/events", service_base("https://api.trigv.com")),
     }
@@ -290,20 +290,20 @@ mod tests {
   #[test]
   fn test_valid_urls() {
     for url in [
-      format!("trigvs://{}", KEY),
-      format!("trigv://{}", KEY),
-      format!("trigvs://{}/general", KEY),
-      format!("trigvs://{}/deploys", KEY),
-      format!("trigv://{}@trigv-platform.test/general", KEY),
-      format!("trigv://{}@trigv-platform.test:8080/general", KEY),
-      format!("trigvs://{}/alerts/ops", KEY),
-      format!("trigvs://{}/?to=alerts,ops", KEY),
-      format!("trigvs://{}/?url=https://example.com", KEY),
-      format!("trigvs://{}/?urgency=time_sensitive", KEY),
-      format!("trigvs://{}/?urgency=TIME_SENSITIVE&priority=invalid", KEY),
+      format!("trigvs://{KEY}"),
+      format!("trigv://{KEY}"),
+      format!("trigvs://{KEY}/general"),
+      format!("trigvs://{KEY}/deploys"),
+      format!("trigv://{KEY}@trigv-platform.test/general"),
+      format!("trigv://{KEY}@trigv-platform.test:8080/general"),
+      format!("trigvs://{KEY}/alerts/ops"),
+      format!("trigvs://{KEY}/?to=alerts,ops"),
+      format!("trigvs://{KEY}/?url=https://example.com"),
+      format!("trigvs://{KEY}/?urgency=time_sensitive"),
+      format!("trigvs://{KEY}/?urgency=TIME_SENSITIVE&priority=invalid"),
       format!("trigvs://{}/{}", KEY, "a".repeat(120)),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -313,41 +313,40 @@ mod tests {
       "trigvs://".to_string(),
       "trigv://".to_string(),
       "trigvs://not-a-valid-key".to_string(),
-      format!("trigvs://{}x", KEY),
-      format!("trigvs://{}/bad.channel/", KEY),
-      format!("trigvs://{}/-leading", KEY),
+      format!("trigvs://{KEY}x"),
+      format!("trigvs://{KEY}/bad.channel/"),
+      format!("trigvs://{KEY}/-leading"),
       format!("trigvs://{}/{}", KEY, "a".repeat(121)),
-      format!("trigvs://{}/?urgency=critical", KEY),
+      format!("trigvs://{KEY}/?urgency=critical"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_parse_fields() {
-    let obj = parse(&format!("trigvs://{}/alerts", KEY)).unwrap();
+    let obj = parse(&format!("trigvs://{KEY}/alerts")).unwrap();
     assert_eq!(obj.channels, vec!["alerts"]);
     assert!(obj.host.is_none());
     assert!(obj.secure);
 
     // Targets are de-duplicated and sorted, as upstream parse_list() does
-    let obj = parse(&format!("trigvs://{}/alerts/?to=ops,escalation,alerts", KEY)).unwrap();
+    let obj = parse(&format!("trigvs://{KEY}/alerts/?to=ops,escalation,alerts")).unwrap();
     assert_eq!(obj.channels, vec!["alerts", "escalation", "ops"]);
 
     // No channel falls back to the default one
-    assert_eq!(parse(&format!("trigvs://{}", KEY)).unwrap().channels, vec![DEFAULT_CHANNEL]);
+    assert_eq!(parse(&format!("trigvs://{KEY}")).unwrap().channels, vec![DEFAULT_CHANNEL]);
 
-    let obj = parse(&format!("trigvs://{}@trigv-platform.test:8443/general", KEY)).unwrap();
+    let obj = parse(&format!("trigvs://{KEY}@trigv-platform.test:8443/general")).unwrap();
     assert_eq!(obj.api_key, KEY);
     assert_eq!(obj.host.as_deref(), Some("trigv-platform.test"));
     assert_eq!(obj.port, Some(8443));
     assert_eq!(obj.notify_url(), "https://trigv-platform.test:8443/api/v1/events");
-    let obj = parse(&format!("trigv://{}@trigv-platform.test/general", KEY)).unwrap();
+    let obj = parse(&format!("trigv://{KEY}@trigv-platform.test/general")).unwrap();
     assert_eq!(obj.notify_url(), "http://trigv-platform.test/api/v1/events");
 
     let obj = parse(&format!(
-      "trigvs://{}/deploys?url=https://example.com/run/1&image_url=https://example.com/image.png&urgency=time_sensitive&event_type=deploy.completed&priority=2",
-      KEY
+      "trigvs://{KEY}/deploys?url=https://example.com/run/1&image_url=https://example.com/image.png&urgency=time_sensitive&event_type=deploy.completed&priority=2"
     ))
     .unwrap();
     assert_eq!(obj.supplemental_url.as_deref(), Some("https://example.com/run/1"));
@@ -355,12 +354,12 @@ mod tests {
     assert_eq!(obj.urgency, "time_sensitive");
     assert_eq!(obj.event_type.as_deref(), Some("deploy.completed"));
     assert_eq!(obj.priority, Some(2));
-    assert_eq!(parse(&format!("trigvs://{}?priority=invalid", KEY)).unwrap().priority, None);
+    assert_eq!(parse(&format!("trigvs://{KEY}?priority=invalid")).unwrap().priority, None);
   }
 
   #[test]
   fn test_service_attributes() {
-    let svc = from_url(&format!("trigvs://{}", KEY)).unwrap();
+    let svc = from_url(&format!("trigvs://{KEY}")).unwrap();
     assert_eq!(svc.body_maxlen(), 1000);
     assert_eq!(svc.title_maxlen(), 255);
     assert!(!svc.attachment_support());
@@ -375,13 +374,13 @@ mod tests {
       .and(header("User-Agent", APP_ID))
       .and(header("Accept", "application/json"))
       .and(header("Content-Type", "application/json"))
-      .and(header("Authorization", format!("Bearer {}", KEY).as_str()))
+      .and(header("Authorization", format!("Bearer {KEY}").as_str()))
       .respond_with(ResponseTemplate::new(202).set_body_string(r#"{"event":{"public_id":"evt_test","status":"queued"}}"#))
       .expect(1)
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("trigvs://{}/alerts", KEY)).unwrap();
+    let svc = from_url(&format!("trigvs://{KEY}/alerts")).unwrap();
     let ctx = NotifyContext { title: "Cron".into(), body: "Backup failed".into(), notify_type: NotifyType::Failure, ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     let payloads = bodies(&received(&server).await);
@@ -394,7 +393,7 @@ mod tests {
   #[tokio::test]
   async fn test_send_multiple_channels_with_extras() {
     // Matches pycapture for the same URL: one request per sorted channel
-    let url = format!("trigvs://{}/zeta/alpha?to=beta,alpha&url=https://x.io&image_url=https://i.io/a.png&event_type=deploy&priority=1", KEY);
+    let url = format!("trigvs://{KEY}/zeta/alpha?to=beta,alpha&url=https://x.io&image_url=https://i.io/a.png&event_type=deploy&priority=1");
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     let (ok, requests) = send_ok(&url, &ctx).await;
     assert!(ok);
@@ -420,7 +419,7 @@ mod tests {
   async fn test_send_title_fallbacks() {
     // No title: the app description stands in, and fills an empty body too
     let ctx = NotifyContext::default();
-    let (_, requests) = send_ok(&format!("trigvs://{}", KEY), &ctx).await;
+    let (_, requests) = send_ok(&format!("trigvs://{KEY}"), &ctx).await;
     let payload = &bodies(&requests)[0];
     assert_eq!(payload["title"], "Apprise Notifications");
     assert_eq!(payload["description"], "Apprise Notifications");
@@ -429,7 +428,7 @@ mod tests {
 
     // A title with no body omits the description
     let ctx = NotifyContext { title: "Title".into(), ..Default::default() };
-    let (_, requests) = send_ok(&format!("trigvs://{}?priority=invalid", KEY), &ctx).await;
+    let (_, requests) = send_ok(&format!("trigvs://{KEY}?priority=invalid"), &ctx).await;
     let payload = &bodies(&requests)[0];
     assert!(payload.get("description").is_none());
     assert_eq!(payload["level"], "info");
@@ -437,7 +436,7 @@ mod tests {
 
     // Title and body are capped to the payload limits
     let ctx = NotifyContext { title: "t".repeat(300), body: "b".repeat(1200), ..Default::default() };
-    let (_, requests) = send_ok(&format!("trigvs://{}", KEY), &ctx).await;
+    let (_, requests) = send_ok(&format!("trigvs://{KEY}"), &ctx).await;
     let payload = &bodies(&requests)[0];
     assert_eq!(payload["title"].as_str().unwrap().len(), 255);
     assert_eq!(payload["description"].as_str().unwrap().len(), 1000);
@@ -447,12 +446,12 @@ mod tests {
   async fn test_send_urgency() {
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), notify_type: NotifyType::Warning, ..Default::default() };
     for (query, expected) in [("", "standard"), ("?priority=0", "standard"), ("?priority=1", "time_sensitive"), ("?urgency=time_sensitive", "time_sensitive")] {
-      let (_, requests) = send_ok(&format!("trigvs://{}{}", KEY, query), &ctx).await;
-      assert_eq!(bodies(&requests)[0]["delivery_urgency"], expected, "{}", query);
+      let (_, requests) = send_ok(&format!("trigvs://{KEY}{query}"), &ctx).await;
+      assert_eq!(bodies(&requests)[0]["delivery_urgency"], expected, "{query}");
     }
     for (notify_type, level) in [(NotifyType::Success, "success"), (NotifyType::Warning, "warning")] {
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), notify_type, ..Default::default() };
-      let (_, requests) = send_ok(&format!("trigvs://{}", KEY), &ctx).await;
+      let (_, requests) = send_ok(&format!("trigvs://{KEY}"), &ctx).await;
       assert_eq!(bodies(&requests)[0]["level"], level);
     }
   }
@@ -472,7 +471,7 @@ mod tests {
     let server = MockServer::start().await;
     Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).mount(&server).await;
     Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
-    let svc = from_url(&format!("trigvs://{}/alerts/ops", KEY)).unwrap();
+    let svc = from_url(&format!("trigvs://{KEY}/alerts/ops")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     // Every channel is still tried
@@ -484,11 +483,11 @@ mod tests {
     for status in [401u16, 422, 999, 204] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("trigvs://{}", KEY)).unwrap();
+      let svc = from_url(&format!("trigvs://{KEY}")).unwrap();
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
     }
-    let svc = from_url(&format!("trigvs://{}/a/b", KEY)).unwrap();
+    let svc = from_url(&format!("trigvs://{KEY}/a/b")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx)).await.unwrap());
   }
@@ -507,7 +506,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("trigvs://{}/alerts/ops?retry=1&wait=0", KEY)));
+    assert!(a.add(&format!("trigvs://{KEY}/alerts/ops?retry=1&wait=0")));
     assert!(
       crate::notify::with_test_base(server.uri(), a.notify(&NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() })).await.is_success()
     );

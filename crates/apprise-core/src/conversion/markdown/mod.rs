@@ -382,7 +382,7 @@ fn replace_escape_placeholders(text: &str, f: impl Fn(char) -> String) -> String
   while let Some(p) = rest.find(STX) {
     out.push_str(&rest[..p]);
     let after = &rest[p + 1..];
-    let digits = after.bytes().take_while(|b| b.is_ascii_digit()).count();
+    let digits = after.bytes().take_while(u8::is_ascii_digit).count();
     if digits > 0 && after[digits..].starts_with(ETX) {
       let n: u32 = after[..digits].parse().unwrap_or(0xFFFD);
       out.push_str(&f(char::from_u32(n).unwrap_or('\u{fffd}')));
@@ -507,7 +507,7 @@ fn raw_html_postprocess(text: &str, stash: &[String]) -> String {
 
 fn parse_html_placeholder(s: &str) -> Option<(usize, usize)> {
   let rest = s.strip_prefix(HTML_PLACEHOLDER_PREFIX)?;
-  let digits = rest.bytes().take_while(|b| b.is_ascii_digit()).count();
+  let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
   if digits == 0 || !rest[digits..].starts_with(ETX) {
     return None;
   }
@@ -529,7 +529,7 @@ fn substitute_html(text: &str, stash: &[String]) -> String {
       match stash.get(key) {
         None => out.push_str(&rest[..whole]),
         Some(html) if html_is_block_level(html) => out.push_str(&substitute_html(html, stash)),
-        Some(html) => out.push_str(&substitute_html(&format!("<p>{}</p>", html), stash)),
+        Some(html) => out.push_str(&substitute_html(&format!("<p>{html}</p>"), stash)),
       }
       i += whole;
       continue;
@@ -554,7 +554,7 @@ fn html_is_block_level(html: &str) -> bool {
   let Some(rest) = html.strip_prefix('<') else {
     return false;
   };
-  let rest = rest.strip_prefix('/').unwrap_or(rest);
+  let rest = rest.trim_prefix('/');
   let name: String = rest.chars().take_while(|&c| c != ' ' && c != '>').collect();
   if name.is_empty() {
     return false;

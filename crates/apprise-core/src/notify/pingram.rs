@@ -217,7 +217,7 @@ impl Pingram {
     };
 
     let mut forced: Vec<String> = Vec::new();
-    for channel in url.get("channels").filter(|c| !c.is_empty()).map(|c| parse_list([c], true, true)).unwrap_or_default() {
+    for channel in url.get("channels").filter(|c| !c.is_empty()).map_or_default(|c| parse_list([c], true, true)) {
       let channel = channel.to_lowercase();
       if !CHANNELS.contains(&channel.as_str()) {
         tracing::warn!("The Pingram forced channel specified ({}) is invalid.", channel);
@@ -233,7 +233,7 @@ impl Pingram {
 
     let collect = |key: &str, kind: &str| {
       let mut list: Vec<String> = Vec::new();
-      for recipient in url.get(key).filter(|v| !v.is_empty()).map(parse_emails).unwrap_or_default() {
+      for recipient in url.get(key).filter(|v| !v.is_empty()).map_or_default(parse_emails) {
         match is_email(&recipient) {
           Some(e) if !list.contains(&e.full_email) => list.push(e.full_email),
           Some(_) => {}
@@ -450,7 +450,7 @@ mod tests {
   const GOOD: &str = r#"{"trackingId": "abc123"}"#;
 
   fn parse(url: &str) -> Pingram {
-    Pingram::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Pingram::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   fn ctx(title: &str, body: &str) -> NotifyContext {
@@ -494,7 +494,7 @@ mod tests {
       "napi://pingram_sk_abc/+15551234567",
       "notificationapi://pingram_sk_abc/+15551234567",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -530,7 +530,7 @@ mod tests {
       "pingram://pingram_sk_abc/+15551234567?mode=t",
       "pingram://pingram_sk_abc/+15551234567?region=EU&channels=SMS",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -853,7 +853,7 @@ mod tests {
     for (status, body) in [(500, GOOD), (999, GOOD), (200, "{"), (200, "")] {
       let server = mock(status, body).await;
       let svc = from_url("pingram://pingram_sk_abc123/id/user@example.ca").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {} body {:?}", status, body);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", "b"))).await.unwrap(), "status {status} body {body:?}");
     }
 
     let svc = from_url("pingram://pingram_sk_abc123/id/user@example.ca").unwrap();

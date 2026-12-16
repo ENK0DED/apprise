@@ -26,7 +26,7 @@ pub async fn read_source(source: &str, max_size: usize, asset: &AppriseAsset) ->
     };
     return Some((attachment.data, None));
   }
-  let path = PathBuf::from(source.strip_prefix("file://").unwrap_or(source));
+  let path = PathBuf::from(source.trim_prefix("file://"));
   let size = tokio::fs::metadata(&path).await.ok()?.len();
   if size > max_size as u64 {
     tracing::warn!("File exceeds the {} byte limit", max_size);
@@ -42,7 +42,7 @@ pub fn pem_blocks(data: &str) -> Vec<(String, Vec<u8>)> {
   let mut blocks = Vec::new();
   let mut current: Option<(String, String)> = None;
   for line in data.lines().map(str::trim) {
-    if let Some(label) = line.strip_prefix("-----BEGIN ").and_then(|l| l.strip_suffix("-----")) {
+    if let Some(label) = line.strip_circumfix("-----BEGIN ", "-----") {
       current = Some((label.to_string(), String::new()));
     } else if line.starts_with("-----END ") {
       if let Some((label, body)) = current.take()
@@ -81,7 +81,7 @@ mod tests {
     let p = path.to_string_lossy().into_owned();
     let asset = AppriseAsset::default();
     assert_eq!(read_source(&p, 5, &asset).await.unwrap(), (b"12345".to_vec(), Some(path.clone())));
-    assert_eq!(read_source(&format!("file://{}", p), 5, &asset).await.unwrap().0, b"12345");
+    assert_eq!(read_source(&format!("file://{p}"), 5, &asset).await.unwrap().0, b"12345");
     assert!(read_source(&p, 4, &asset).await.is_none());
     assert!(read_source("/invalid/path", 5, &asset).await.is_none());
   }

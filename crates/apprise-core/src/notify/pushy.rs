@@ -35,7 +35,7 @@ impl Pushy {
     }
     let (mut topics, mut devices) = (Vec::new(), Vec::new());
     for target in parse_list(&entries) {
-      if let Some(topic) = Some(target.strip_prefix('#').unwrap_or(&target)).filter(|t| is_name(t)) {
+      if let Some(topic) = Some(target.trim_prefix('#')).filter(|t| is_name(t)) {
         topics.push(topic.to_string());
       } else if let Some(device) = target.strip_prefix('@').filter(|d| is_name(d)) {
         devices.push(device.to_string());
@@ -107,7 +107,7 @@ impl Notify for Pushy {
     let targets = self.topics.iter().map(|t| ("topic", t)).chain(self.devices.iter().map(|d| ("device", d)));
     for (kind, target) in targets {
       // A retry skips targets that already accepted the message
-      let key = format!("{}:{}", kind, target);
+      let key = format!("{kind}:{target}");
       if crate::delivery::is_delivered(&key, false) {
         continue;
       }
@@ -182,10 +182,10 @@ mod tests {
       "pushy://apikey/device/?badge=-12",
       "pushy://?key=apikey&to=device",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
     for url in ["pushy://", "pushy://:@/"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
     let obj = Pushy::from_url(&ParsedUrl::parse("pushy://apikey/@dev1/%23t2/t1/bad-one?badge=3").unwrap()).unwrap();
     assert_eq!(obj.topics, vec!["t2", "t1"]);

@@ -1,8 +1,8 @@
 //! Better Stack, either raising incidents for whoever is on call or adding
 //! entries to a log source:
 //!
-//!   betterstack://{api_token}[/{email}][/{team}/{team2}...]
-//!   betterstack://{source_token}@{ingesting_host}[:{port}]
+//! - `betterstack://{api_token}[/{email}][/{team}/{team2}...]`
+//! - `betterstack://{source_token}@{ingesting_host}[:{port}]`
 //!
 //! See <https://betterstack.com/docs/uptime/api/create-a-new-incident/> and
 //! <https://betterstack.com/docs/logs/ingesting-data/http/logs/>.
@@ -232,7 +232,7 @@ impl Notify for BetterStack {
     let accepted = [200, 201, 202, 204];
 
     if let Mode::Logs { host, port } = &self.mode {
-      let url = service_base(&format!("https://{}{}", host, port.map(|p| format!(":{}", p)).unwrap_or_default()));
+      let url = service_base(&format!("https://{}{}", host, port.map_or_default(|p| format!(":{p}"))));
       let request = self.post(&client, &url, &Self::logs_payload(ctx));
       return incident::exchange(request, "Better Stack logs", &accepted, HTTP_ERRORS).await?.into_result();
     }
@@ -245,7 +245,7 @@ impl Notify for BetterStack {
     for team in teams {
       // Skip a team that already has this incident so a retry does not
       // raise it twice
-      let key = team.map(String::as_str).unwrap_or_default();
+      let key = team.map_or_default(String::as_str);
       if crate::delivery::is_delivered(key, false) {
         continue;
       }
@@ -292,7 +292,7 @@ mod tests {
       "betterstack://in.logs.betterstack.com:8443?token=token",
     ];
     for url in urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -306,7 +306,7 @@ mod tests {
       "betterstack://token/?team_wait=abc",
     ];
     for url in urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

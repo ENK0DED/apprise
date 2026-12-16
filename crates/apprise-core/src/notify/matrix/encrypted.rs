@@ -128,7 +128,7 @@ impl Run<'_> {
     if !(reply.ok && reply.body.is_object()) {
       return None;
     }
-    let members: Vec<String> = reply.body.get("joined").and_then(Value::as_object).map(|j| j.keys().cloned().collect()).unwrap_or_default();
+    let members: Vec<String> = reply.body.get("joined").and_then(Value::as_object).map_or_default(|j| j.keys().cloned().collect());
     if members.is_empty() {
       return Some(BTreeMap::new());
     }
@@ -278,7 +278,7 @@ impl Run<'_> {
     json!({
       "algorithm": MEGOLM_ALGORITHM,
       "ciphertext": ciphertext,
-      "sender_key": self.s.account.as_ref().map(OlmAccount::identity_key).unwrap_or_default(),
+      "sender_key": self.s.account.as_ref().map_or_default(OlmAccount::identity_key),
       "session_id": session.session_id(),
       "device_id": self.s.device_id.clone().unwrap_or_default(),
     })

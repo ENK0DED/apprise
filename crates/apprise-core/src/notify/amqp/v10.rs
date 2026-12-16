@@ -61,7 +61,7 @@ impl Publisher {
     let mut connection = timeout(self.connect_timeout(), open)
       .await
       .map_err(|_| amqp_error("timed out logging into the broker"))?
-      .map_err(|e| amqp_error(format!("could not open the connection: {}", e)))?;
+      .map_err(|e| amqp_error(format!("could not open the connection: {e}")))?;
 
     // Every wait from here on is for a reply to something we sent
     let session = match timeout(self.read_timeout(), Session::begin(&mut connection)).await {
@@ -69,7 +69,7 @@ impl Publisher {
       result => {
         let _ = timeout(self.read_timeout(), connection.close()).await;
         return Err(match result {
-          Ok(Err(e)) => amqp_error(format!("could not begin a session: {}", e)),
+          Ok(Err(e)) => amqp_error(format!("could not begin a session: {e}")),
           _ => amqp_error("timed out beginning a session"),
         });
       }
@@ -87,7 +87,7 @@ impl Publisher {
     let mut sender = timeout(wait, Sender::attach(session, name, target))
       .await
       .map_err(|_| amqp_error("timed out opening a link"))?
-      .map_err(|e| amqp_error(format!("the address was refused: {}", e)))?;
+      .map_err(|e| amqp_error(format!("the address was refused: {e}")))?;
 
     // Send our message and wait for the broker to accept it
     let outcome = timeout(wait, sender.send(build_message(message))).await;
@@ -98,8 +98,8 @@ impl Publisher {
 
     match outcome {
       Ok(Ok(Outcome::Accepted(_))) => Ok(()),
-      Ok(Ok(other)) => Err(amqp_error(format!("the broker did not accept the message: {:?}", other))),
-      Ok(Err(e)) => Err(amqp_error(format!("the message was refused: {}", e))),
+      Ok(Ok(other)) => Err(amqp_error(format!("the broker did not accept the message: {other:?}"))),
+      Ok(Err(e)) => Err(amqp_error(format!("the message was refused: {e}"))),
       Err(_) => Err(amqp_error("timed out waiting for the broker to accept the message")),
     }
   }
@@ -189,7 +189,7 @@ mod tests {
     fn on_init(&mut self, init: SaslInit) -> SaslServerFrame {
       let mut seen = self.0.lock().unwrap();
       seen.mechanism = init.mechanism.0.clone();
-      seen.response = init.initial_response.map(|r| r.into_vec()).unwrap_or_default();
+      seen.response = init.initial_response.map_or_default(|response| response.into_vec());
       seen.hostname = init.hostname.clone();
       SaslServerFrame::Outcome(SaslOutcome { code: SaslCode::Ok, additional_data: None })
     }
@@ -287,7 +287,7 @@ mod tests {
   #[tokio::test]
   async fn test_send() {
     let (port, seen) = broker("", "").await;
-    let svc = from_url(&format!("amqp://user:pass@127.0.0.1:{}/plain?ver=1&to=/queues/a&priority=5&ttl=100&+source=nas&vhost=vhost:home", port)).unwrap();
+    let svc = from_url(&format!("amqp://user:pass@127.0.0.1:{port}/plain?ver=1&to=/queues/a&priority=5&ttl=100&+source=nas&vhost=vhost:home")).unwrap();
     assert!(svc.send(&ctx("Title\r\nBody")).await.unwrap());
 
     let seen = seen.lock().unwrap();
@@ -310,14 +310,14 @@ mod tests {
     assert_eq!(message.application_properties.as_ref().unwrap().get("source"), Some(&SimpleValue::String("nas".into())));
     match &message.body {
       Body::Data(batch) => assert_eq!(batch.iter().map(|d| d.0.to_vec()).collect::<Vec<_>>(), vec![b"Title\r\nBody".to_vec()]),
-      other => panic!("unexpected body {:?}", other),
+      other => panic!("unexpected body {other:?}"),
     }
   }
 
   #[tokio::test]
   async fn test_send_anonymous() {
     let (port, seen) = broker("", "").await;
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/?version=1.0&to=/queues/alerts&persistent=no", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/?version=1.0&to=/queues/alerts&persistent=no")).unwrap();
     assert!(svc.send(&ctx("Body")).await.unwrap());
 
     let seen = seen.lock().unwrap();
@@ -329,7 +329,7 @@ mod tests {
   #[tokio::test]
   async fn test_refusals() {
     let (port, seen) = broker("rejected", "missing").await;
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/good/missing/rejected?ver=1", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/good/missing/rejected?ver=1")).unwrap();
     // The other targets are still tried
     assert!(!svc.send(&ctx("Body")).await.unwrap());
     let addresses: Vec<String> = seen.lock().unwrap().deliveries.iter().map(|(a, _)| a.clone()).collect();
@@ -347,7 +347,7 @@ mod tests {
         held.push(stream);
       }
     });
-    let svc = from_url(&format!("amqp://127.0.0.1:{}/q?ver=1&cto=0.2&rto=0.2", port)).unwrap();
+    let svc = from_url(&format!("amqp://127.0.0.1:{port}/q?ver=1&cto=0.2&rto=0.2")).unwrap();
     let started = std::time::Instant::now();
     assert!(svc.send(&ctx("Body")).await.is_err());
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -385,9 +385,9 @@ mod tests {
     });
 
     // The self-signed certificate is refused unless verify=no
-    let svc = from_url(&format!("amqps://localhost:{}/q?ver=1", port)).unwrap();
+    let svc = from_url(&format!("amqps://localhost:{port}/q?ver=1")).unwrap();
     assert!(svc.send(&ctx("Body")).await.is_err());
-    let svc = from_url(&format!("amqps://localhost:{}/q?ver=1&verify=no", port)).unwrap();
+    let svc = from_url(&format!("amqps://localhost:{port}/q?ver=1&verify=no")).unwrap();
     assert!(svc.send(&ctx("Body")).await.unwrap());
     assert_eq!(seen.lock().unwrap().deliveries.len(), 1);
   }

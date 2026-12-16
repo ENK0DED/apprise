@@ -189,9 +189,9 @@ where
 {
   use std::io::{Error, ErrorKind};
   let name = rustls::pki_types::ServerName::try_from(server_name.to_string())
-    .map_err(|e| Error::new(ErrorKind::InvalidInput, format!("invalid TLS server name: {}", e)))?;
+    .map_err(|e| Error::new(ErrorKind::InvalidInput, format!("invalid TLS server name: {e}")))?;
   match tokio::time::timeout(timeout, tls_connector(verify).connect(name, stream)).await {
-    Ok(result) => result.map_err(|e| Error::new(e.kind(), format!("TLS negotiation failed: {}", e))),
+    Ok(result) => result.map_err(|e| Error::new(e.kind(), format!("TLS negotiation failed: {e}"))),
     Err(_) => Err(Error::new(ErrorKind::TimedOut, "TLS handshake timed out")),
   }
 }

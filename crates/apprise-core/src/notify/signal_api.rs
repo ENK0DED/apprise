@@ -161,7 +161,7 @@ fn commonmark_to_signal(body: &str) -> String {
         let mut content: String = s[j..close].iter().collect();
         if run >= 3 && content.contains('\n') {
           // Drop the language line of a fenced code block
-          content = content.split_once('\n').map(|(_, rest)| rest.trim_end_matches('\n').to_string()).unwrap_or_default();
+          content = content.split_once('\n').map_or_default(|(_, rest)| rest.trim_end_matches('\n').to_string());
         }
         out.push('`');
         out.push_str(&escape(&content, &backslash));
@@ -387,7 +387,7 @@ impl SignalApi {
         if let Some(phone) = is_phone_no(&target, 10) {
           parsed.push(format!("+{}", phone.full));
         } else if let Some(group) = group_id(&target) {
-          parsed.push(format!("group.{}", group));
+          parsed.push(format!("group.{group}"));
         } else {
           tracing::warn!("Dropped invalid phone/group ({}) specified.", target);
         }
@@ -480,7 +480,7 @@ impl Notify for SignalApi {
     }
 
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{}", p)).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     let url = format!("{}://{}{}/v2/send", schema, self.host, port);
     let auth = basic_auth(&self.user, &self.password);
     let client = build_client(self.verify_certificate)?;
@@ -588,7 +588,7 @@ mod tests {
   #[test]
   fn test_invalid_urls() {
     for url in ["signal://", "signal://:@/", "signal://localhost", "signal://localhost/123"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -596,20 +596,20 @@ mod tests {
   fn test_valid_urls() {
     let (one, two, three, four) = ("1".repeat(11), "2".repeat(11), "3".repeat(11), "4".repeat(11));
     for url in [
-      format!("signal://localhost/{}/123/", one),
-      format!("signal://localhost:8080/{}/", one),
-      format!("signal://localhost:8082/+{}/@group.abcd/", two),
-      format!("signals://localhost/{}/{}?format=markdown", one, three),
-      format!("signal://localhost:8080/+{}/group.abcd/", one),
-      format!("signal://localhost:8080/?from={}&to={},{}", one, two, three),
+      format!("signal://localhost/{one}/123/"),
+      format!("signal://localhost:8080/{one}/"),
+      format!("signal://localhost:8082/+{two}/@group.abcd/"),
+      format!("signals://localhost/{one}/{three}?format=markdown"),
+      format!("signal://localhost:8080/+{one}/group.abcd/"),
+      format!("signal://localhost:8080/?from={one}&to={two},{three}"),
       format!("signal://localhost:8080/?from={}&to={},{},{}", one, two, three, "5".repeat(3)),
-      format!("signal://localhost:8080/{}/{}/?from={}", one, two, three),
-      format!("signals://user@localhost/{}/{}", one, three),
-      format!("signals://user:password@localhost/{}/{}", one, three),
-      format!("signals://localhost/{}/{}/{}?batch=True", one, three, four),
-      format!("signals://localhost/{}/{}/{}?status=True", one, three, four),
+      format!("signal://localhost:8080/{one}/{two}/?from={three}"),
+      format!("signals://user@localhost/{one}/{three}"),
+      format!("signals://user:password@localhost/{one}/{three}"),
+      format!("signals://localhost/{one}/{three}/{four}?batch=True"),
+      format!("signals://localhost/{one}/{three}/{four}?status=True"),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -666,7 +666,7 @@ mod tests {
       ("\\0~~a~~", "\\0~a~"),
     ];
     for (markdown, expected) in cases {
-      assert_eq!(commonmark_to_signal(markdown), expected, "{:?}", markdown);
+      assert_eq!(commonmark_to_signal(markdown), expected, "{markdown:?}");
     }
     let s = signal("signal://localhost/11111111111");
     assert_eq!(s.dialect_convert("**b**", &NotifyFormat::Markdown), "**b**");
@@ -748,7 +748,7 @@ mod tests {
 
     // Batches of ten
     let server = send_server(200).await;
-    let targets: Vec<String> = (0..12).map(|i| format!("+1555000{:04}", i)).collect();
+    let targets: Vec<String> = (0..12).map(|i| format!("+1555000{i:04}")).collect();
     let s = signal(&url(&server, &format!("+15551234567/{}?batch=yes", targets.join("/"))));
     assert!(s.send(&ctx("body", NotifyFormat::Text)).await.unwrap());
     let posted = payloads(&server).await;

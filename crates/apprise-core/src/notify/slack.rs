@@ -87,7 +87,7 @@ fn webhook_token(value: Option<&str>) -> Option<String> {
 fn access_token(value: Option<&str>) -> Option<String> {
   let value = pystr::strip(value?);
   let lower = value.to_ascii_lowercase();
-  let rest = lower.strip_prefix("xoxe.").unwrap_or(&lower);
+  let rest = lower.trim_prefix("xoxe.");
   let rest = rest.strip_prefix("xox")?;
   let mut chars = rest.chars();
   let ok = matches!(chars.next(), Some('a' | 'b' | 'p'))
@@ -103,7 +103,7 @@ fn parse_channel(target: &str) -> Option<(&str, Option<&str>)> {
     Some((c, t)) => (c, Some(t)),
     None => (target, None),
   };
-  let name = channel.strip_prefix(['+', '#', '@']).unwrap_or(channel);
+  let name = channel.trim_prefix(['+', '#', '@']);
   let name_ok = (1..=32).contains(&name.chars().count()) && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-');
   let ts_ok = thread_ts.is_none_or(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_digit() || c == '.'));
   (name_ok && ts_ok).then_some((channel, thread_ts))
@@ -462,7 +462,7 @@ impl Slack {
     };
 
     throttle().await;
-    let what = attach.map(|a| format!(" {}", a.name)).unwrap_or_default();
+    let what = attach.map_or_default(|a| format!(" {}", a.name));
     let resp = match req.send().await {
       Ok(r) => r,
       Err(e) => {
@@ -495,7 +495,7 @@ impl Slack {
   /// The user ID an email address belongs to (upstream `lookup_userid()`);
   /// only a bot can look it up.
   async fn lookup_userid(&self, client: &reqwest::Client, email: &str) -> Option<String> {
-    if let Some(id) = self.lookup_users.lock().unwrap_or_else(|e| e.into_inner()).get(email) {
+    if let Some(id) = self.lookup_users.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(email) {
       return Some(id.clone());
     }
     let Some(token) = self.access_token.as_deref().filter(|_| self.mode == Mode::Bot) else {
@@ -531,7 +531,7 @@ impl Slack {
       tracing::debug!("Response Details:\r\n{}", String::from_utf8_lossy(&content));
       return None;
     };
-    self.lookup_users.lock().unwrap_or_else(|e| e.into_inner()).insert(email.to_string(), user_id.to_string());
+    self.lookup_users.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(email.to_string(), user_id.to_string());
     tracing::info!("Email {} resolves to the Slack User ID: {}.", email, user_id);
     Some(user_id.to_string())
   }
@@ -584,7 +584,7 @@ impl Slack {
       }
       attachment["footer"] = json!(ctx.asset.app_id);
       if self.include_timestamp {
-        attachment["ts"] = json!(SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or_default());
+        attachment["ts"] = json!(SystemTime::now().duration_since(UNIX_EPOCH).map_or_default(|d| d.as_secs_f64()));
       }
     }
     payload["attachments"] = json!([attachment]);
@@ -1024,7 +1024,7 @@ mod tests {
       "slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?mode=gov",
     ];
     for url in urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -1050,7 +1050,7 @@ mod tests {
       "https://hooks.slack.com/workflows/T1JJ3T3L2/XXXXXXXX/YYYYYYYY",
     ];
     for url in urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -1657,7 +1657,7 @@ mod tests {
       Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_string("ok")).mount(&server).await;
       assert!(with_test_base(server.uri(), svc.send(&ctx("title", "body", NotifyFormat::Text))).await.unwrap());
       for r in server.received_requests().await.unwrap().iter().filter(|r| r.method.as_str() == "POST") {
-        let auth = r.headers.get("authorization").map(|v| v.to_str().unwrap().to_string()).unwrap_or_default();
+        let auth = r.headers.get("authorization").map_or_default(|v| v.to_str().unwrap().to_string());
         sent.push(format!("{} {auth}", r.url.path()).trim_end().to_string());
       }
     }

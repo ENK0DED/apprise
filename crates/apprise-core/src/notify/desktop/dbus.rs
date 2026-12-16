@@ -97,10 +97,10 @@ mod tests {
   #[test]
   fn test_urls() {
     for url in ["dbus://", "dbus://_/", "kde://", "qt://", "dbus://?image=yes", "dbus://?urgency=high", "dbus://?priority=low", "dbus://_/?x=0&y=0"] {
-      assert!(parse(url).is_some(), "should load: {}", url);
+      assert!(parse(url).is_some(), "should load: {url}");
     }
     for url in ["dbus://?x=invalid&y=1", "dbus://?x=5", "glib://", "not-a-real-schema://"] {
-      assert!(parse(url).is_none(), "should not load: {}", url);
+      assert!(parse(url).is_none(), "should not load: {url}");
     }
     let d = parse("dbus://?urgency=high").unwrap();
     assert_eq!(d.urgency, 2);

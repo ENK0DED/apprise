@@ -89,11 +89,11 @@ mod tests {
 
   #[test]
   fn test_urls() {
-    assert!(from_url(&format!("push://{}", UUID4)).is_some());
+    assert!(from_url(&format!("push://{UUID4}")).is_some());
     // Upstream has no techulus:// schema
-    assert!(from_url(&format!("techulus://{}", UUID4)).is_none());
+    assert!(from_url(&format!("techulus://{UUID4}")).is_none());
     for url in ["push://", "push://:@/", "push://abcd", "push://8b799edf-6f98-3d3a-9be7-2862fb4e5752"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -109,7 +109,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("push://{}", UUID4)).unwrap();
+    let svc = from_url(&format!("push://{UUID4}")).unwrap();
     assert_eq!(svc.body_maxlen(), 1000);
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -121,7 +121,7 @@ mod tests {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/api/v1/notify")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let ctx = NotifyContext { body: "B".into(), ..Default::default() };
-      assert!(crate::notify::with_test_base(server.uri(), from_url(&format!("push://{}", UUID4)).unwrap().send(&ctx)).await.is_err());
+      assert!(crate::notify::with_test_base(server.uri(), from_url(&format!("push://{UUID4}")).unwrap().send(&ctx)).await.is_err());
     }
   }
 

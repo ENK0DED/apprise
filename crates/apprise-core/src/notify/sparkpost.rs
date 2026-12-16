@@ -98,7 +98,7 @@ impl SparkPost {
       headers: url.qsd_add.iter().map(unquote_pair).collect(),
       tokens: url.qsd_colon.iter().map(unquote_pair).collect(),
       region,
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").is_some_and(parse_bool),
       retry_wait: RETRY_WAIT,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -306,7 +306,7 @@ mod tests {
   const TRANSMISSIONS: &str = "/api/v1/transmissions/";
 
   fn parse(url: &str) -> SparkPost {
-    let mut sp = SparkPost::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url));
+    let mut sp = SparkPost::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"));
     sp.retry_wait = Duration::ZERO;
     sp
   }
@@ -339,7 +339,7 @@ mod tests {
       format!("sparkpost://\"@localhost.localdomain/{}", "b".repeat(32)),
       format!("sparkpost://user@localhost.localdomain/{}?region=invalid", "a".repeat(32)),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -365,7 +365,7 @@ mod tests {
       format!("sparkpost://user@localhost.localdomain/{}?to=test@example.com", "k".repeat(32)),
       format!("sparkpost://user@localhost.localdomain/{}/test@example.com?name=\"Frodo\"", "l".repeat(32)),
     ] {
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -491,7 +491,7 @@ mod tests {
     for status in [500u16, 999, 403] {
       let server = mock(status).await;
       let svc = parse(&format!("sparkpost://user@localhost.localdomain/{}", "n".repeat(32)));
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {status}");
       // Only a 429 is retried
       assert_eq!(bodies(&server).await.len(), 1);
     }

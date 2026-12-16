@@ -200,7 +200,7 @@ mod tests {
 
   fn basic_auth() -> String {
     use base64::Engine;
-    format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", CUSTOMER_ID, APIKEY)))
+    format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{CUSTOMER_ID}:{APIKEY}")))
   }
 
   fn ok_response() -> ResponseTemplate {
@@ -215,55 +215,55 @@ mod tests {
       // No Customer ID or API Key
       "telesign://15551234567".to_string(),
       // No API Key
-      format!("telesign://{}@15551234567", CUSTOMER_ID),
+      format!("telesign://{CUSTOMER_ID}@15551234567"),
       // An unknown message type
-      format!("telesign://{}:{}@15551234567?type=invalid", CUSTOMER_ID, APIKEY_URL),
+      format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567?type=invalid"),
     ] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_valid_urls() {
     // No phone numbers: loads, but has nothing to notify
-    let obj = parse(&format!("telesign://{}:{}@", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@")).unwrap();
     assert!(obj.targets.is_empty());
 
-    let obj = parse(&format!("telesign://{}:{}@15551234567", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567")).unwrap();
     assert_eq!(obj.customer_id, CUSTOMER_ID);
     assert_eq!(obj.apikey, APIKEY);
     assert_eq!(obj.message_type, "ARN");
     assert!(obj.source.is_none());
     assert_eq!(obj.targets, vec!["15551234567"]);
 
-    let obj = parse(&format!("telesign://{}:{}@15551234567/15551234568?from=Alerts&type=mkt", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567/15551234568?from=Alerts&type=mkt")).unwrap();
     assert_eq!(obj.message_type, "MKT");
     assert_eq!(obj.source.as_deref(), Some("Alerts"));
     assert_eq!(obj.targets, vec!["15551234567", "15551234568"]);
 
     // The type and sender are cleaned up
-    let obj = parse(&format!("telesign://{}:{}@15551234567?type=%20otp%20&from=%20Alerts%20", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567?type=%20otp%20&from=%20Alerts%20")).unwrap();
     assert_eq!(obj.message_type, "OTP");
     assert_eq!(obj.source.as_deref(), Some("Alerts"));
 
     // API Key and phone numbers given as arguments
-    let obj = parse(&format!("telesign://{}@?key={}&to=15551234567,15551234568", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}@?key={APIKEY_URL}&to=15551234567,15551234568")).unwrap();
     assert_eq!(obj.apikey, APIKEY);
     assert_eq!(obj.targets, vec!["15551234567", "15551234568"]);
 
     // One bad phone number is dropped; the good one still works
-    let obj = parse(&format!("telesign://{}:{}@15551234567/123", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567/123")).unwrap();
     assert_eq!(obj.targets, vec!["15551234567"]);
-    assert!(parse(&format!("telesign://{}:{}@123", CUSTOMER_ID, APIKEY_URL)).unwrap().targets.is_empty());
+    assert!(parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@123")).unwrap().targets.is_empty());
 
     // Formatted numbers are normalised
-    let obj = parse(&format!("telesign://{}:{}@?to=%2B1%20555%20123%204567", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let obj = parse(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@?to=%2B1%20555%20123%204567")).unwrap();
     assert_eq!(obj.targets, vec!["15551234567"]);
   }
 
   #[test]
   fn test_attributes() {
-    let svc = from_url(&format!("telesign://{}:{}@15551234567", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567")).unwrap();
     assert_eq!(svc.body_maxlen(), 1600);
     assert_eq!(svc.title_maxlen(), 0);
     assert!(!svc.attachment_support());
@@ -284,7 +284,7 @@ mod tests {
       .mount(&server)
       .await;
 
-    let svc = from_url(&format!("telesign://{}:{}@15551234567?from=Alerts", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567?from=Alerts")).unwrap();
     let ok = crate::notify::with_test_base(server.uri(), svc.send(&ctx("Title & <b>\r\nBody _ . ! * # <"))).await.unwrap();
     assert!(ok);
   }
@@ -295,20 +295,20 @@ mod tests {
     for phone in ["15551234567", "15551234568"] {
       Mock::given(method("POST"))
         .and(path("/v1/messaging"))
-        .and(body_string(format!("phone_number={}&message=123456&message_type=OTP", phone)))
+        .and(body_string(format!("phone_number={phone}&message=123456&message_type=OTP")))
         .respond_with(ok_response())
         .expect(1)
         .mount(&server)
         .await;
     }
-    let svc = from_url(&format!("telesign://{}:{}@15551234567/15551234568?type=otp", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567/15551234568?type=otp")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("123456"))).await.unwrap());
   }
 
   #[tokio::test]
   async fn test_send_failures() {
     // No phone numbers
-    let svc = from_url(&format!("telesign://{}:{}@123", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@123")).unwrap();
     assert!(!svc.send(&ctx("test")).await.unwrap());
 
     for response in [
@@ -327,7 +327,7 @@ mod tests {
     ] {
       let server = MockServer::start().await;
       Mock::given(method("POST")).and(path("/v1/messaging")).respond_with(response).expect(1).mount(&server).await;
-      let svc = from_url(&format!("telesign://{}:{}@15551234567", CUSTOMER_ID, APIKEY_URL)).unwrap();
+      let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567")).unwrap();
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("test"))).await.unwrap());
     }
 
@@ -347,10 +347,10 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("telesign://{}:{}@15551234567/15551234568", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567/15551234568")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("test"))).await.unwrap());
 
-    let svc = from_url(&format!("telesign://{}:{}@15551234567", CUSTOMER_ID, APIKEY_URL)).unwrap();
+    let svc = from_url(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551234567")).unwrap();
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx("test"))).await.unwrap());
   }
 
@@ -368,7 +368,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path("/v1/messaging")).respond_with(ok_response()).mount(&server).await;
     let mut a = crate::Apprise::new();
-    assert!(a.add(&format!("telesign://{}:{}@15551231111/15551232222?retry=1&wait=0", CUSTOMER_ID, APIKEY_URL)));
+    assert!(a.add(&format!("telesign://{CUSTOMER_ID}:{APIKEY_URL}@15551231111/15551232222?retry=1&wait=0")));
     assert!(crate::notify::with_test_base(server.uri(), a.notify(&ctx("b"))).await.is_success());
     let sent: Vec<String> = crate::notify::custom_json::requests_to(&server, "POST", "/v1/messaging")
       .await

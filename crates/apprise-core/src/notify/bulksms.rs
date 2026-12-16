@@ -29,7 +29,7 @@ pub struct BulkSms {
 
 /// `^(@?(?P<group>[A-Z0-9_-]+))$` (case-insensitive)
 fn group_name(target: &str) -> Option<&str> {
-  let name = target.strip_prefix('@').unwrap_or(target);
+  let name = target.trim_prefix('@');
   (!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')).then_some(name)
 }
 
@@ -82,7 +82,7 @@ impl BulkSms {
       source,
       route,
       unicode: url.get("unicode").map(parse_bool).unwrap_or(true),
-      batch: url.get("batch").map(parse_bool).unwrap_or(false),
+      batch: url.get("batch").is_some_and(parse_bool),
       targets,
       groups,
       verify_certificate: url.verify_certificate(),
@@ -216,7 +216,7 @@ mod tests {
       format!("bulksms://_?user={}&password={}&from={}", "a".repeat(10), "b".repeat(10), "5".repeat(3)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -238,7 +238,7 @@ mod tests {
       format!("bulksms://{}:{}@{}", "a".repeat(10), "b".repeat(10), "a".repeat(3)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -279,14 +279,14 @@ mod tests {
     let token_secret = "9jSbVDK20!MXdfRGiIIFu#ffUE8*S";
     let encoded = urlencoding::encode(token_secret);
     for url in [
-      format!("bulksms://{}:{}@15551231234", token_id, encoded),
-      format!("bulksms://15551231234?user={}&password={}", token_id, encoded),
-      format!("bulksms://15551231234?user={}&pass={}", token_id, encoded),
-      format!("bulksms://{}@15551231234?user={}", encoded, token_id),
+      format!("bulksms://{token_id}:{encoded}@15551231234"),
+      format!("bulksms://15551231234?user={token_id}&password={encoded}"),
+      format!("bulksms://15551231234?user={token_id}&pass={encoded}"),
+      format!("bulksms://{encoded}@15551231234?user={token_id}"),
     ] {
       let obj = parse(&url);
-      assert_eq!(obj.user.as_deref(), Some(token_id), "{}", url);
-      assert_eq!(obj.password.as_deref(), Some(token_secret), "{}", url);
+      assert_eq!(obj.user.as_deref(), Some(token_id), "{url}");
+      assert_eq!(obj.password.as_deref(), Some(token_secret), "{url}");
       assert_eq!(obj.targets, vec!["+15551231234"]);
     }
   }

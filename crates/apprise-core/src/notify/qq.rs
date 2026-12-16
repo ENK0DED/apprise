@@ -86,7 +86,7 @@ mod tests {
       format!("qq://{}", "f".repeat(64)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -104,18 +104,18 @@ mod tests {
       format!("https://qmsg.zendee.cn/other/{}", TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
-    let q = Qq::from_url(&ParsedUrl::parse(&format!("qq://{}", TOKEN)).unwrap()).unwrap();
+    let q = Qq::from_url(&ParsedUrl::parse(&format!("qq://{TOKEN}")).unwrap()).unwrap();
     assert_eq!(q.token, TOKEN);
     let q = Qq::from_url(&ParsedUrl::parse(&format!("qq://{}?token={}", "b".repeat(30), TOKEN)).unwrap()).unwrap();
     assert_eq!(q.token, TOKEN);
     // The registry converts the native URL
-    assert_eq!(from_url(&format!("https://qmsg.zendee.cn/send/{}", TOKEN)).unwrap().schemas(), ["qq"]);
+    assert_eq!(from_url(&format!("https://qmsg.zendee.cn/send/{TOKEN}")).unwrap().schemas(), ["qq"]);
   }
 
   #[test]
@@ -130,14 +130,14 @@ mod tests {
   async fn test_send() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/send/{}", TOKEN)))
+      .and(path(format!("/send/{TOKEN}")))
       .and(header("Content-Type", "application/x-www-form-urlencoded"))
       .and(body_string("msg=T%0AB"))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("qq://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("qq://{TOKEN}")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -146,8 +146,8 @@ mod tests {
   async fn test_send_failure() {
     for code in [500, 999] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path(format!("/send/{}", TOKEN))).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("qq://{}", TOKEN)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/send/{TOKEN}"))).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
+      let svc = from_url(&format!("qq://{TOKEN}")).unwrap();
       let ctx = NotifyContext { body: "B".into(), ..Default::default() };
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.is_err());
     }

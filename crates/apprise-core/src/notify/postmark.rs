@@ -79,9 +79,9 @@ impl Postmark {
       list
     };
     let targets = if raw_targets.is_empty() { vec![sender.full_email.clone()] } else { collect(raw_targets, "Postmark To", true) };
-    let cc = collect(qsd("cc").map(|v| parse_list(&[v])).unwrap_or_default(), "Postmark Carbon Copy", true);
-    let bcc = collect(qsd("bcc").map(|v| parse_list(&[v])).unwrap_or_default(), "Postmark Blind Carbon Copy", false);
-    let reply_to = collect(qsd("reply").map(|v| vec![v.to_string()]).unwrap_or_default(), "Postmark Reply To", true);
+    let cc = collect(qsd("cc").map_or_default(|v| parse_list(&[v])), "Postmark Carbon Copy", true);
+    let bcc = collect(qsd("bcc").map_or_default(|v| parse_list(&[v])), "Postmark Blind Carbon Copy", false);
+    let reply_to = collect(qsd("reply").map_or_default(|v| vec![v.to_string()]), "Postmark Reply To", true);
 
     Some(Self {
       apikey,
@@ -177,7 +177,7 @@ impl Notify for Postmark {
       if !cc.is_empty() {
         payload["Cc"] = json!(cc.join(","));
       }
-      let bcc: Vec<&str> = self.bcc.iter().filter(|a| *a != target).map(|a| a.as_str()).collect();
+      let bcc: Vec<&str> = self.bcc.iter().filter(|a| *a != target).map(String::as_str).collect();
       if !bcc.is_empty() {
         payload["Bcc"] = json!(bcc.join(","));
       }
@@ -240,7 +240,7 @@ mod tests {
   use wiremock::{Mock, MockServer, ResponseTemplate};
 
   fn parse(url: &str) -> Postmark {
-    Postmark::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {}", url))
+    Postmark::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))
   }
 
   async fn mock(status: u16) -> MockServer {
@@ -274,14 +274,14 @@ mod tests {
       "postmark://abcd:user@example.ca/newuser@example.ca",
       "postmark://apikey123@example.com/target@example.com?from=sender@example.com&name=Apprise",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["postmark://", "postmark://:@/", "postmark://abcd", "postmark://abcd@host"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -400,7 +400,7 @@ mod tests {
     for status in [500u16, 999, 422, 202] {
       let server = mock(status).await;
       let svc = from_url("postmark://abcd:user@example.ca/newuser@example.ca").unwrap();
-      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {}", status);
+      assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx("t", NotifyFormat::Html))).await.unwrap(), "status {status}");
     }
     let server = mock(200).await;
     let svc = from_url("postmark://abcd:user@example.com/bademailaddress").unwrap();

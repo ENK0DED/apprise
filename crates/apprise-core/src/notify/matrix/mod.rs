@@ -424,12 +424,12 @@ impl Matrix {
     if let Some(to) = url.get("to").filter(|t| !t.is_empty()) {
       targets.extend(parse_list(to));
     }
-    let include_image = url.get("image").map(parse_bool).unwrap_or(false);
+    let include_image = url.get("image").is_some_and(parse_bool);
     // Unrecognized values read as false, as upstream's parse_bool() does.
     let mut discovery = url.get("discovery").map(parse_bool).unwrap_or(true);
     let hsreq = url.get("hsreq").map(parse_bool).unwrap_or(true);
     let e2ee_arg = url.get("e2ee").map(parse_bool);
-    let autoverify = url.get("autoverify").map(parse_bool).unwrap_or(false);
+    let autoverify = url.get("autoverify").is_some_and(parse_bool);
 
     let mut user = url.user.clone();
     let mut password = url.password.clone();
@@ -554,7 +554,7 @@ impl Matrix {
   /// `http(s)://host[:port]` (a mock server in tests).
   fn host_base(&self) -> String {
     let schema = if self.secure { "https" } else { "http" };
-    let port = self.port.map(|p| format!(":{p}")).unwrap_or_default();
+    let port = self.port.map_or_default(|p| format!(":{p}"));
     service_base(&format!("{schema}://{}{port}", self.host))
   }
 
@@ -822,7 +822,7 @@ impl Run<'_> {
       tracing::warn!("Matrix Well-Known Base URI Discovery Failed - {} returned error code: {}", verify_url, reply.status);
       return Err(());
     }
-    if reply.body.as_object().is_none_or(|o| o.is_empty()) {
+    if reply.body.as_object().is_none_or(serde_json::Map::is_empty) {
       tracing::debug!("Matrix Well-Known Base URI not defined {}", verify_url);
       none_found(self.s);
       return Ok(String::new());
@@ -1136,7 +1136,7 @@ impl Run<'_> {
     if !reply.ok {
       return Vec::new();
     }
-    reply.body.get("joined_rooms").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    reply.body.get("joined_rooms").and_then(Value::as_array).map_or_default(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
   }
 
   /// Resolve an alias to its room ID (upstream `_room_id()`).
@@ -1628,7 +1628,7 @@ async fn request(verify_certificate: bool, url: &str, req: &Req<'_>, token: Opti
       Some((data, mime)) => builder.header("Content-Type", mime).body(data.to_vec()),
       None => {
         // A request without a payload still sends JSON `null`, as upstream.
-        let payload = req.payload.as_ref().map(|p| p.to_string()).unwrap_or_else(|| "null".into());
+        let payload = req.payload.as_ref().map(ToString::to_string).unwrap_or_else(|| "null".into());
         if !req.credentials {
           tracing::debug!("Matrix Payload: {}", payload);
         }

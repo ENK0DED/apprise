@@ -89,7 +89,7 @@ impl Dot {
     crate::notify::throttle().await;
     let resp = client
       .post(&url)
-      .header("Authorization", format!("Bearer {}", apikey))
+      .header("Authorization", format!("Bearer {apikey}"))
       .header("Content-Type", "application/json")
       .header("User-Agent", APP_ID)
       .body(payload.to_string())
@@ -268,14 +268,14 @@ mod tests {
       "dot://apikey@device_id/unknown/",
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
   #[test]
   fn test_invalid_urls() {
     for url in ["dot://", "dot://@", "dot://apikey@"] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 

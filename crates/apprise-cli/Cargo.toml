@@ -10,6 +10,9 @@ description = "Push notifications that work with everything — CLI"
 name = "apprise"
 path = "src/main.rs"
 
+[lints]
+workspace = true
+
 [dependencies]
 apprise-core.workspace = true
 chrono.workspace = true

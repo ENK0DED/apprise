@@ -273,10 +273,10 @@ mod tests {
   #[test]
   fn test_is_space_matches_python() {
     for c in ['\t', '\n', '\x0b', '\x0c', '\r', '\x1c', '\x1f', ' ', '\u{85}', '\u{a0}', '\u{2028}', '\u{3000}'] {
-      assert!(is_space(c), "{:?}", c);
+      assert!(is_space(c), "{c:?}");
     }
     for c in ['a', '\u{200b}', '\u{feff}', '\0'] {
-      assert!(!is_space(c), "{:?}", c);
+      assert!(!is_space(c), "{c:?}");
     }
   }
 
@@ -302,7 +302,7 @@ mod tests {
       ("&CounterClockwiseContourIntegral;", "∳"),
     ];
     for (input, expected) in cases {
-      assert_eq!(unescape(input), expected, "{}", input);
+      assert_eq!(unescape(input), expected, "{input}");
     }
   }
 

@@ -6,7 +6,7 @@
 //! auth, and the `Content-Type` of the reply picks the format unless
 //! `?format=` already did.
 
-use std::sync::OnceLock;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use regex_lite::Regex;
@@ -25,7 +25,7 @@ const DEFAULT_READ_TIMEOUT: f64 = 4.0;
 pub(crate) fn fetch_url(parsed: &ParsedUrl) -> String {
   let mut url = format!("{}://{}", parsed.schema, parsed.host.as_deref().unwrap_or_default());
   if let Some(port) = parsed.port {
-    url.push_str(&format!(":{}", port));
+    url.push_str(&format!(":{port}"));
   }
   // Upstream requests its decoded fullpath, which the HTTP library then
   // quotes again (so an escaped slash becomes a separator).
@@ -53,11 +53,11 @@ fn timeout(parsed: &ParsedUrl, key: &str, default: f64) -> Duration {
 
 /// Upstream MIME_IS_YAML / MIME_IS_TEXT (matched at the start).
 fn format_from_content_type(content_type: &str) -> Option<ConfigFormat> {
-  static YAML: OnceLock<Regex> = OnceLock::new();
-  static TEXT: OnceLock<Regex> = OnceLock::new();
-  if YAML.get_or_init(|| Regex::new(r"(?i)^(text|application)/(x-)?yaml").unwrap()).is_match(content_type) {
+  static YAML: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^(text|application)/(x-)?yaml").unwrap());
+  static TEXT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)^text/(plain|html)").unwrap());
+  if YAML.is_match(content_type) {
     Some(ConfigFormat::Yaml)
-  } else if TEXT.get_or_init(|| Regex::new(r"(?i)^text/(plain|html)").unwrap()).is_match(content_type) {
+  } else if TEXT.is_match(content_type) {
     Some(ConfigFormat::Text)
   } else {
     None
@@ -115,7 +115,7 @@ pub async fn read_http(parsed: &ParsedUrl, asset: &AppriseAsset) -> Result<(Stri
   // Read at most what MAX_BUFFER_SIZE characters can take in UTF-8, so a
   // reply without Content-Length cannot exhaust memory.
   let bytes = crate::utils::http::read_bounded_response(response, MAX_BUFFER_SIZE * 4).await.map_err(fail)?.ok_or_else(too_big)?;
-  let body = String::from_utf8_lossy(&bytes).into_owned();
+  let body = String::from_utf8_lossy_owned(bytes);
   if body.chars().count() > MAX_BUFFER_SIZE {
     return Err(too_big());
   }
@@ -239,7 +239,7 @@ mod tests {
         return;
       }
     });
-    let parsed = ParsedUrl::parse(&format!("http://127.0.0.1:{}/cfg", port)).unwrap();
+    let parsed = ParsedUrl::parse(&format!("http://127.0.0.1:{port}/cfg")).unwrap();
     let err = read_http(&parsed, &AppriseAsset::default()).await.unwrap_err();
     assert!(err.to_string().contains("exceeds maximum buffer length"), "{}", err);
     server.abort();

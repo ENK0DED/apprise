@@ -225,7 +225,7 @@ impl Notify for Twilio {
           ctx.body.clone()
         } else {
           let says: String = [&ctx.title, &ctx.body].iter().filter(|t| !t.is_empty()).map(|t| format!("<Say>{}</Say>", xml_escape(t))).collect();
-          format!("<Response>{}</Response>", says)
+          format!("<Response>{says}</Response>")
         };
         (format!("{}/2010-04-01/Accounts/{}/Calls.json", base, self.account_sid), "Twiml", twiml)
       }
@@ -243,7 +243,7 @@ impl Notify for Twilio {
     for (mode, target) in &targets {
       let (from, to) = match mode {
         Mode::Text => (self.source.clone(), target.clone()),
-        Mode::WhatsApp => (format!("whatsapp:{}", self.source), format!("whatsapp:{}", target)),
+        Mode::WhatsApp => (format!("whatsapp:{}", self.source), format!("whatsapp:{target}")),
       };
       // A retry skips targets that already accepted the message; the mode
       // is part of the key as one number can be reached both ways
@@ -306,7 +306,7 @@ mod tests {
 
   fn basic(user: &str, pass: &str) -> String {
     use base64::Engine;
-    format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{}:{}", user, pass)))
+    format!("Basic {}", base64::engine::general_purpose::STANDARD.encode(format!("{user}:{pass}")))
   }
 
   #[test]
@@ -332,7 +332,7 @@ mod tests {
       format!("twilio://{}:{}@{}", a, "b_c", "5".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -356,7 +356,7 @@ mod tests {
       format!("twilio://_?sid={}&token={}&from=w:{}", a, b, "5".repeat(11)),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -374,10 +374,10 @@ mod tests {
     assert_eq!((t.title_maxlen(), t.body_maxlen()), (0, 160));
 
     // An invalid API key is ignored
-    assert_eq!(twilio(&format!("twilio://{}:{}@15551233456?apikey=bad", a, b)).apikey, None);
+    assert_eq!(twilio(&format!("twilio://{a}:{b}@15551233456?apikey=bad")).apikey, None);
 
     // A WhatsApp source makes every target WhatsApp
-    let t = twilio(&format!("twilio://_?sid={}&token={}&from=w:15551233456&to=15559876543", a, b));
+    let t = twilio(&format!("twilio://_?sid={a}&token={b}&from=w:15551233456&to=15559876543"));
     assert_eq!(t.default_mode, Mode::WhatsApp);
     assert_eq!(t.targets, vec![(Mode::WhatsApp, "+15559876543".to_string())]);
 
@@ -385,7 +385,7 @@ mod tests {
     let t = twilio(&format!("twilio://{}:{}@98765/{}/w:{}/", a, b, "4".repeat(11), "5".repeat(11)));
     assert_eq!(t.source, "98765");
     assert_eq!(t.targets, vec![(Mode::Text, format!("+{}", "4".repeat(11)))]);
-    let t = twilio(&format!("twilio://{}:{}@15551233456/15559876543/w:15559876544?method=call", a, b));
+    let t = twilio(&format!("twilio://{a}:{b}@15551233456/15559876543/w:15559876544?method=call"));
     assert_eq!(t.method, Method::Call);
     assert_eq!(t.targets, vec![(Mode::Text, "+15559876543".to_string())]);
     assert_eq!((t.title_maxlen(), t.body_maxlen()), (250, 4000));
@@ -416,7 +416,7 @@ mod tests {
       "Body=title%0D%0Aa+%3Cb%3E+%26+c~%2A&From=whatsapp%3A%2B15551233456&To=whatsapp%3A%2B15559876544",
     ] {
       Mock::given(method("POST"))
-        .and(path(format!("/2010-04-01/Accounts/{}/Messages.json", a)))
+        .and(path(format!("/2010-04-01/Accounts/{a}/Messages.json")))
         .and(header("Accept", "application/json"))
         .and(header("Authorization", basic(&key, &b).as_str()))
         .and(body_string(form))
@@ -425,7 +425,7 @@ mod tests {
         .mount(&server)
         .await;
     }
-    let svc = from_url(&format!("twilio://{}:{}@15551233456/15559876543/w:15559876544?apikey={}", a, b, key)).unwrap();
+    let svc = from_url(&format!("twilio://{a}:{b}@15551233456/15559876543/w:15559876544?apikey={key}")).unwrap();
     let ctx = NotifyContext { body: "title\r\na <b> & c~*".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -435,7 +435,7 @@ mod tests {
     let (a, b) = (sid(), "b".repeat(32));
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/2010-04-01/Accounts/{}/Calls.json", a)))
+      .and(path(format!("/2010-04-01/Accounts/{a}/Calls.json")))
       .and(header("Authorization", basic(&a, &b).as_str()))
       .and(body_string(
         "Twiml=%3CResponse%3E%3CSay%3ET%26amp%3B1%3C%2FSay%3E%3CSay%3EB%26lt%3B2%26gt%3B%3C%2FSay%3E%3C%2FResponse%3E&From=%2B15551233456&To=%2B15559876543",
@@ -444,14 +444,14 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("twilio://{}:{}@15551233456/15559876543?method=call", a, b)).unwrap();
+    let svc = from_url(&format!("twilio://{a}:{b}@15551233456/15559876543?method=call")).unwrap();
     let ctx = NotifyContext { title: "T&1".into(), body: "B<2>".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
     // A TwiML body is sent as is and the title dropped
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/2010-04-01/Accounts/{}/Calls.json", a)))
+      .and(path(format!("/2010-04-01/Accounts/{a}/Calls.json")))
       .and(body_string("Twiml=%3CResponse%3E%3CPlay%2F%3E%3C%2FResponse%3E&From=%2B15551233456&To=%2B15559876543"))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
@@ -468,21 +468,21 @@ mod tests {
     // A message goes to the source itself
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/2010-04-01/Accounts/{}/Messages.json", a)))
+      .and(path(format!("/2010-04-01/Accounts/{a}/Messages.json")))
       .and(body_string("Body=body&From=%2B15551233456&To=%2B15551233456"))
       .respond_with(ResponseTemplate::new(201))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("twilio://{}:{}@15551233456", a, b)).unwrap();
+    let svc = from_url(&format!("twilio://{a}:{b}@15551233456")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
     // A call without targets places none (and succeeds, like upstream)
-    let svc = from_url(&format!("twilio://{}:{}@15551233456?method=call", a, b)).unwrap();
+    let svc = from_url(&format!("twilio://{a}:{b}@15551233456?method=call")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
 
     // A short code can't notify itself
-    let svc = from_url(&format!("twilio://{}:{}@12345", a, b)).unwrap();
+    let svc = from_url(&format!("twilio://{a}:{b}@12345")).unwrap();
     assert!(!svc.send(&ctx).await.unwrap());
   }
 
@@ -492,20 +492,20 @@ mod tests {
     let ctx = NotifyContext { body: "body".into(), ..Default::default() };
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/2010-04-01/Accounts/{}/Messages.json", a)))
+      .and(path(format!("/2010-04-01/Accounts/{a}/Messages.json")))
       .and(body_string("Body=body&From=%2B15551233456&To=%2B15559876543"))
       .respond_with(ResponseTemplate::new(400).set_body_string(r#"{"code": 21211, "message": "The 'To' number is not a valid phone number."}"#))
       .expect(1)
       .mount(&server)
       .await;
     Mock::given(method("POST"))
-      .and(path(format!("/2010-04-01/Accounts/{}/Messages.json", a)))
+      .and(path(format!("/2010-04-01/Accounts/{a}/Messages.json")))
       .and(body_string("Body=body&From=%2B15551233456&To=%2B15559876544"))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("twilio://{}:{}@15551233456/15559876543/15559876544", a, b)).unwrap();
+    let svc = from_url(&format!("twilio://{a}:{b}@15551233456/15559876543/15559876544")).unwrap();
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     assert!(!crate::notify::with_test_base("http://127.0.0.1:1", svc.send(&ctx)).await.unwrap());
   }
@@ -514,7 +514,7 @@ mod tests {
   async fn test_retry_skips_delivered_targets() {
     let server = MockServer::start().await;
     let (a, b) = (sid(), "b".repeat(32));
-    let messages = format!("/2010-04-01/Accounts/{}/Messages.json", a);
+    let messages = format!("/2010-04-01/Accounts/{a}/Messages.json");
     // The second mode fails once; the retry only sends to it again.
     Mock::given(method("POST"))
       .and(path(&messages))
@@ -526,7 +526,7 @@ mod tests {
       .await;
     Mock::given(method("POST")).and(path(&messages)).respond_with(ResponseTemplate::new(201)).mount(&server).await;
     let mut apprise = crate::Apprise::new();
-    assert!(apprise.add(&format!("twilio://{}:{}@15551233456/15559876543/w:15559876543?retry=1&wait=0", a, b)));
+    assert!(apprise.add(&format!("twilio://{a}:{b}@15551233456/15559876543/w:15559876543?retry=1&wait=0")));
     assert!(crate::notify::with_test_base(server.uri(), apprise.notify(&NotifyContext { body: "b".into(), ..Default::default() })).await.is_success());
     let sent: Vec<String> = crate::notify::custom_json::requests_to(&server, "POST", &messages)
       .await

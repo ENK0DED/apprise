@@ -45,7 +45,7 @@ impl Pushed {
     for target in &targets {
       if let Some(user) = target.strip_prefix('@').filter(|u| is_name(u)) {
         users.push(user.to_string());
-      } else if let Some(channel) = Some(target.strip_prefix('#').unwrap_or(target)).filter(|c| is_name(c)) {
+      } else if let Some(channel) = Some(target.trim_prefix('#')).filter(|c| is_name(c)) {
         channels.push(channel.to_string());
       } else {
         tracing::warn!("Dropped invalid channel/userid ({}) specified.", target);
@@ -127,7 +127,7 @@ impl Notify for Pushed {
     let mut has_error = false;
     // A retry skips the channels and users that already accepted it
     for channel in &self.channels {
-      let key = format!("alias:{}", channel);
+      let key = format!("alias:{channel}");
       if crate::delivery::is_delivered(&key, false) {
         continue;
       }
@@ -141,7 +141,7 @@ impl Notify for Pushed {
       }
     }
     for user in &self.users {
-      let key = format!("user:{}", user);
+      let key = format!("user:{user}");
       if crate::delivery::is_delivered(&key, false) {
         continue;
       }
@@ -173,13 +173,13 @@ mod tests {
   fn test_urls() {
     let (k, s) = keys();
     for rest in ["", "/#channel/", "?to=channel", "/#channel1/#channel2", "/@ABCD/", "/@ABCD/@DEFG/", "/@ABCD/#channel"] {
-      let url = format!("pushed://{}/{}{}", k, s, rest);
-      assert!(from_url(&url).is_some(), "Should parse: {}", url);
+      let url = format!("pushed://{k}/{s}{rest}");
+      assert!(from_url(&url).is_some(), "Should parse: {url}");
     }
-    for url in ["pushed://".to_string(), format!("pushed://{}", k), "pushed://:@/".to_string(), format!("pushed://{}/{}/dropped_value/", k, s)] {
-      assert!(from_url(&url).is_none(), "Should not parse: {}", url);
+    for url in ["pushed://".to_string(), format!("pushed://{k}"), "pushed://:@/".to_string(), format!("pushed://{k}/{s}/dropped_value/")] {
+      assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }
-    let obj = Pushed::from_url(&ParsedUrl::parse(&format!("pushed://{}/{}/@user/%23chan/bad_one?to=plain", k, s)).unwrap()).unwrap();
+    let obj = Pushed::from_url(&ParsedUrl::parse(&format!("pushed://{k}/{s}/@user/%23chan/bad_one?to=plain")).unwrap()).unwrap();
     assert_eq!(obj.channels, vec!["chan", "plain"]);
     assert_eq!(obj.users, vec!["user"]);
   }
@@ -196,7 +196,7 @@ mod tests {
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("pushed://{}/{}", k, s)).unwrap();
+    let svc = from_url(&format!("pushed://{k}/{s}")).unwrap();
     assert_eq!((svc.title_maxlen(), svc.body_maxlen()), (0, 160));
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -207,7 +207,7 @@ mod tests {
     let (k, s) = keys();
     let server = MockServer::builder().start().await;
     Mock::given(method("POST")).and(path("/1/push")).respond_with(ResponseTemplate::new(200)).expect(3).mount(&server).await;
-    let svc = from_url(&format!("pushed://{}/{}/@ABCD/%23c2/%23c1", k, s)).unwrap();
+    let svc = from_url(&format!("pushed://{k}/{s}/@ABCD/%23c2/%23c1")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     let bodies: Vec<Value> =
@@ -230,7 +230,7 @@ mod tests {
     for status in [500, 999] {
       let server = MockServer::builder().start().await;
       Mock::given(method("POST")).and(path("/1/push")).respond_with(ResponseTemplate::new(status)).expect(2).mount(&server).await;
-      let svc = from_url(&format!("pushed://{}/{}/%23c/@u", k, s)).unwrap();
+      let svc = from_url(&format!("pushed://{k}/{s}/%23c/@u")).unwrap();
       let ctx = NotifyContext { body: "B".into(), ..Default::default() };
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     }

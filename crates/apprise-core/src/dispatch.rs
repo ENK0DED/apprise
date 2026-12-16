@@ -120,7 +120,7 @@ pub(crate) async fn notify(services: &[std::sync::Arc<dyn Notify>], filter: &Tag
     return finish(ResultStatus::Failure, Vec::new());
   }
 
-  let calls: Vec<Call> = services
+  let calls: Vec<Call<'_>> = services
     .iter()
     .filter_map(|svc| {
       let tags = parse_service_tags(&svc.tags());
@@ -135,7 +135,7 @@ pub(crate) async fn notify(services: &[std::sync::Arc<dyn Notify>], filter: &Tag
 
   if filter.has_explicit_priority() {
     // An exact priority sends one flat batch without escalation.
-    let batch: Vec<&Call> = calls.iter().collect();
+    let batch: Vec<&Call<'_>> = calls.iter().collect();
     let (ok, results) = run_batch(&batch, ctx, opts, call_deadline).await;
     let status = aggregate_status(ok, &results);
     return finish(status, results);

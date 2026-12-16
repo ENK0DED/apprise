@@ -159,7 +159,7 @@ fn quote_clean(line: &str) -> String {
   let lead = spaces(line);
   if lead <= 3 && line[lead..].starts_with('>') {
     let after = &line[lead + 1..];
-    return after.strip_prefix(' ').unwrap_or(after).to_string();
+    return after.trim_prefix(' ').to_string();
   }
   line.to_string()
 }
@@ -455,7 +455,7 @@ impl BlockParser<'_> {
         } else {
           let pre = self.md.tree.sub(parent, "pre");
           let code = self.md.tree.sub(pre, "code");
-          self.md.tree.nodes[code].text = Some(Text::atomic(format!("{}\n", escaped)));
+          self.md.tree.nodes[code].text = Some(Text::atomic(format!("{escaped}\n")));
         }
         if !rest.is_empty() {
           blocks.push_front(rest);
@@ -479,7 +479,7 @@ impl BlockParser<'_> {
         if !before.is_empty() {
           self.parse_blocks(parent, VecDeque::from([before.to_string()]));
         }
-        let h = self.md.tree.sub(parent, &format!("h{}", level));
+        let h = self.md.tree.sub(parent, &format!("h{level}"));
         self.md.tree.nodes[h].text = Some(Text::plain(pystr::strip(&header)));
         if !after.is_empty() {
           let after = if self.isstate("looselist") { loose_detab(after, 1) } else { after.to_string() };
@@ -494,7 +494,7 @@ impl BlockParser<'_> {
         let block = blocks.pop_front().unwrap();
         let lines: Vec<&str> = block.split('\n').collect();
         let level = if lines[1].starts_with('=') { 1 } else { 2 };
-        let h = self.md.tree.sub(parent, &format!("h{}", level));
+        let h = self.md.tree.sub(parent, &format!("h{level}"));
         self.md.tree.nodes[h].text = Some(Text::plain(pystr::strip(lines[0])));
         if lines.len() > 2 {
           blocks.push_front(lines[2..].join("\n"));
@@ -570,7 +570,7 @@ impl BlockParser<'_> {
             if let Some(sibling) = tree.last_child(parent) {
               let tail = match &tree.nodes[sibling].tail {
                 Some(t) if !t.s.is_empty() => format!("{}\n{}", t.s, block),
-                _ => format!("\n{}", block),
+                _ => format!("\n{block}"),
               };
               tree.nodes[sibling].tail = Some(Text::plain(tail));
             } else if tree.has_text(parent) {
@@ -724,10 +724,10 @@ impl BlockParser<'_> {
     let cells = split_row(row, border);
     for (i, a) in align.iter().enumerate() {
       let c = self.md.tree.sub(tr, tag);
-      let text = cells.get(i).map(|s| s.trim_matches(' ').to_string()).unwrap_or_default();
+      let text = cells.get(i).map_or_default(|s| s.trim_matches(' ').to_string());
       self.md.tree.nodes[c].text = Some(Text::plain(text));
       if let Some(a) = a {
-        self.md.tree.set_attr(c, "style", format!("text-align: {};", a));
+        self.md.tree.set_attr(c, "style", format!("text-align: {a};"));
       }
     }
   }
@@ -752,7 +752,7 @@ fn detab(text: &str, length: usize) -> (String, String) {
 
 fn loose_detab(text: &str, level: usize) -> String {
   let prefix = " ".repeat(TAB * level);
-  text.split('\n').map(|line| line.strip_prefix(prefix.as_str()).unwrap_or(line)).collect::<Vec<_>>().join("\n")
+  text.split('\n').map(|line| line.trim_prefix(prefix.as_str())).collect::<Vec<_>>().join("\n")
 }
 
 pub(super) fn code_escape(text: &str) -> String {

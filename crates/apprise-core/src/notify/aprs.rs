@@ -129,7 +129,7 @@ impl Aprs {
 
   fn server(&self) -> String {
     let host = APRS_LOCALES.iter().find(|(k, _)| *k == self.locale).map(|(_, h)| *h).unwrap_or("euro.aprs2.net");
-    service_base(&format!("{}:{}", host, NOTIFY_PORT))
+    service_base(&format!("{host}:{NOTIFY_PORT}"))
   }
 
   async fn write(&self, stream: &mut TcpStream, data: &str) -> Result<(), String> {
@@ -180,7 +180,7 @@ impl Aprs {
     }
     let (callsign, status) = (fields[2], fields[3]);
     if callsign != self.user {
-      return Err(format!("call signs differ: {}", callsign));
+      return Err(format!("call signs differ: {callsign}"));
     }
     if status.starts_with("unverified") {
       return Err("invalid APRS-IS password for given call sign".into());
@@ -236,8 +236,8 @@ fn prepare_payload(body: &str) -> String {
 /// return every length it can end at, in the order a backtracking regex
 /// tries them.
 fn call_sign_lengths(chars: &[char]) -> Vec<usize> {
-  let alnum = |i: usize| chars.get(i).is_some_and(|c| c.is_ascii_alphanumeric());
-  let digit = |i: usize| chars.get(i).is_some_and(|c| c.is_ascii_digit());
+  let alnum = |i: usize| chars.get(i).is_some_and(char::is_ascii_alphanumeric);
+  let digit = |i: usize| chars.get(i).is_some_and(char::is_ascii_digit);
   let mut out = Vec::new();
   for prefix in [2, 1] {
     if !(0..prefix).all(alnum) || !digit(prefix) {
@@ -410,7 +410,7 @@ mod tests {
       // Not a call sign; it loads but has no one to notify
       "aprs://DF1JSL-15:12345@invalid_target",
     ] {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -427,7 +427,7 @@ mod tests {
       "aprs://DF1JSL-15:12345@DF1ABC?delay=-1",
       "aprs://DF1JSL-15:12345@DF1ABC?delay=abc",
     ] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -500,7 +500,7 @@ mod tests {
       loop {
         if line.starts_with("user ") {
           let call = line.split(' ').nth(1).unwrap_or("").to_string();
-          writer.write_all(format!("# logresp {} {}, server T2TEST\r\n", call, verified).as_bytes()).await.unwrap();
+          writer.write_all(format!("# logresp {call} {verified}, server T2TEST\r\n").as_bytes()).await.unwrap();
         }
         lines.push(std::mem::take(&mut line));
         if reader.read_line(&mut line).await.unwrap_or(0) == 0 {

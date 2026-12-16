@@ -78,9 +78,9 @@ impl Streamlabs {
       call,
       alert_type,
       image_href: qsd("image_href").unwrap_or_default(),
-      sound_href: qsd("sound_href").map(|s| s.trim().to_string()).unwrap_or_default(),
+      sound_href: qsd("sound_href").map_or_default(|s| s.trim().to_string()),
       duration: qsd("duration").map(|d| d.trim().to_uppercase()).unwrap_or_else(|| "1000".into()),
-      special_text_color: qsd("special_text_color").map(|c| c.trim().to_uppercase()).unwrap_or_default(),
+      special_text_color: qsd("special_text_color").map_or_default(|c| c.trim().to_uppercase()),
       amount: qsd("amount").unwrap_or_else(|| "0".into()),
       currency,
       name,
@@ -177,7 +177,7 @@ mod tests {
   const TOKEN: &str = "IcIcArukDQtuC1is1X1UdKZjTg118Lag2vScOmso";
 
   fn streamlabs(query: &str) -> Streamlabs {
-    Streamlabs::from_url(&ParsedUrl::parse(&format!("strmlabs://{}/{}", TOKEN, query)).unwrap()).unwrap()
+    Streamlabs::from_url(&ParsedUrl::parse(&format!("strmlabs://{TOKEN}/{query}")).unwrap()).unwrap()
   }
 
   #[test]
@@ -193,7 +193,7 @@ mod tests {
       format!("strmlabs://{}/?identifier=x", TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -210,7 +210,7 @@ mod tests {
       format!("strmlabs://{}/?alert_type=Donation", TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -232,16 +232,14 @@ mod tests {
     Mock::given(method("POST"))
       .and(path("/api/v1.0/alerts"))
       .and(body_string(format!(
-        "access_token={}&type=donation&image_href=&sound_href=https%3A%2F%2Fx%2Fs.mp3&message=T&user_message=B&duration=1000&special_text_color=CRIMSON",
-        TOKEN
+        "access_token={TOKEN}&type=donation&image_href=&sound_href=https%3A%2F%2Fx%2Fs.mp3&message=T&user_message=B&duration=1000&special_text_color=CRIMSON"
       )))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
     let svc =
-      from_url(&format!("strmlabs://{}/?duration=1000&image_href=&sound_href=%20https://x/s.mp3&alert_type=donation&special_text_color=crimson", TOKEN))
-        .unwrap();
+      from_url(&format!("strmlabs://{TOKEN}/?duration=1000&image_href=&sound_href=%20https://x/s.mp3&alert_type=donation&special_text_color=crimson")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -251,12 +249,12 @@ mod tests {
     let server = MockServer::builder().start().await;
     Mock::given(method("POST"))
       .and(path("/api/v1.0/alerts"))
-      .and(body_string(format!("access_token={}&type=donation&image_href=&sound_href=&message=B&user_message=&duration=1000&special_text_color=", TOKEN)))
+      .and(body_string(format!("access_token={TOKEN}&type=donation&image_href=&sound_href=&message=B&user_message=&duration=1000&special_text_color=")))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("strmlabs://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("strmlabs://{TOKEN}")).unwrap();
     let ctx = NotifyContext { body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -266,12 +264,12 @@ mod tests {
     let server = MockServer::builder().start().await;
     Mock::given(method("POST"))
       .and(path("/api/v1.0/donations"))
-      .and(body_string(format!("name=MixedCase&identifier=PyT&amount=20&currency=USD&access_token={}&message=T%0D%0AB", TOKEN)))
+      .and(body_string(format!("name=MixedCase&identifier=PyT&amount=20&currency=USD&access_token={TOKEN}&message=T%0D%0AB")))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("strmlabs://{}/?name=MixedCase&identifier=PyT&amount=20&currency=usd&call=donations", TOKEN)).unwrap();
+    let svc = from_url(&format!("strmlabs://{TOKEN}/?name=MixedCase&identifier=PyT&amount=20&currency=usd&call=donations")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
@@ -280,8 +278,8 @@ mod tests {
   async fn test_send_failures() {
     for (call, status) in [("alerts", 500), ("donations", 500), ("alerts", 999), ("donations", 201)] {
       let server = MockServer::builder().start().await;
-      Mock::given(method("POST")).and(path(format!("/api/v1.0/{}", call))).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("strmlabs://{}/?call={}", TOKEN, call)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/api/v1.0/{call}"))).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
+      let svc = from_url(&format!("strmlabs://{TOKEN}/?call={call}")).unwrap();
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     }
@@ -292,6 +290,6 @@ mod tests {
     let details = Streamlabs::static_details();
     assert_eq!(details.service_name, "Streamlabs");
     assert_eq!(details.protocols, vec!["strmlabs"]);
-    assert_eq!(from_url(&format!("strmlabs://{}", TOKEN)).unwrap().body_maxlen(), 255);
+    assert_eq!(from_url(&format!("strmlabs://{TOKEN}")).unwrap().body_maxlen(), 255);
   }
 }

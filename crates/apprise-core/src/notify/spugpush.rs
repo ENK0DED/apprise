@@ -93,7 +93,7 @@ mod tests {
       format!("spugpush://{}_-", TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
@@ -109,16 +109,16 @@ mod tests {
       format!("https://push.spug.dev/send/{}/", TOKEN),
     ];
     for url in &urls {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
   #[test]
   fn test_from_url_fields() {
-    let sp = SpugPush::from_url(&ParsedUrl::parse(&format!("spugpush://{}", TOKEN)).unwrap()).unwrap();
+    let sp = SpugPush::from_url(&ParsedUrl::parse(&format!("spugpush://{TOKEN}")).unwrap()).unwrap();
     assert_eq!(sp.token, TOKEN);
     // The registry converts the native URL
-    let native = crate::notify::registry::NATIVE_URLS.iter().find_map(|n| (n.convert)(&format!("https://push.spug.dev/send/{}", TOKEN))).unwrap();
+    let native = crate::notify::registry::NATIVE_URLS.iter().find_map(|n| (n.convert)(&format!("https://push.spug.dev/send/{TOKEN}"))).unwrap();
     let sp = SpugPush::from_url(&ParsedUrl::parse(&native).unwrap()).unwrap();
     assert_eq!(sp.token, TOKEN);
   }
@@ -135,14 +135,14 @@ mod tests {
   async fn send_expecting(ctx: &NotifyContext, expected: serde_json::Value) {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path(format!("/send/{}", TOKEN)))
+      .and(path(format!("/send/{TOKEN}")))
       .and(header("Content-Type", "application/json"))
       .and(body_json(expected))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url(&format!("spugpush://{}", TOKEN)).unwrap();
+    let svc = from_url(&format!("spugpush://{TOKEN}")).unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(ctx)).await.unwrap());
   }
 
@@ -156,8 +156,8 @@ mod tests {
   async fn test_send_failure() {
     for code in [500, 999] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path(format!("/send/{}", TOKEN))).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
-      let svc = from_url(&format!("spugpush://{}", TOKEN)).unwrap();
+      Mock::given(method("POST")).and(path(format!("/send/{TOKEN}"))).respond_with(ResponseTemplate::new(code)).expect(1).mount(&server).await;
+      let svc = from_url(&format!("spugpush://{TOKEN}")).unwrap();
       assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.is_err());
     }
   }

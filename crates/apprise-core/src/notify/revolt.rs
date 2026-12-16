@@ -115,7 +115,7 @@ impl Revolt {
       let now = Instant::now();
       // Wait out an announced rate limit instead of the usual interval
       let wait = {
-        let rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+        let rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         (rl.remaining <= 0 && now < rl.reset).then(|| rl.reset - now + self.clock_skew)
       };
       crate::notify::throttle_for(wait).await;
@@ -142,7 +142,7 @@ impl Revolt {
       let status = r.status().as_u16();
       let header_int = |name: &str| r.headers().get(name).and_then(|v| v.to_str().ok()).and_then(|v| v.trim().parse::<i64>().ok());
       if let Some(remaining) = header_int("X-RateLimit-Remaining") {
-        let mut rl = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner());
+        let mut rl = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         rl.remaining = remaining;
         if let Some(after_ms) = header_int("X-RateLimit-Reset-After") {
           rl.reset = now + Duration::from_millis(after_ms.max(0) as u64);
@@ -158,7 +158,7 @@ impl Revolt {
       tracing::debug!("Response Details:\r\n{}", r.text().await.unwrap_or_default().chars().take(2000).collect::<String>());
       if status == 429 && retries > 0 {
         retries -= 1;
-        let reset = self.ratelimit.lock().unwrap_or_else(|e| e.into_inner()).reset;
+        let reset = self.ratelimit.lock().unwrap_or_else(std::sync::PoisonError::into_inner).reset;
         tracing::warn!(
           "Revolt request limit reached; instructed to throttle for {:.3}s",
           (reset.saturating_duration_since(now) + self.clock_skew).as_secs_f64()
@@ -238,7 +238,7 @@ mod tests {
   fn test_invalid_urls() {
     let no_token = format!("revolt://?channel={}", "i".repeat(24));
     for url in ["revolt://", "revolt://:@/", no_token.as_str()] {
-      assert!(from_url(url).is_none(), "Should not parse: {}", url);
+      assert!(from_url(url).is_none(), "Should not parse: {url}");
     }
   }
 
@@ -259,7 +259,7 @@ mod tests {
       format!("revolt://{}/{}?icon_url=http://localhost/test.jpg", bot, chan),
     ];
     for url in &urls {
-      assert!(from_url(url).is_some(), "Should parse: {}", url);
+      assert!(from_url(url).is_some(), "Should parse: {url}");
     }
   }
 
