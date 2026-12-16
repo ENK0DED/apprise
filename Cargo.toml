@@ -3,7 +3,7 @@ members = ["crates/apprise-core", "crates/apprise-cli", "crates/apprise-napi"]
 resolver = "3"
 
 [workspace.package]
-version = "2.1.0"
+version = "2.4.0"
 edition = "2024"
 rust-version = "1.100.1"
 license = "BSD-2-Clause"
@@ -57,12 +57,14 @@ base64 = "0.23"
 
 # System paths
 dirs = "7"
+encoding_rs = "0.8"
 
 # Compression (persistent storage files, pure Rust backend)
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 
 # MIME type detection from file names (already used by reqwest multipart)
 mime_guess = "2"
+mailparse = "0.18"
 
 # Random
 rand = "0.10"

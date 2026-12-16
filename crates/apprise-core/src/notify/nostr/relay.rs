@@ -16,7 +16,7 @@ use base64::engine::general_purpose::STANDARD as B64;
 use serde::Serialize;
 use serde_json::Value;
 use sha1::{Digest, Sha1};
-use std::net::{IpAddr, SocketAddr};
+use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -124,12 +124,9 @@ pub(super) trait RelayStream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> RelayStream for T {}
 
 /// Open the TCP (and TLS) connection to one address.
-async fn connect_to(ip: IpAddr, address: &RelayAddress, verify: bool, timeout: Duration) -> Result<Box<dyn RelayStream>, RelayError> {
+async fn connect_to(ip: SocketAddr, address: &RelayAddress, verify: bool, timeout: Duration) -> Result<Box<dyn RelayStream>, RelayError> {
   let deadline = Instant::now() + timeout;
-  let tcp = tokio::time::timeout(timeout, TcpStream::connect(SocketAddr::new(ip, address.port)))
-    .await
-    .map_err(|_| error("timed out"))?
-    .map_err(|e| error(e.to_string()))?;
+  let tcp = tokio::time::timeout(timeout, TcpStream::connect(ip)).await.map_err(|_| error("timed out"))?.map_err(|e| error(e.to_string()))?;
   let _ = socket2::SockRef::from(&tcp).set_keepalive(true);
   if !address.secure {
     return Ok(Box::new(tcp));
@@ -142,33 +139,28 @@ async fn connect_to(ip: IpAddr, address: &RelayAddress, verify: bool, timeout: D
 }
 
 /// Look `host` up within `timeout`.
-async fn resolve(host: &str, port: u16, timeout: Duration) -> Result<Vec<IpAddr>, RelayError> {
+async fn resolve(host: &str, port: u16, timeout: Duration) -> Result<Vec<SocketAddr>, RelayError> {
   match tokio::time::timeout(timeout, tokio::net::lookup_host((host, port))).await {
-    Ok(Ok(found)) => Ok(found.map(|a| a.ip()).collect()),
+    Ok(Ok(found)) => Ok(found.collect()),
     Ok(Err(e)) => Err(error(e.to_string())),
     Err(_) => Err(error("DNS resolution timed out")),
   }
 }
 
-/// Connect to the relay by name; like upstream's sockets, only IPv4 is
-/// spoken, so the name's first IPv4 address is used.
+/// Try both address families in resolver order within one connect timeout.
 async fn connect_direct(address: &RelayAddress, options: &RelayOptions) -> Result<Box<dyn RelayStream>, RelayError> {
   let deadline = Instant::now() + options.connect_timeout;
   let found = resolve(&address.host, address.port, options.connect_timeout).await?;
-  let ip = found.into_iter().find(IpAddr::is_ipv4).ok_or_else(|| error(format!("{} has no IPv4 address", address.host)))?;
-  connect_to(ip, address, options.verify, deadline.saturating_duration_since(Instant::now())).await
+  let remaining = deadline.saturating_duration_since(Instant::now());
+  connect_in_turn(&address.host, &found, remaining, |ip, wait| connect_to(ip, address, options.verify, wait)).await
 }
 
-/// The public IPv4 addresses worth trying among `found`: each once, and only
-/// the first few. An error says why none can be used.
-fn public_addresses(url: &str, found: &[IpAddr]) -> Result<Vec<IpAddr>, RelayError> {
-  let approved: Vec<IpAddr> = found.iter().copied().filter(|ip| crate::utils::http::is_public_ip_address(&ip.to_string())).collect();
-  if approved.is_empty() {
-    return Err(error(format!("Relay {url} has no usable public address: no address passed the policy")));
-  }
-  let mut addresses: Vec<IpAddr> = Vec::new();
-  for ip in approved.into_iter().filter(IpAddr::is_ipv4) {
-    if !addresses.contains(&ip) {
+/// Public relays can use either address family. Preserve resolver order,
+/// trying each approved address once up to the per-relay limit.
+fn public_addresses(url: &str, found: &[SocketAddr]) -> Result<Vec<SocketAddr>, RelayError> {
+  let mut addresses = Vec::new();
+  for &ip in found {
+    if !addresses.contains(&ip) && crate::utils::http::is_public_ip_address(&ip.ip().to_string()) {
       addresses.push(ip);
       if addresses.len() >= RELAY_MAX_ADDRESSES {
         break;
@@ -176,7 +168,7 @@ fn public_addresses(url: &str, found: &[IpAddr]) -> Result<Vec<IpAddr>, RelayErr
     }
   }
   if addresses.is_empty() {
-    return Err(error(format!("Relay {url} has no public IPv4 address.")));
+    return Err(error(format!("Relay {url} has no usable public address: no address passed the policy")));
   }
   Ok(addresses)
 }
@@ -185,22 +177,23 @@ fn public_addresses(url: &str, found: &[IpAddr]) -> Result<Vec<IpAddr>, RelayErr
 /// looked up once, within the connect timeout, and we then connect to those
 /// exact addresses.
 async fn connect_public(url: &str, address: &RelayAddress, options: &RelayOptions) -> Result<Box<dyn RelayStream>, RelayError> {
+  let deadline = Instant::now() + options.connect_timeout;
   let found =
     resolve(&address.host, address.port, options.connect_timeout).await.map_err(|e| error(format!("Relay {url} has no usable public address: {e}")))?;
   let addresses = public_addresses(url, &found)?;
-  connect_in_turn(url, &addresses, options.connect_timeout, |ip, remaining| connect_to(ip, address, options.verify, remaining)).await
+  connect_in_turn(url, &addresses, deadline.saturating_duration_since(Instant::now()), |ip, remaining| connect_to(ip, address, options.verify, remaining)).await
 }
 
 /// Try `addresses` one after the other until one connects. They share one
 /// connection timeout, so a long list of dead addresses cannot hold us up;
 /// when none works, the last error is reported.
-async fn connect_in_turn<S, F, Fut>(url: &str, addresses: &[IpAddr], timeout: Duration, mut connect: F) -> Result<S, RelayError>
+async fn connect_in_turn<S, F, Fut>(url: &str, addresses: &[SocketAddr], timeout: Duration, mut connect: F) -> Result<S, RelayError>
 where
-  F: FnMut(IpAddr, Duration) -> Fut,
+  F: FnMut(SocketAddr, Duration) -> Fut,
   Fut: std::future::Future<Output = Result<S, RelayError>>,
 {
   let deadline = Instant::now() + timeout;
-  let mut last = error(format!("Relay {url} has no public IPv4 address."));
+  let mut last = error(format!("Relay {url} has no address."));
   for &ip in addresses {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {

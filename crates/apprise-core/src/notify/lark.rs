@@ -1,5 +1,6 @@
 use crate::error::NotifyError;
 use crate::notify::{APP_ID, Notify, NotifyContext, ServiceDetails, build_client, service_base};
+use crate::types::NotifyFormat;
 use crate::utils::parse::ParsedUrl;
 use async_trait::async_trait;
 use serde_json::json;
@@ -34,6 +35,39 @@ impl Lark {
   }
 }
 
+/// Both webhook APIs can refuse a payload with HTTP 200. Older endpoints
+/// return plain text or omit the application-level status entirely.
+pub(super) async fn accepted(response: reqwest::Response) -> bool {
+  use serde_json::Value;
+  let content = response.json::<Value>().await.unwrap_or_default();
+  match &content["code"] {
+    Value::Null => true,
+    Value::Bool(v) => !*v,
+    Value::Number(n) => n.as_f64() == Some(0.0),
+    Value::String(s) => s.is_empty(),
+    Value::Array(a) => a.is_empty(),
+    Value::Object(o) => o.is_empty(),
+  }
+}
+
+/// Lark and Feishu use the same cards but different plain-text line endings.
+pub(super) fn payload(ctx: &NotifyContext, separator: &str) -> serde_json::Value {
+  use crate::types::NotifyType;
+  if ctx.body_format == NotifyFormat::Markdown {
+    let color = match ctx.notify_type {
+      NotifyType::Info => "blue",
+      NotifyType::Warning => "orange",
+      NotifyType::Success => "green",
+      NotifyType::Failure => "red",
+    };
+    let title = if ctx.title.is_empty() { &ctx.asset.app_desc } else { &ctx.title };
+    json!({"msg_type":"interactive","card":{"config":{"wide_screen_mode":true},"header":{"title":{"tag":"plain_text","content":title},"template":color},"elements":[{"tag":"div","text":{"tag":"lark_md","content":ctx.body}}]}})
+  } else {
+    let text = if ctx.title.is_empty() { ctx.body.clone() } else { format!("{}{separator}{}", ctx.title, ctx.body) };
+    json!({"msg_type":"text","content":{"text":text}})
+  }
+}
+
 #[async_trait]
 impl Notify for Lark {
   fn schemas(&self) -> &[&str] {
@@ -48,6 +82,9 @@ impl Notify for Lark {
   fn tags(&self) -> Vec<String> {
     self.tags.clone()
   }
+  fn notify_formats(&self) -> Vec<NotifyFormat> {
+    vec![NotifyFormat::Text, NotifyFormat::Markdown]
+  }
   fn body_maxlen(&self) -> usize {
     19985
   }
@@ -57,8 +94,7 @@ impl Notify for Lark {
   }
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let url = format!("{}/open-apis/bot/v2/hook/{}", service_base("https://open.larksuite.com"), self.token);
-    let text = if ctx.title.is_empty() { ctx.body.clone() } else { format!("{}\n{}", ctx.title, ctx.body) };
-    let payload = json!({ "msg_type": "text", "content": { "text": text } });
+    let payload = payload(ctx, "\n");
     let client = build_client(self.verify_certificate)?;
     // Upstream calls throttle() twice here, which makes every send wait the
     // full 5.5s; once is enough
@@ -66,6 +102,10 @@ impl Notify for Lark {
     let resp = client.post(&url).header("User-Agent", APP_ID).json(&payload).send().await?;
     let status = resp.status();
     if status == reqwest::StatusCode::OK {
+      if !super::lark::accepted(resp).await {
+        tracing::warn!("{} rejected the notification.", self.service_name());
+        return Ok(false);
+      }
       tracing::info!("Lark notification sent successfully.");
       Ok(true)
     } else {
@@ -84,6 +124,16 @@ mod tests {
 
   fn parse_lark(url: &str) -> Option<Lark> {
     ParsedUrl::parse(url).and_then(|p| Lark::from_url(&p))
+  }
+
+  #[test]
+  fn markdown_card() {
+    let ctx =
+      NotifyContext { body_format: NotifyFormat::Markdown, body: "**alert**".into(), notify_type: crate::types::NotifyType::Failure, ..Default::default() };
+    let data = payload(&ctx, "\n");
+    assert_eq!(data["card"]["header"]["title"]["content"], ctx.asset.app_desc);
+    assert_eq!(data["card"]["header"]["template"], "red");
+    assert_eq!(data["card"]["elements"][0]["text"], json!({"tag":"lark_md","content":"**alert**"}));
   }
 
   #[test]
@@ -153,6 +203,19 @@ mod tests {
   async fn test_send() {
     send_expecting(&NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() }, "T\nB").await;
     send_expecting(&NotifyContext { body: "B".into(), ..Default::default() }, "B").await;
+  }
+
+  #[tokio::test]
+  async fn response_code() {
+    for url in ["lark://abcd-1234", "feishu://token"] {
+      let svc = from_url(url).unwrap();
+      for (body, ok) in [(r#"{"code":9499,"msg":"Bad Request"}"#, false), (r#"{"code":0}"#, true), (r#"{"StatusCode":0}"#, true), ("ok", true)] {
+        let server = MockServer::start().await;
+        Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_string(body)).expect(1).mount(&server).await;
+        let ctx = NotifyContext { body_format: NotifyFormat::Markdown, body: "**alert**".into(), ..Default::default() };
+        assert_eq!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), ok);
+      }
+    }
   }
 
   #[tokio::test]

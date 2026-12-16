@@ -16,7 +16,7 @@ use std::sync::LazyLock;
 
 use regex_lite::Regex;
 
-use super::{ConfigItem, GroupTags, ParseOutput, apply_groups, assign_group, loggable, normalize_tag_groups, split_lines, tag_has_retry, tag_set};
+use super::{ConfigItem, GroupLookup, GroupTags, ParseOutput, assign_group, loggable, split_lines, tag_has_retry, tag_set};
 use crate::asset::AppriseAsset;
 use crate::error::ConfigError;
 use crate::notify::registry;
@@ -93,10 +93,10 @@ pub fn parse_text(content: &str, asset: &AppriseAsset) -> Result<ParseOutput, Co
     preloaded.push((parsed, tags, line, logged));
   }
 
-  normalize_tag_groups(&mut group_tags);
+  let mut groups = GroupLookup::new(&group_tags);
 
   for (mut parsed, mut tags, line, logged) in preloaded {
-    apply_groups(&mut tags, &group_tags);
+    groups.apply(&mut tags)?;
     parsed.assigned_tags = Some(tags.into_iter().collect());
     match registry::from_parsed(&parsed) {
       Some(service) => {

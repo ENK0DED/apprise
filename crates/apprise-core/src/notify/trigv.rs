@@ -110,7 +110,7 @@ impl Trigv {
         let port = self.port.map_or_default(|p| format!(":{p}"));
         format!("{schema}://{host}{port}/api/v1/events")
       }
-      None => format!("{}/api/v1/events", service_base("https://api.trigv.com")),
+      None => format!("{}/v1/events", service_base("https://api.trigv.com")),
     }
   }
 
@@ -212,6 +212,8 @@ impl Notify for Trigv {
       }
       payload["delivery_urgency"] = json!(urgency);
 
+      let fingerprint = super::incident::sha256_hex(&payload.to_string());
+      payload["idempotency_key"] = json!(super::incident::retry_key(&fingerprint));
       crate::notify::throttle().await;
       let resp = client
         .post(&url)
@@ -230,7 +232,12 @@ impl Notify for Trigv {
         Ok(r) => {
           let status = r.status().as_u16();
           tracing::warn!("Failed to send Trigv notification to {}: {}error={}.", channel, error_hint(status), status);
-          tracing::debug!("Response Details: {}", r.text().await.unwrap_or_default());
+          if let Some(id) = r.headers().get("x-request-id") {
+            tracing::warn!(?id, "Trigv request ID");
+          }
+          if let Some(delay) = r.headers().get("retry-after") {
+            tracing::warn!(?delay, "Trigv Retry-After");
+          }
           has_error = true;
         }
         Err(e) => {
@@ -249,6 +256,8 @@ fn error_hint(status: u16) -> &'static str {
     401 => "Unauthorized - Invalid API key., ",
     403 => "Forbidden - Revoked key, missing scope, or inactive workspace., ",
     404 => "Not found - Channel does not exist., ",
+    409 => "Conflict - Another request is delivering this event., ",
+    503 => "Push delivery temporarily unavailable., ",
     422 => "Validation error - Check payload fields., ",
     429 => "Rate limit exceeded., ",
     _ => "",
@@ -266,7 +275,7 @@ mod tests {
   /// The POSTs this test sent; other processes probing localhost ports can
   /// reach a mock server too, so anything else is ignored.
   async fn received(server: &MockServer) -> Vec<wiremock::Request> {
-    crate::notify::custom_json::requests_to(server, "POST", "/api/v1/events").await
+    crate::notify::custom_json::requests_to(server, "POST", "/v1/events").await
   }
 
   const KEY: &str = "trgv_a1b2c3d4_0123456789abcdef0123456789abcdef";
@@ -281,7 +290,7 @@ mod tests {
 
   async fn send_ok(url: &str, ctx: &NotifyContext) -> (bool, Vec<wiremock::Request>) {
     let server = MockServer::start().await;
-    Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
+    Mock::given(method("POST")).and(path("/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
     let svc = from_url(url).unwrap();
     let ok = crate::notify::with_test_base(server.uri(), svc.send(ctx)).await.unwrap();
     (ok, received(&server).await)
@@ -370,7 +379,7 @@ mod tests {
   async fn test_send_general() {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
-      .and(path("/api/v1/events"))
+      .and(path("/v1/events"))
       .and(header("User-Agent", APP_ID))
       .and(header("Accept", "application/json"))
       .and(header("Content-Type", "application/json"))
@@ -385,7 +394,11 @@ mod tests {
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
     let payloads = bodies(&received(&server).await);
     assert_eq!(
-      payloads[0],
+      {
+        let mut data = payloads[0].clone();
+        assert_eq!(data.as_object_mut().unwrap().remove("idempotency_key").unwrap().as_str().unwrap().len(), 36);
+        data
+      },
       json!({ "channel": "alerts", "title": "Cron", "level": "error", "description": "Backup failed", "delivery_urgency": "time_sensitive" })
     );
   }
@@ -401,7 +414,11 @@ mod tests {
     let channels: Vec<&str> = payloads.iter().map(|p| p["channel"].as_str().unwrap()).collect();
     assert_eq!(channels, vec!["alpha", "beta", "zeta"]);
     assert_eq!(
-      payloads[0],
+      {
+        let mut data = payloads[0].clone();
+        assert_eq!(data.as_object_mut().unwrap().remove("idempotency_key").unwrap().as_str().unwrap().len(), 36);
+        data
+      },
       json!({
         "channel": "alpha",
         "title": "T",
@@ -469,8 +486,8 @@ mod tests {
   #[tokio::test]
   async fn test_send_partial_failure() {
     let server = MockServer::start().await;
-    Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).mount(&server).await;
-    Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
+    Mock::given(method("POST")).and(path("/v1/events")).respond_with(ResponseTemplate::new(500)).up_to_n_times(1).mount(&server).await;
+    Mock::given(method("POST")).and(path("/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
     let svc = from_url(&format!("trigvs://{KEY}/alerts/ops")).unwrap();
     let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
@@ -482,7 +499,7 @@ mod tests {
   async fn test_send_failures() {
     for status in [401u16, 422, 999, 204] {
       let server = MockServer::start().await;
-      Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
+      Mock::given(method("POST")).and(path("/v1/events")).respond_with(ResponseTemplate::new(status)).expect(1).mount(&server).await;
       let svc = from_url(&format!("trigvs://{KEY}")).unwrap();
       let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
       assert!(!crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap(), "status {status}");
@@ -497,25 +514,24 @@ mod tests {
     let server = MockServer::start().await;
     // The second channel fails once; the retry only sends to it again.
     Mock::given(method("POST"))
-      .and(path("/api/v1/events"))
+      .and(path("/v1/events"))
       .and(body_partial_json(json!({"channel": "ops"})))
       .respond_with(ResponseTemplate::new(500))
       .up_to_n_times(1)
       .with_priority(1)
       .mount(&server)
       .await;
-    Mock::given(method("POST")).and(path("/api/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
+    Mock::given(method("POST")).and(path("/v1/events")).respond_with(ResponseTemplate::new(202)).mount(&server).await;
     let mut a = crate::Apprise::new();
     assert!(a.add(&format!("trigvs://{KEY}/alerts/ops?retry=1&wait=0")));
     assert!(
       crate::notify::with_test_base(server.uri(), a.notify(&NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() })).await.is_success()
     );
-    let sent: Vec<serde_json::Value> = crate::notify::custom_json::requests_to(&server, "POST", "/api/v1/events")
-      .await
-      .iter()
-      .map(|r| r.body_json::<serde_json::Value>().unwrap()["channel"].clone())
-      .collect();
-    assert_eq!(sent, vec![json!("alerts"), json!("ops"), json!("ops")]);
+    let sent: Vec<serde_json::Value> =
+      crate::notify::custom_json::requests_to(&server, "POST", "/v1/events").await.iter().map(|r| r.body_json::<serde_json::Value>().unwrap()).collect();
+    assert_eq!(sent.iter().map(|p| p["channel"].as_str().unwrap()).collect::<Vec<_>>(), ["alerts", "ops", "ops"]);
+    assert_ne!(sent[0]["idempotency_key"], sent[1]["idempotency_key"]);
+    assert_eq!(sent[1]["idempotency_key"], sent[2]["idempotency_key"]);
   }
 
   /// A YAML `api_key:` replaces the URL's, as upstream's constructor
@@ -528,7 +544,7 @@ mod tests {
     let server = MockServer::start().await;
     let other = "trgv_e5f6a7b8_fedcba9876543210fedcba9876543210";
     Mock::given(method("POST"))
-      .and(path("/api/v1/events"))
+      .and(wiremock::matchers::path_regex("^/(api/)?v1/events$"))
       .and(header("Authorization", format!("Bearer {other}").as_str()))
       .respond_with(ResponseTemplate::new(202))
       .expect(2)

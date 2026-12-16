@@ -1,7 +1,9 @@
 use crate::error::NotifyError;
 use crate::notify::{APP_ID, Notify, NotifyContext, ServiceDetails, build_client, service_base};
+use crate::types::NotifyFormat;
 use crate::utils::parse::ParsedUrl;
 use async_trait::async_trait;
+#[cfg(test)]
 use serde_json::json;
 
 /// Feishu bot webhook: `feishu://{token}`.
@@ -49,20 +51,27 @@ impl Notify for FeiShu {
   fn tags(&self) -> Vec<String> {
     self.tags.clone()
   }
-  fn title_maxlen(&self) -> usize {
-    0
+  fn overflow_amalgamate_title(&self) -> bool {
+    true
+  }
+  fn notify_formats(&self) -> Vec<NotifyFormat> {
+    vec![NotifyFormat::Text, NotifyFormat::Markdown]
   }
   fn body_maxlen(&self) -> usize {
     19985
   }
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
     let url = format!("{}/open-apis/bot/v2/hook/{}/", service_base("https://open.feishu.cn"), self.token);
-    let payload = json!({ "msg_type": "text", "content": { "text": ctx.body } });
+    let payload = super::lark::payload(ctx, "\r\n");
     let client = build_client(self.verify_certificate)?;
     crate::notify::throttle().await;
     let resp = client.post(&url).header("User-Agent", APP_ID).json(&payload).send().await?;
     let status = resp.status();
     if status == reqwest::StatusCode::OK {
+      if !super::lark::accepted(resp).await {
+        tracing::warn!("{} rejected the notification.", self.service_name());
+        return Ok(false);
+      }
       tracing::info!("Sent Feishu notification.");
       Ok(true)
     } else {
@@ -111,7 +120,7 @@ mod tests {
     assert_eq!(details.protocols, vec!["feishu"]);
     assert!(!details.attachment_support);
     let svc = from_url("feishu://abc123").unwrap();
-    assert_eq!(svc.title_maxlen(), 0);
+    assert!(svc.overflow_amalgamate_title());
     assert_eq!(svc.body_maxlen(), 19985);
   }
 
@@ -127,7 +136,7 @@ mod tests {
       .mount(&server)
       .await;
     let svc = from_url("feishu://abc-123_X").unwrap();
-    let ctx = NotifyContext { body: "T\r\nB".into(), ..Default::default() };
+    let ctx = NotifyContext { title: "T".into(), body: "B".into(), ..Default::default() };
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
 

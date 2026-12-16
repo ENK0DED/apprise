@@ -283,6 +283,7 @@ mod tests {
     assert_eq!(obj.endpoint(), "https://localhost:8443/go%20alert/sub/api/v2/generic/incoming");
     assert_eq!(goalert(&format!("goalert://localhost/{KEY1}")).endpoint(), "http://localhost/api/v2/generic/incoming");
     assert_eq!(goalert(&format!("goalert://localhost/{KEY1}?action=%20TRIG%20")).action, "trigger");
+    assert_eq!(goalert(&format!("goalert://localhost/{KEY1}?action=%2520%2520")).action, "map");
     assert_eq!(goalert(&format!("goalert://localhost/{KEY1}?action=c")).action, "close");
     assert_eq!(goalert(&format!("goalert://localhost/?token={KEY1}")).targets, vec![KEY1]);
     // Path entries that are not keys are where GoAlert is hosted

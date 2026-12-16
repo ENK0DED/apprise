@@ -101,8 +101,8 @@ accept them).</li>
   <li>Amazing response times because all messages sent asynchronously.</li>
 </ul>
 
-<p>This is the Rust port of Apprise. It accepts the same service URLs,
-configuration files, options and exit codes as upstream Apprise 2.1.0.</p>
+<p>This is the Rust port of Apprise 2.4.0. It supports TEXT and YAML
+configuration and additional notification providers.</p>
 
 <h2 id="OPTIONS">OPTIONS</h2>
 
@@ -111,6 +111,15 @@ configuration files, options and exit codes as upstream Apprise 2.1.0.</p>
 <p><code>-b</code>, <code>--body=</code><var>VALUE</var>:
   Specify the message body. If no body is specified then content is read from
   <var>stdin</var>.</p>
+
+<p><code>--email-input</code>:
+  Read MIME email from standard input. The subject supplies the title unless overridden. If all deliveries fail without timing out, retry once without the email attachments while time remains.</p>
+
+<p><code>--email-attach-max=</code><var>COUNT</var>:
+  Limit email attachments to COUNT files (default 50). Use zero to omit them all.</p>
+
+<p><code>--exit-codes=</code><var>MODE</var>:
+  Select apprise (default) or sysexits. In sysexits mode, successful and partial delivery return 0, invalid email returns 65, unmatched tags return 67, and failure or timeout returns 75.</p>
 
 <p><code>-t</code>, <code>--title=</code><var>VALUE</var>:
   Specify the message title. This field is completely optional.</p>

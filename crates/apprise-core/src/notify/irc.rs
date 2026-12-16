@@ -272,15 +272,17 @@ impl Irc {
 
   /// Connect, optionally over TLS, run the exchange and quit.
   async fn run(&self, nickname: String, fullname: String, ctx: &NotifyContext, message: &str) -> Result<(), String> {
-    let addr = format!("{}:{}", self.host, self.port);
-    let tcp = tokio::time::timeout(self.timeout, TcpStream::connect(&addr)).await.map_err(|_| "connect timed out".to_string())?.map_err(|e| e.to_string())?;
+    // DNS, every candidate address and immediate TLS share one deadline.
+    let deadline = tokio::time::Instant::now() + self.timeout;
+    let host = self.host.strip_prefix('[').and_then(|s| s.strip_suffix(']')).unwrap_or(&self.host);
+    let tcp = tokio::time::timeout_at(deadline, TcpStream::connect((host, self.port)))
+      .await
+      .map_err(|_| "connect timed out".to_string())?
+      .map_err(|e| e.to_string())?;
     let _ = crate::utils::socket::set_keepalive(&tcp, 60);
     let stream: Box<dyn IrcStream> = if self.secure {
-      let name = rustls::pki_types::ServerName::try_from(self.host.clone()).map_err(|e| format!("invalid TLS server name: {e}"))?;
-      let tls = tokio::time::timeout(self.timeout, crate::utils::socket::tls_connector(self.verify).connect(name, tcp))
-        .await
-        .map_err(|_| "TLS handshake timed out".to_string())?
-        .map_err(|e| format!("TLS handshake failed: {e}"))?;
+      let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+      let tls = crate::utils::socket::start_tls(tcp, host, self.verify, remaining).await.map_err(|e| e.to_string())?;
       Box::new(tls)
     } else {
       Box::new(tcp)

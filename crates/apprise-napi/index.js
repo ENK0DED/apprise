@@ -104,8 +104,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-android-arm64')
         const bindingPackageVersion = require('@enk0ded/apprise-android-arm64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -120,8 +120,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-android-arm-eabi')
         const bindingPackageVersion = require('@enk0ded/apprise-android-arm-eabi/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -141,8 +141,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-win32-x64-gnu')
           const bindingPackageVersion = require('@enk0ded/apprise-win32-x64-gnu/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -157,8 +157,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-win32-x64-msvc')
           const bindingPackageVersion = require('@enk0ded/apprise-win32-x64-msvc/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -174,8 +174,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-win32-ia32-msvc')
         const bindingPackageVersion = require('@enk0ded/apprise-win32-ia32-msvc/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -190,8 +190,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-win32-arm64-msvc')
         const bindingPackageVersion = require('@enk0ded/apprise-win32-arm64-msvc/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -209,8 +209,8 @@ function requireNative() {
     try {
       const binding = require('@enk0ded/apprise-darwin-universal')
       const bindingPackageVersion = require('@enk0ded/apprise-darwin-universal/package.json').version
-      if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-        throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+      if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+        throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
       }
       return binding
     } catch (e) {
@@ -225,8 +225,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-darwin-x64')
         const bindingPackageVersion = require('@enk0ded/apprise-darwin-x64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -241,8 +241,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-darwin-arm64')
         const bindingPackageVersion = require('@enk0ded/apprise-darwin-arm64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -261,8 +261,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-freebsd-x64')
         const bindingPackageVersion = require('@enk0ded/apprise-freebsd-x64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -277,8 +277,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-freebsd-arm64')
         const bindingPackageVersion = require('@enk0ded/apprise-freebsd-arm64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -293,8 +293,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-freebsd-ppc64')
         const bindingPackageVersion = require('@enk0ded/apprise-freebsd-ppc64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -314,8 +314,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-x64-musl')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-x64-musl/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -330,8 +330,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-x64-gnu')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-x64-gnu/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -348,8 +348,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-arm64-musl')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-arm64-musl/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -364,8 +364,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-arm64-gnu')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-arm64-gnu/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -382,8 +382,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-arm-musleabihf')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-arm-musleabihf/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -398,8 +398,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-arm-gnueabihf')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-arm-gnueabihf/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -416,8 +416,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-loong64-musl')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-loong64-musl/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -432,8 +432,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-loong64-gnu')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-loong64-gnu/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -450,8 +450,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-riscv64-musl')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-riscv64-musl/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -466,8 +466,8 @@ function requireNative() {
         try {
           const binding = require('@enk0ded/apprise-linux-riscv64-gnu')
           const bindingPackageVersion = require('@enk0ded/apprise-linux-riscv64-gnu/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-            throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+            throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
           return binding
         } catch (e) {
@@ -483,8 +483,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-linux-ppc64-gnu')
         const bindingPackageVersion = require('@enk0ded/apprise-linux-ppc64-gnu/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -499,8 +499,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-linux-s390x-gnu')
         const bindingPackageVersion = require('@enk0ded/apprise-linux-s390x-gnu/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -519,8 +519,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-openharmony-arm64')
         const bindingPackageVersion = require('@enk0ded/apprise-openharmony-arm64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -535,8 +535,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-openharmony-x64')
         const bindingPackageVersion = require('@enk0ded/apprise-openharmony-x64/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -551,8 +551,8 @@ function requireNative() {
       try {
         const binding = require('@enk0ded/apprise-openharmony-arm')
         const bindingPackageVersion = require('@enk0ded/apprise-openharmony-arm/package.json').version
-        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
-          throw new Error(`Native binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+        if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0' && process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
+          throw new Error(`Native binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
         }
         return binding
       } catch (e) {
@@ -693,8 +693,8 @@ if (!nativeBinding || forceWasi) {
       if (!candidateFailed) {
         if (process.env.NAPI_RS_ENFORCE_VERSION_CHECK && process.env.NAPI_RS_ENFORCE_VERSION_CHECK !== '0') {
           const bindingPackageVersion = require('@enk0ded/apprise-wasm32-wasi/package.json').version
-          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.1.0') {
-            throw new Error(`WASI binding package version mismatch, expected 2.1.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
+          if (__napiStripBuildMetadata(bindingPackageVersion) !== '2.4.0') {
+            throw new Error(`WASI binding package version mismatch, expected 2.4.0 but got ${bindingPackageVersion}. You can reinstall dependencies to fix this issue.`)
           }
         }
         wasiBinding = require('@enk0ded/apprise-wasm32-wasi')
@@ -780,9 +780,11 @@ if (
   }
 }
 
-const { Apprise, listServices, parseUrl, send } = nativeBinding
+const { Apprise, fieldsToUrl, listServices, parseFields, parseUrl, send } = nativeBinding
 export { Apprise }
+export { fieldsToUrl }
 export { listServices }
+export { parseFields }
 export { parseUrl }
 export { send }
 export const __napiBindingTarget = __napiLoadedBindingTarget

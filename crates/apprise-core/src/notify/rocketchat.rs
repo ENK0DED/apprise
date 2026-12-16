@@ -19,7 +19,7 @@ enum Mode {
 /// Find a `{schema}://[user:]{a}/{b}@...` webhook URL (upstream's
 /// pre-parse regex). Returns the URL without the webhook and the raw
 /// webhook text (`/` possibly written as `%2F`).
-fn split_webhook(raw: &str) -> Option<(String, String)> {
+pub(crate) fn split_webhook(raw: &str) -> Option<(String, String)> {
   let (schema, rest) = raw.trim_start().split_once("://")?;
   let is_alnum = |c: char| c.is_ascii_alphanumeric();
   let try_at = |start: usize| -> Option<usize> {

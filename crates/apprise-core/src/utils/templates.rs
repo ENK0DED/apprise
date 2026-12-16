@@ -77,8 +77,7 @@ fn escape_json(content: &str) -> String {
 /// The template uses double curly braces `{{keyword}}` for placeholders.
 /// Whitespace inside the braces is allowed (e.g., `{{ keyword }}`).
 /// Matching is case-insensitive on the keyword names; an exact match is
-/// preferred when two keys differ only in case. (Upstream matches without
-/// case too, then fails looking the name up when its case differs.)
+/// preferred when two keys differ only in case.
 ///
 /// The `app_mode` parameter controls escaping:
 /// - `TemplateType::Raw` - no escaping, values inserted as-is
@@ -218,7 +217,12 @@ impl TemplateFile {
       }
     };
     match String::from_utf8(loaded.data) {
-      Ok(text) => Some(text),
+      Ok(mut text) => {
+        if text.starts_with('\u{feff}') {
+          text.remove(0);
+        }
+        Some(text)
+      }
       Err(_) => {
         tracing::error!("{} template {} could not be read.", service, self.loggable());
         None
@@ -445,7 +449,7 @@ mod tests {
     let dir = std::env::temp_dir().join(format!("apprise-template-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("t.json");
-    std::fs::write(&path, "{\"a\": \"{{app_body}}\"}").unwrap();
+    std::fs::write(&path, "\u{feff}{\"a\": \"{{app_body}}\"}").unwrap();
 
     let file = TemplateFile::parse(path.to_str().unwrap(), 100).unwrap();
     assert_eq!(file.read("Test", &AppriseAsset::default()).await.as_deref(), Some("{\"a\": \"{{app_body}}\"}"));

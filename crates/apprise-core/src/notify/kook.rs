@@ -471,7 +471,7 @@ mod tests {
     assert_eq!(k.url_identifier(), Some(vec!["kook".into(), "bot".into(), BOT_TOKEN.into()]));
     assert!(k.attachment_support());
     assert_eq!(k.message_type(), TYPE_KMARKDOWN);
-    assert_eq!((k.body_maxlen(), k.title_maxlen(), k.request_rate_per_sec()), (5000, 0, 5.5));
+    assert_eq!((k.body_maxlen(), k.title_maxlen(), k.request_rate_per_sec()), (5000, 0, 1.0));
     assert_eq!(k.dialect_convert("# Heading\ntext", &NotifyFormat::Markdown), "**Heading**\ntext");
     assert_eq!(k.dialect_convert("# Heading", &NotifyFormat::Text), "# Heading");
     let w = kook(&format!("kook://{WEBHOOK_KEY}/?mode=webhook"));

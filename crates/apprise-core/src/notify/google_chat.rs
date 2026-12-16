@@ -381,7 +381,7 @@ mod tests {
     assert_eq!(svc.body_maxlen(), 4000);
     assert_eq!(svc.title_maxlen(), 0);
     assert_eq!(svc.notify_format(), NotifyFormat::Markdown);
-    assert_eq!(svc.request_rate_per_sec(), 5.5);
+    assert_eq!(svc.request_rate_per_sec(), 1.0);
     assert!(!svc.attachment_support());
     let g = gchat("gchat://workspace/key/token/thread");
     assert_eq!(g.url_identifier(), Some(vec!["gchat".into(), "workspace".into(), "key".into(), "token".into()]));
@@ -448,7 +448,7 @@ mod tests {
     // pycapture.py for each input format of the same message
     let body = "# Head & <x>\n\n**bold** *it* `a<b`\n\n- a\n  - b\n\n[l](https://e.com/a_b)";
     let cases = [
-      (NotifyFormat::Text, "*My Title*\n# Head &amp; <x&gt;\n\n\\*\\*bold\\*\\* \\*it\\* \\`a<b\\`\n\n- a\n    - b\n\n[l](https://e.com/a\\_b)"),
+      (NotifyFormat::Text, "*My Title*\n# Head &amp; &lt;x&gt;\n\n\\*\\*bold\\*\\* \\*it\\* \\`a&lt;b\\`\n\n- a\n    - b\n\n[l](https://e.com/a\\_b)"),
       (NotifyFormat::Markdown, "*My Title*\n*Head &amp; <x>*\n\n*bold* _it_ `a&lt;b`\n\n- a\n    - b\n\n<https://e.com/a_b|l>"),
     ];
     for (format, expected) in cases {

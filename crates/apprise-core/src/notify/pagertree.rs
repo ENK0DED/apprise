@@ -62,8 +62,8 @@ impl PagerTree {
       None => None,
     };
 
-    let action = arg(url, "action").and_then(|a| ACTIONS.iter().copied().find(|v| *v == a)).unwrap_or("create");
-    let urgency = arg(url, "urgency").and_then(|u| URGENCIES.iter().copied().find(|v| *v == u));
+    let action = arg(url, "action").and_then(|a| ACTIONS.iter().copied().find(|v| v.eq_ignore_ascii_case(a.trim()))).unwrap_or("create");
+    let urgency = arg(url, "urgency").and_then(|u| URGENCIES.iter().copied().find(|v| v.eq_ignore_ascii_case(u.trim())));
     let alert_tags = arg(url, "tags").map_or_default(|t| parse_list([t], true, true));
 
     Some(Self {
@@ -220,7 +220,9 @@ mod tests {
     assert_eq!(pagertree(&format!("pagertree://{INTEGRATION_ID}?thirdparty=b&tid=a&dedup=c")).thirdparty.as_deref(), Some("a"));
     assert_eq!(pagertree(&format!("pagertree://{INTEGRATION_ID}?thirdparty=b&dedup=c")).thirdparty.as_deref(), Some("b"));
     assert_eq!(pagertree(&format!("pagertree://{INTEGRATION_ID}?action=map&dedup=disk-full")).thirdparty.as_deref(), Some("disk-full"));
-    // Actions and urgencies must match exactly
+    // Full choices, regardless of case.
+    let upper = pagertree(&format!("pagertree://{INTEGRATION_ID}?action=RESOLVE&urgency=HIGH"));
+    assert_eq!((upper.action, upper.urgency), ("resolve", Some("high")));
     assert_eq!(pagertree(&format!("pagertree://{INTEGRATION_ID}?action=map")).action, "map");
     assert_eq!(pagertree(&format!("pagertree://{INTEGRATION_ID}?action=ack")).action, "create");
     assert_eq!(pagertree(&format!("pagertree://{INTEGRATION_ID}?urgency=high")).urgency, Some("high"));

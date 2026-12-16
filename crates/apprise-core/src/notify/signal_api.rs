@@ -710,7 +710,7 @@ mod tests {
     assert_eq!(req.headers.get("content-type").unwrap(), "application/json");
     assert_eq!(req.headers.get("user-agent").unwrap(), APP_ID);
     // A user without a password is sent as upstream sends it
-    assert_eq!(req.headers.get("authorization").unwrap(), "Basic dXNlcjpOb25l");
+    assert_eq!(req.headers.get("authorization").unwrap(), "Basic dXNlcjo=");
     assert_eq!(
       payloads(&server).await,
       vec![json!({

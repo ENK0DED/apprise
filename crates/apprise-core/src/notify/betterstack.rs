@@ -326,6 +326,8 @@ mod tests {
     assert_eq!(obj.mode, Mode::Incident);
     assert_eq!(obj.targets, vec!["Dev Team", "Ops"]);
     assert!(obj.alert.is_none() && obj.team_wait.is_none());
+    assert!(betterstack("betterstack://abc123?alert=%2520%2520").alert.is_none());
+    assert_eq!(betterstack("betterstack://abc123?alert=,").alert, Some(vec![]));
 
     // A user and host, or a host with ?token=, mean logs mode
     let obj = betterstack("betterstack://srctoken@s1234.eu-nbg-2.betterstackdata.com");

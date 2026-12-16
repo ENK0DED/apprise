@@ -146,10 +146,10 @@ impl Groundmail {
       }
       list
     };
-    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map_or_default(|v| parse_list(&[v]));
+    let list = |key: &str| url.get(key).filter(|v| !v.is_empty()).map_or_default(|v| vec![v.to_string()]);
     let cc = collect(list("cc"), "Carbon Copy", true);
     let bcc = collect(list("bcc"), "Blind Carbon Copy", false);
-    let reply_to = collect(url.get("reply").filter(|v| !v.is_empty()).map_or_default(|v| vec![v.to_string()]), "Reply To", true);
+    let reply_to = collect(list("reply"), "Reply To", true);
 
     Some(Self {
       apikey,
@@ -332,6 +332,16 @@ mod tests {
   use wiremock::{Mock, MockServer, ResponseTemplate};
 
   const APIKEY: &str = "gm_live_abc123def456abc123def456abc123";
+
+  #[test]
+  fn test_copy_display_names() {
+    let svc = parse(
+      "groundmail://abcd:user@example.com/to@example.com?cc=Chris%20Smith%20%3Ccc%40example.com%3E,other@example.com&bcc=Jane%20Roe%20%3Cbcc%40example.com%3E",
+    );
+    assert_eq!(svc.names["cc@example.com"].as_deref(), Some("Chris Smith"));
+    assert_eq!(svc.cc.len(), 2);
+    assert_eq!(svc.bcc, ["bcc@example.com"]);
+  }
 
   fn parse(url: &str) -> Groundmail {
     Groundmail::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))

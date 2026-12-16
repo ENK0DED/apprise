@@ -11,6 +11,9 @@ pub struct HelpDefaults {
 
 fn describe(id: &str, d: &HelpDefaults) -> String {
   match id {
+    "email_input" => "Read an email message from <stdin>, such as one piped in by a mail transfer agent. Its subject becomes the title, its sender, date and text become the body, and its files are attached.".into(),
+    "email_attach_max" => "The most files sent on from an email read with --email-input. The body notes any that are left out. Setting this to zero (0) sends none. By default this value is 50.".into(),
+    "exit_codes" => "Specify how the outcome is reported as an exit code (default=apprise). Possible values are: \"apprise\", \"sysexits\". With \"sysexits\", a run that sent nothing exits with 75 (retry later) and a run that matched nothing to notify exits with 67.".into(),
     "body" => "Specify the message body. If no body is specified then content is read from <stdin>.".into(),
     "title" => "Specify the message title. This field is completely optional.".into(),
     "plugin_path" => "Specify one or more plugin paths to scan.".into(),

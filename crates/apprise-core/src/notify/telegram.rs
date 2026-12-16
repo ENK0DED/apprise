@@ -779,12 +779,13 @@ impl Telegram {
       item.insert("type".into(), json!(kind.as_str()));
       item.insert("media".into(), json!(format!("attach://{field}")));
       // Telegram shows the caption of the first item only.
-      if no == 0
-        && let Some(c) = caption
-      {
-        item.insert("caption".into(), json!(c.caption));
+      if let Some(c) = caption {
+        // Placement must be consistent across all items in the album.
         item.insert("show_caption_above_media".into(), json!(c.show_caption_above_media));
-        item.insert("parse_mode".into(), json!(c.parse_mode));
+        if no == 0 {
+          item.insert("caption".into(), json!(c.caption));
+          item.insert("parse_mode".into(), json!(c.parse_mode));
+        }
       }
       media.push(Value::Object(item));
 
@@ -849,7 +850,7 @@ impl Telegram {
       tokens.insert(key.to_string(), value);
     }
     // Templates are always Rich Message JSON, so values are JSON-escaped.
-    let content = apply_template(&text, TemplateType::Json, &tokens);
+    let content = apply_template(text.trim_prefix('\u{feff}'), TemplateType::Json, &tokens);
 
     let content: Value = match serde_json::from_str(&content) {
       Ok(v) => v,
@@ -1255,6 +1256,7 @@ fn commonmark_to_telegram(body: &str, strict: bool) -> String {
   let backtick_runs = commonmark_index_backtick_runs(&chars);
   // A temporary marker that does not occur in the message.
   let sentinel = commonmark_pick_emphasis_sentinel(&body);
+  let mut spoiler_start: Option<usize> = None;
   // A "[" that opens no link is literal text. v1 escapes it only outside a
   // span, which is known once the scan is done.
   let orphan = |out: &mut Vec<String>, idx: usize| {
@@ -1393,6 +1395,23 @@ fn commonmark_to_telegram(body: &str, strict: bool) -> String {
       let mut placeholder = String::new();
       i = commonmark_emphasis_run(&chars, i, n, &mut delimiters, &mut placeholder, &sentinel);
       out.push(placeholder);
+      continue;
+    }
+
+    // Spoilers cannot nest. Leave each marker escaped until a matching
+    // closer appears, and keep processing emphasis and links inside.
+    if strict && starts(i, "||") {
+      let closes = i > 0 && !pystr::is_space(chars[i - 1]);
+      if closes && let Some(start) = spoiler_start.take() {
+        out[start] = "||".into();
+        out.push("||".into());
+      } else {
+        if i + 2 < n && !pystr::is_space(chars[i + 2]) {
+          spoiler_start = Some(out.len());
+        }
+        out.push(r"\|\|".into());
+      }
+      i += 2;
       continue;
     }
 
@@ -2087,6 +2106,20 @@ mod tests {
   }
 
   #[test]
+  fn test_v2_spoilers() {
+    for (input, expected) in [
+      ("||**bold** and a.b||", r"||*bold* and a\.b||"),
+      ("||use `a|b`||", "||use `a|b`||"),
+      ("x || y", r"x \|\| y"),
+      ("||a|| ||b", r"||a|| \|\|b"),
+      ("||a|b||", r"||a\|b||"),
+      ("||open ||new||", r"\|\|open ||new||"),
+    ] {
+      assert_eq!(commonmark_to_telegram(input, true), expected);
+    }
+  }
+
+  #[test]
   fn test_markdown_dialect_cases() {
     let v2 = |s: &str| commonmark_to_telegram(s, true);
     let v1 = |s: &str| commonmark_to_telegram(s, false);
@@ -2527,8 +2560,8 @@ mod tests {
       media(req),
       json!([
         {"type": "photo", "media": "attach://file0", "caption": "hello", "show_caption_above_media": true, "parse_mode": "HTML"},
-        {"type": "photo", "media": "attach://file1"},
-        {"type": "video", "media": "attach://file2"}
+        {"type": "photo", "media": "attach://file1","show_caption_above_media":true},
+        {"type": "video", "media": "attach://file2","show_caption_above_media":true}
       ])
     );
     let files: Vec<(String, Option<String>, Option<String>)> =
@@ -2776,7 +2809,7 @@ mod tests {
   #[tokio::test]
   async fn test_rich_message() {
     let dir = tempfile::tempdir().unwrap();
-    let path = template_file(&dir, "blocks.json", BLOCKS);
+    let path = template_file(&dir, "blocks.json", &format!("\u{feff}{BLOCKS}"));
     let server = MockServer::start().await;
     mount_ok(&server).await;
 

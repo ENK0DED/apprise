@@ -138,3 +138,19 @@ test('sync methods do not wait for a notification in progress', async () => {
     server.stop(true);
   }
 });
+
+test('URL fields preserve ordered arguments and quote edits', async () => {
+  const { parseFields, fieldsToUrl } = await import('../index.js');
+  const raw = 'jsons://user:secret@localhost/a%2Fb?+X=first&+X=second&emojis=yes';
+  const fields = parseFields(raw)!;
+  expect(fields.path).toEqual(['a/b']);
+  expect(fields.query.map(({ key }) => key)).toEqual(['+X', '+X', 'emojis']);
+  fields.path.push('50% done');
+  const url = fieldsToUrl(fields)!;
+  expect(url).toContain('/a%2Fb/50%25%20done');
+  expect(parseFields(url)).toEqual(fields);
+  const hidden = parseFields(raw, true)!;
+  expect(JSON.stringify(hidden)).not.toContain('secret');
+  expect(fieldsToUrl(hidden)).toBeNull();
+  expect(fieldsToUrl({ ...fields, port: 65536 })).toBeNull();
+});

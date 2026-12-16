@@ -15,8 +15,7 @@ pub struct BurstSms {
   secret: String,
   source: String,
   country: String,
-  /// Parsed and validated as upstream does; upstream never sends it.
-  #[allow(dead_code)]
+  /// Expiry in minutes. Zero lets the provider choose.
   validity: i64,
   batch: bool,
   targets: Vec<String>,
@@ -50,9 +49,8 @@ impl BurstSms {
       return None;
     }
 
-    // Upstream checks the value as given, before lower-casing it
     let country = match url.get("country").filter(|c| !c.is_empty()) {
-      Some(c) if COUNTRY_CODES.contains(&c) => c.to_string(),
+      Some(c) if COUNTRY_CODES.iter().any(|code| c.trim().eq_ignore_ascii_case(code)) => c.trim().to_ascii_lowercase(),
       Some(c) => {
         tracing::warn!("An invalid Burst SMS country ({}) was specified.", c);
         return None;
@@ -105,11 +103,11 @@ impl BurstSms {
 
   pub fn static_details() -> ServiceDetails {
     ServiceDetails {
-      service_name: "Burst SMS",
-      service_url: Some("https://burstsms.com/"),
+      service_name: "Kudosity",
+      service_url: Some("https://kudosity.com/"),
       setup_url: Some("https://appriseit.com/services/burstsms/"),
-      protocols: vec!["burstsms"],
-      description: "Send SMS via Burst SMS.",
+      protocols: vec!["burstsms", "kudosity"],
+      description: "Send SMS via Kudosity (formerly Burst SMS).",
       attachment_support: false,
     }
   }
@@ -118,16 +116,19 @@ impl BurstSms {
 #[async_trait]
 impl Notify for BurstSms {
   fn schemas(&self) -> &[&str] {
-    &["burstsms"]
+    &["burstsms", "kudosity"]
   }
   fn service_name(&self) -> &str {
-    "Burst SMS"
+    "Kudosity"
   }
   fn details(&self) -> ServiceDetails {
     Self::static_details()
   }
   fn tags(&self) -> Vec<String> {
     self.tags.clone()
+  }
+  fn url_identifier(&self) -> Option<Vec<String>> {
+    Some(vec!["burstsms".into(), self.apikey.clone(), self.secret.clone(), self.source.clone()])
   }
   fn title_maxlen(&self) -> usize {
     0
@@ -145,6 +146,7 @@ impl Notify for BurstSms {
     let client = build_client(self.verify_certificate)?;
     let notify_url = format!("{}/send-sms.json", service_base("https://api.transmitsms.com"));
     let batch_size = if self.batch { DEFAULT_BATCH_SIZE } else { 1 };
+    let validity = (self.validity != 0).then(|| self.validity.to_string());
     let mut has_error = false;
 
     for (index, batch) in self.targets.chunks(batch_size).enumerate() {
@@ -156,7 +158,10 @@ impl Notify for BurstSms {
       }
 
       let to = batch.join(",");
-      let payload = [("countrycode", self.country.as_str()), ("message", ctx.body.as_str()), ("from", self.source.as_str()), ("to", to.as_str())];
+      let mut payload = vec![("countrycode", self.country.as_str()), ("message", ctx.body.as_str()), ("from", self.source.as_str()), ("to", to.as_str())];
+      if let Some(minutes) = validity.as_deref() {
+        payload.push(("validity", minutes));
+      }
       crate::notify::throttle().await;
       let resp = match client
         .post(&notify_url)
@@ -217,8 +222,6 @@ mod tests {
       // blank sender id
       format!("burstsms://{}:{}@%20", "d".repeat(8), "e".repeat(16)),
       format!("burstsms://_?key={}&secret={}&source={}&to={}&country=invalid", a, b, s, t),
-      // upstream compares the country before lower-casing it
-      format!("burstsms://_?key={}&secret={}&source={}&to={}&country=US", a, b, s, t),
       format!("burstsms://_?key={}&secret={}&source={}&to={}&validity=invalid", a, b, s, t),
       // invalid key / secret characters
       format!("burstsms://ab-cd:{}@{}/{}", b, s, t),
@@ -274,9 +277,12 @@ mod tests {
   #[test]
   fn test_service_details() {
     let details = BurstSms::static_details();
-    assert_eq!(details.service_name, "Burst SMS");
-    assert_eq!(details.protocols, vec!["burstsms"]);
+    assert_eq!(details.service_name, "Kudosity");
+    assert_eq!(details.protocols, vec!["burstsms", "kudosity"]);
     let obj = parse("burstsms://k:s@Acme/15551231234");
+    let alias = parse("kudosity://k:s@Acme/15557654321?country=US");
+    assert_eq!(alias.country, "us");
+    assert_eq!(alias.url_identifier(), obj.url_identifier());
     assert_eq!(obj.title_maxlen(), 0);
     assert_eq!(obj.body_maxlen(), 160);
   }
@@ -305,12 +311,12 @@ mod tests {
     let server = MockServer::start().await;
     Mock::given(method("POST"))
       .and(path("/send-sms.json"))
-      .and(body_string("countrycode=nz&message=hello&from=Acme&to=15551231234%2C15557654321"))
+      .and(body_string("countrycode=nz&message=hello&from=Acme&to=15551231234%2C15557654321&validity=30"))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)
       .await;
-    let svc = from_url("burstsms://apikey123:secret456@Acme/15551231234/15557654321?batch=yes&validity=30&country=nz").unwrap();
+    let svc = from_url("kudosity://apikey123:secret456@Acme/15551231234/15557654321?batch=yes&validity=30&country=%20NZ%20").unwrap();
     assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx("hello"))).await.unwrap());
   }
 

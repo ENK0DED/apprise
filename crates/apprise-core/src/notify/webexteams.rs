@@ -45,7 +45,7 @@ impl WebexTeams {
       None => url.host.clone().unwrap_or_default(),
     };
     // An explicit ?mode= may be abbreviated (b, w, ...)
-    let explicit = url.get("mode").filter(|m| !m.is_empty()).map(unquote);
+    let explicit = url.get("mode").filter(|m| !m.is_empty()).map(|m| unquote(m).trim().to_ascii_lowercase());
     let explicit = explicit.as_deref();
     let mode = match explicit {
       Some(m) if "webhook".starts_with(m) => Mode::Webhook,
@@ -239,8 +239,6 @@ mod tests {
       "wxteams://".into(),
       "wxteams://:@/".into(),
       format!("wxteams://{}?mode=invalid", a80),
-      // Modes are matched case-sensitively, as upstream does
-      format!("wxteams://{}?mode=BOT", a80),
       // A forced webhook needs a webhook token
       "wxteams://abc?mode=webhook".into(),
       format!("https://webexapis.com/v0/webhooks/incoming/{}", a80),
@@ -262,6 +260,7 @@ mod tests {
       format!("https://webexapis.com/v1/webhooks/incoming/{}", "a".repeat(100)),
       format!("https://api.ciscospark.com/v1/webhooks/incoming/{}?format=text", a80),
       format!("wxteams://{}/{}", bot_token(), ROOM_ID),
+      format!("wxteams://{}?mode=BOT", a80),
       format!("wxteams://{}?mode=bot", a80),
       format!("wxteams://{}?mode=webhook", a80),
       // A token that is not a webhook token is a bot without rooms

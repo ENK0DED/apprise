@@ -433,7 +433,7 @@ impl Matrix {
 
     let mut user = url.user.clone();
     let mut password = url.password.clone();
-    let mut mode_arg = url.get("mode").map(str::to_string);
+    let mut mode_arg = url.get("mode").filter(|m| !m.is_empty()).map(str::to_string);
     if mode_arg.is_none() && password.is_none() && targets.is_empty() {
       mode_arg = Some("t2bot".into());
     }

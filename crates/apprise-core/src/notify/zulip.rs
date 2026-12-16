@@ -110,6 +110,8 @@ impl Notify for Zulip {
     let auth_user = format!("{}-bot@{}.{}", self.botname, self.organization, self.hostname);
     let client = build_client(self.verify_certificate)?;
 
+    // A stream needs a topic even for a titleless notification.
+    let topic = if ctx.title.is_empty() { &ctx.asset.app_desc } else { &ctx.title };
     let mut has_error = false;
     for target in &self.targets {
       // A retry skips targets that already accepted the message
@@ -122,7 +124,7 @@ impl Notify for Zulip {
         None => ("stream", target.clone()),
       };
       let body = url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs([("subject", ctx.title.as_str()), ("content", ctx.body.as_str()), ("type", kind), ("to", to.as_str())])
+        .extend_pairs([("topic", topic.as_str()), ("content", ctx.body.as_str()), ("type", kind), ("to", to.as_str())])
         .finish();
       tracing::debug!("Zulip POST URL: {} (cert_verify={})", url, self.verify_certificate);
       crate::notify::throttle().await;
@@ -236,7 +238,23 @@ mod tests {
     let reqs = crate::notify::custom_json::requests_to(&server, "POST", "/api/v1/messages").await;
     let bodies: Vec<String> = reqs.iter().map(|r| String::from_utf8_lossy(&r.body).into_owned()).collect();
     // Targets are sorted: stream1 goes first
-    assert_eq!(bodies, vec!["subject=T&content=B+b&type=stream&to=stream1", "subject=T&content=B+b&type=private&to=user%40example.com"]);
+    assert_eq!(bodies, vec!["topic=T&content=B+b&type=stream&to=stream1", "topic=T&content=B+b&type=private&to=user%40example.com"]);
+  }
+
+  #[tokio::test]
+  async fn test_titleless_stream_uses_asset_description() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+      .and(path("/api/v1/messages"))
+      .and(wiremock::matchers::body_string("topic=My+App&content=Hello&type=stream&to=alerts"))
+      .respond_with(ResponseTemplate::new(200))
+      .expect(1)
+      .mount(&server)
+      .await;
+    let svc = from_url(&format!("zulip://botname@apprise/{}/alerts", "a".repeat(32))).unwrap();
+    let mut ctx = NotifyContext { body: "Hello".into(), ..Default::default() };
+    ctx.asset.app_desc = "My App".into();
+    assert!(crate::notify::with_test_base(server.uri(), svc.send(&ctx)).await.unwrap());
   }
 
   #[tokio::test]

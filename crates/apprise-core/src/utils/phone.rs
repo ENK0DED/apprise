@@ -67,8 +67,7 @@ pub fn parse_phone_no_with_prefix<S: AsRef<str>>(args: &[S]) -> Vec<String> {
 
 fn parse_phone_no_impl<S: AsRef<str>>(args: &[S], prefix: bool) -> Vec<String> {
   let mut result = Vec::new();
-  for arg in args {
-    let arg = arg.as_ref();
+  for arg in args.iter().flat_map(|arg| arg.as_ref().split(['[', ']', ';', ','])).map(str::trim) {
     if arg.is_empty() {
       continue;
     }
@@ -210,6 +209,7 @@ mod tests {
 
   #[test]
   fn test_parse_phone_no() {
+    assert_eq!(parse_phone_no(&["15551234567,15557654321,abc"]), ["15551234567", "15557654321", "abc"]);
     assert_eq!(parse_phone_no(&["+1(555) 123-1234"]), vec!["+1(555) 123-1234"]);
     assert_eq!(parse_phone_no(&["1555 5555555"]), vec!["1555 5555555"]);
     assert_eq!(parse_phone_no(&["12"]), vec!["12"]);
@@ -226,8 +226,7 @@ mod tests {
   #[test]
   fn test_parse_phone_no_with_prefix() {
     assert_eq!(parse_phone_no_with_prefix(&["wa:15551234567"]), vec!["wa:15551234567"]);
-    // Upstream's look-ahead does not allow a prefixed number after a plain one
-    assert_eq!(parse_phone_no_with_prefix(&["15551234567,wa:15557654321"]), vec!["wa:15557654321"]);
+    assert_eq!(parse_phone_no_with_prefix(&["15551234567,wa:15557654321"]), vec!["15551234567", "wa:15557654321"]);
     assert_eq!(parse_phone_no_with_prefix(&["wa:15551234567,15557654321"]), vec!["wa:15551234567", "15557654321"]);
     // Without prefix support the label is not part of the number
     assert_eq!(parse_phone_no(&["wa:15551234567"]), vec!["15551234567"]);

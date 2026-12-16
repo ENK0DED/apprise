@@ -36,7 +36,7 @@ impl ParsePlatform {
       return None;
     };
 
-    let devices = match qsd("device") {
+    let devices = match qsd("device").map(|s| s.to_ascii_lowercase()) {
       None => vec!["ios".to_string(), "android".to_string()],
       Some(device) if device == "all" => vec!["ios".to_string(), "android".to_string()],
       Some(device) if PARSE_PLATFORM_DEVICES.contains(&device.as_str()) => vec![device],
@@ -125,6 +125,7 @@ mod tests {
 
   #[test]
   fn test_urls() {
+    assert!(crate::notify::registry::from_url("parsep://app_id:master_key@localhost?device=IOS").is_some());
     let a = "a".repeat(32);
     for url in [
       "parseps://localhost?app_id=app&master_key=key".to_string(),
@@ -140,7 +141,6 @@ mod tests {
       format!("parsep://app_id@{a}"),
       format!("parseps://:master_key@{a}"),
       "parsep://app_id:master_key@localhost?device=invalid".to_string(),
-      "parsep://app_id:master_key@localhost?device=IOS".to_string(),
     ] {
       assert!(from_url(&url).is_none(), "Should not parse: {url}");
     }

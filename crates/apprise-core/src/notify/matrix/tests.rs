@@ -74,6 +74,8 @@ fn test_upstream_url_table() {
   // Upstream apprise_url_tests: what loads and what does not.
   let valid = [
     "matrix://localhost?mode=off".to_string(),
+    "matrix://user:pass@localhost/#room?mode=".to_string(),
+    format!("matrix://{}?mode=", "a".repeat(64)),
     "matrix://user:pass@localhost/#room1/#room2/#room3".into(),
     "matrix://user:pass@localhost/#room1/#room2/!room1".into(),
     "matrix://user:pass@localhost:1234/#room".into(),
@@ -108,6 +110,7 @@ fn test_upstream_url_table() {
     "matrixs://",
     // t2bot (no password or target), and the host is no webhook ID.
     "matrix://localhost",
+    "matrix://localhost?mode=",
     "matrix://user:token@localhost:123/#general/?v=invalid",
     "matrixs://user:pass@hostname:port/#room_alias",
     "matrixs://user:pass@hostname:0/#room_alias",

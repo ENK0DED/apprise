@@ -1,5 +1,6 @@
 use crate::error::NotifyError;
 use crate::notify::{APP_ID, Notify, NotifyContext, ServiceDetails, build_client, service_base};
+use crate::utils::aws::match_region;
 use crate::utils::aws::{AwsResponse, SigV4Request, flatten_response, sign};
 use crate::utils::email::parse_list;
 use crate::utils::parse::{ParsedUrl, unquote};
@@ -49,20 +50,6 @@ pub struct Sns {
   mode: SnsMode,
   verify_certificate: bool,
   tags: Vec<String>,
-}
-
-/// Upstream `IS_REGION`: `^\s*([a-z]{2})-([a-z-]+?)-([0-9]+)\s*$` (any case).
-/// Returns the region lowercased.
-fn match_region(entry: &str) -> Option<String> {
-  let entry = entry.trim();
-  let (head, no) = entry.rsplit_once('-')?;
-  if no.is_empty() || !no.chars().all(|c| c.is_ascii_digit()) {
-    return None;
-  }
-  let (country, area) = head.split_once('-')?;
-  let valid_country = country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic());
-  let valid_area = !area.is_empty() && area.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
-  (valid_country && valid_area).then(|| format!("{}-{}-{}", country.to_lowercase(), area.to_lowercase(), no))
 }
 
 /// Upstream `IS_TOPIC`: `^#?([A-Za-z0-9_-]+)\s*$`.

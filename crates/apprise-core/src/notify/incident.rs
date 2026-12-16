@@ -72,7 +72,13 @@ pub(super) fn plain_title(title: &str, body: &str, maxlen: usize) -> String {
 /// Upstream `unquote(results["qsd"][key])` when the argument is set and not
 /// empty (`if key in results["qsd"] and len(results["qsd"][key])`).
 pub(super) fn arg(url: &ParsedUrl, key: &str) -> Option<String> {
-  url.get(key).filter(|v| !v.is_empty()).map(unquote)
+  let value = unquote(url.get(key).filter(|v| !v.is_empty())?);
+  // A blank action or alert keeps the provider default. A comma in
+  // Better Stack's alert list explicitly disables every method.
+  if matches!(key, "action" | "alert") && value.trim().is_empty() {
+    return None;
+  }
+  Some(value)
 }
 
 /// Upstream `{unquote(k): unquote(v) for k, v in results["qsd+"].items()}`

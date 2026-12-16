@@ -322,7 +322,7 @@ mod tests {
       .and(header("Content-Type", "application/xml"))
       .and(header("User-Agent", APP_ID))
       .and(header("X-H", "v+1"))
-      .and(header("Authorization", "Basic dXNlcjpOb25l"))
+      .and(header("Authorization", "Basic dXNlcjo="))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)

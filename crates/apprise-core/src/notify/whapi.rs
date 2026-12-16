@@ -412,7 +412,7 @@ mod tests {
   #[test]
   fn test_details() {
     let w = whapi(&format!("whapi://{TOKEN}/15551234567"));
-    assert_eq!((w.title_maxlen(), w.body_maxlen(), w.request_rate_per_sec(), w.notify_format()), (0, 4096, 5.5, NotifyFormat::Markdown));
+    assert_eq!((w.title_maxlen(), w.body_maxlen(), w.request_rate_per_sec(), w.notify_format()), (0, 4096, 1.0, NotifyFormat::Markdown));
     assert!(w.attachment_support() && w.has_dialect());
     assert_eq!(w.schemas(), &["whapi"]);
     // Formats WhatsApp does not translate are left alone

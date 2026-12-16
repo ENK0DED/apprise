@@ -143,7 +143,12 @@ pub fn detect_config_format(content: &str) -> Option<ConfigFormat> {
   });
 
   let mut format = None;
-  for (no, line) in split_lines(content).enumerate() {
+  for (no, line) in split_lines(content.trim_start_matches('\u{feff}')).enumerate() {
+    let line = line.trim_start();
+    if line.starts_with('%') || matches!(line.split_whitespace().next(), Some("---" | "...")) {
+      continue;
+    }
+
     let Some(c) = RE.captures(line) else {
       tracing::error!("Undetectable Apprise configuration found based on line {}.", no + 1);
       return None;
@@ -169,6 +174,7 @@ pub(crate) fn split_lines(content: &str) -> impl Iterator<Item = &str> {
 
 /// Parse a document in the given format.
 pub fn config_parse(content: &str, format: ConfigFormat, opts: &LoadOptions) -> Result<ParseOutput, ConfigError> {
+  let content = content.trim_start_matches('\u{feff}');
   match format {
     ConfigFormat::Text => text::parse_text(content, &opts.asset),
     ConfigFormat::Yaml => {
@@ -392,64 +398,61 @@ pub(crate) fn assign_group(group_tags: &mut GroupTags, groups: &[String], tags: 
   }
 }
 
-/// Upstream `ConfigBase.__normalize_tag_groups()`: expand groups that
-/// contain other groups so each group lists the plain tags it reaches.
-/// Cycles are cut by an ignore set; a group left with nothing is dropped
-/// with a warning.
-pub(crate) fn normalize_tag_groups(group_tags: &mut GroupTags) {
-  let names: BTreeSet<String> = group_tags.keys().cloned().collect();
-  let mut work: BTreeMap<String, BTreeSet<String>> = group_tags.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+/// A configuration-wide limit, shared by every service in one document.
+const MAX_GROUP_MEMBERSHIPS: usize = 100_000;
 
-  fn expand(tags: &[String], ignore: &mut BTreeSet<String>, work: &mut BTreeMap<String, BTreeSet<String>>, names: &BTreeSet<String>) -> BTreeSet<String> {
-    let mut results = BTreeSet::new();
-    for tag in tags {
-      if ignore.contains(tag) {
-        continue;
-      }
-      let members = work.entry(tag.clone()).or_default().clone();
-      results.extend(members.difference(names).cloned());
-      for gtag in members.intersection(names) {
-        if ignore.contains(gtag) {
-          continue;
-        }
-        ignore.insert(tag.clone());
-        let expanded = expand(std::slice::from_ref(gtag), ignore, work, names);
-        work.insert(gtag.clone(), expanded.clone());
-        results.extend(expanded);
-        ignore.remove(tag);
-      }
-    }
-    results
-  }
-
-  for name in &names {
-    let mut ignore = BTreeSet::new();
-    let expanded = expand(std::slice::from_ref(name), &mut ignore, &mut work, &names);
-    let entry = work.entry(name.clone()).or_default();
-    entry.extend(expanded);
-    if entry.is_empty() {
-      tracing::warn!("The group {} has no tags assigned to it", name);
-      work.remove(name);
-    }
-  }
-
-  // Keep the original definition order for applying the groups.
-  let order: Vec<String> = group_tags.keys().cloned().collect();
-  group_tags.clear();
-  for name in order {
-    if let Some(members) = work.remove(&name) {
-      group_tags.insert(name, members);
-    }
-  }
+/// Walk from a service's plain tags to their enclosing groups. Keeping
+/// only direct edges avoids copying an entire subtree into every ancestor.
+struct GroupLookup<'a> {
+  groups: &'a GroupTags,
+  parents: BTreeMap<&'a str, Vec<&'a str>>,
+  remaining: usize,
 }
 
-/// Add every group that shares a tag with `tags` (exact string match, as
-/// upstream compares the raw strings).
-pub(crate) fn apply_groups(tags: &mut BTreeSet<String>, group_tags: &GroupTags) {
-  for (group, members) in group_tags {
-    if tags.iter().any(|t| members.contains(t)) {
-      tags.insert(group.clone());
+impl<'a> GroupLookup<'a> {
+  fn new(groups: &'a GroupTags) -> Self {
+    let mut parents = BTreeMap::<&str, Vec<&str>>::new();
+    for (group, members) in groups {
+      for member in members {
+        parents.entry(member).or_default().push(group);
+      }
     }
+    let lookup = Self { groups, parents, remaining: MAX_GROUP_MEMBERSHIPS };
+    let reachable = lookup.reach(lookup.parents.keys().copied());
+    for name in groups.keys() {
+      if !reachable.contains(name.as_str()) {
+        tracing::warn!("The group {name} has no tags assigned to it");
+      }
+    }
+    lookup
+  }
+
+  fn reach<'b>(&self, tags: impl Iterator<Item = &'b str>) -> BTreeSet<&'a str> {
+    let mut found = BTreeSet::new();
+    let mut pending = Vec::new();
+    // Naming a group directly doesn't imply membership in its parents.
+    for tag in tags.filter(|tag| !self.groups.contains_key(*tag)) {
+      if let Some(parents) = self.parents.get(tag) {
+        pending.extend_from_slice(parents);
+      }
+    }
+    while let Some(group) = pending.pop() {
+      if found.insert(group)
+        && let Some(parents) = self.parents.get(group)
+      {
+        pending.extend_from_slice(parents);
+      }
+    }
+    found
+  }
+
+  fn apply(&mut self, tags: &mut BTreeSet<String>) -> Result<(), ConfigError> {
+    let found = self.reach(tags.iter().map(String::as_str));
+    self.remaining = self.remaining.checked_sub(found.len()).ok_or_else(|| {
+      ConfigError::InvalidFormat(format!("Tag groups add more than {MAX_GROUP_MEMBERSHIPS} group memberships across this configuration's services."))
+    })?;
+    tags.extend(found.into_iter().map(str::to_owned));
+    Ok(())
   }
 }
 
@@ -464,18 +467,13 @@ pub(crate) fn config_bool(v: &str) -> bool {
   crate::utils::parse::parse_bool(v)
 }
 
-/// Lowercased `HashMap` view used by tests.
-#[cfg(test)]
-pub(crate) fn groups_of(g: &GroupTags) -> std::collections::HashMap<String, Vec<String>> {
-  g.iter().map(|(k, v)| (k.clone(), v.iter().cloned().collect())).collect()
-}
-
 #[cfg(test)]
 mod tests {
   use super::*;
 
   #[test]
   fn test_detect_config_format() {
+    assert_eq!(detect_config_format("\u{feff}%YAML 1.1\n--- # comment\nurls:\n  - json://host"), Some(ConfigFormat::Yaml));
     assert_eq!(detect_config_format("json://localhost"), Some(ConfigFormat::Text));
     assert_eq!(detect_config_format("# comment\n\ntag=json://localhost"), Some(ConfigFormat::Text));
     assert_eq!(detect_config_format("2:endpoint=ntfy://topic"), Some(ConfigFormat::Text));
@@ -516,37 +514,62 @@ mod tests {
   }
 
   #[test]
-  fn test_normalize_groups_nested() {
+  fn test_groups_follow_cycles_from_plain_tags_only() {
     let mut g = GroupTags::new();
-    assign_group(&mut g, &["groupA".into(), "groupB".into()], &["tagB".into(), "tagC".into()], true);
-    assign_group(&mut g, &["groupC".into()], &["groupA".into()], true);
-    assign_group(&mut g, &["groupD".into()], &["groupE".into()], true);
-    assign_group(&mut g, &["groupE".into()], &["tagD".into()], true);
+    assign_group(&mut g, &["a".into()], &["b".into(), "x".into()], true);
+    assign_group(&mut g, &["b".into()], &["a".into(), "y".into()], true);
+    assign_group(&mut g, &["c".into()], &["b".into()], true);
     assign_group(&mut g, &["loner".into()], &["loner".into()], true);
-    normalize_tag_groups(&mut g);
-    let g = groups_of(&g);
-    assert_eq!(g["groupC"], vec!["groupA", "tagB", "tagC"]);
-    assert_eq!(g["groupD"], vec!["groupE", "tagD"]);
-    // A group that only names itself has nothing and is dropped
-    assert!(!g.contains_key("loner"));
+    let lookup = GroupLookup::new(&g);
+    for tag in ["x", "y"] {
+      assert_eq!(lookup.reach([tag].into_iter()), BTreeSet::from(["a", "b", "c"]));
+    }
+    assert!(lookup.reach(["a", "loner"].into_iter()).is_empty());
   }
 
   #[test]
-  fn test_normalize_groups_cycle_terminates() {
-    // Upstream's result for cycles depends on Python's set order; it must
-    // terminate and stay deterministic here.
-    let build = || {
-      let mut g = GroupTags::new();
-      assign_group(&mut g, &["admins".into()], &["tagA".into(), "devops".into()], true);
-      assign_group(&mut g, &["devops".into()], &["tagB".into(), "admins".into()], true);
-      assign_group(&mut g, &["a".into()], &["b".into()], true);
-      assign_group(&mut g, &["b".into()], &["a".into()], true);
-      normalize_tag_groups(&mut g);
-      groups_of(&g)
-    };
-    let first = build();
-    assert_eq!(first, build());
-    assert!(first["admins"].contains(&"tagA".to_string()));
+  fn test_group_membership_budget() {
+    let mut g = GroupTags::new();
+    assign_group(&mut g, &["a".into(), "b".into(), "c".into()], &["x".into(), "y".into()], true);
+    let mut lookup = GroupLookup::new(&g);
+    lookup.remaining = 9;
+    for _ in 0..3 {
+      let mut tags = tag_set("x,y");
+      lookup.apply(&mut tags).unwrap();
+      assert_eq!(tags, tag_set("a,b,c,x,y"));
+    }
+    assert!(lookup.apply(&mut tag_set("x")).is_err());
+  }
+
+  #[test]
+  fn test_group_budget_aborts_entire_config() {
+    let opts = LoadOptions::default();
+    let mut text = String::new();
+    let mut yaml = String::from("groups:\n");
+    for i in 0..501 {
+      text.push_str(&format!("g{i}=tag\n"));
+      yaml.push_str(&format!("  g{i}: tag\n"));
+    }
+    text.push_str(&"tag=json://localhost\n".repeat(200));
+    yaml.push_str("urls:\n");
+    yaml.push_str(&"  - json://localhost:\n      tag: tag\n".repeat(200));
+    assert!(config_parse(&text, ConfigFormat::Text, &opts).is_err());
+    if cfg!(feature = "yaml") {
+      assert!(config_parse(&yaml, ConfigFormat::Yaml, &opts).is_err());
+    }
+  }
+
+  #[test]
+  fn test_long_group_chain() {
+    let mut text = String::new();
+    for i in 0..2000 {
+      text.push_str(&format!("g{i}=g{}\n", i + 1));
+    }
+    text.push_str("g2000=t\nt=json://localhost");
+    let out = config_parse(&text, ConfigFormat::Text, &LoadOptions::default()).unwrap();
+    let ConfigItem::Service(service) = &out.items[0] else { panic!() };
+    assert_eq!(service.tags().len(), 2002);
+    assert!(service.tags().iter().any(|tag| tag == "g0"));
   }
 
   fn opts(recursion: u32) -> LoadOptions {
@@ -691,13 +714,13 @@ mod tests {
   fn test_apply_groups_exact_match() {
     let mut g = GroupTags::new();
     assign_group(&mut g, &["grp".into()], &["tagA".into()], true);
-    normalize_tag_groups(&mut g);
+    let mut lookup = GroupLookup::new(&g);
     let mut tags: BTreeSet<String> = ["tagA".to_string()].into();
-    apply_groups(&mut tags, &g);
+    lookup.apply(&mut tags).unwrap();
     assert!(tags.contains("grp"));
     // Raw strings are compared, so a priority prefix or another case differs
     let mut tags: BTreeSet<String> = ["2:tagA".to_string(), "TAGA".to_string()].into();
-    apply_groups(&mut tags, &g);
+    lookup.apply(&mut tags).unwrap();
     assert!(!tags.contains("grp"));
   }
 }

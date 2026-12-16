@@ -115,6 +115,7 @@ pub struct PgpController {
   /// Follow redirects when a key URL sets no `?redirect=` (the asset's
   /// `http_redirects`, on by default).
   http_redirects: bool,
+  service_timeout: f64,
   lookup: Arc<Mutex<HashMap<String, (CachedKey, Instant)>>>,
 }
 
@@ -138,6 +139,7 @@ impl PgpController {
       wkd,
       autogen: true,
       http_redirects: true,
+      service_timeout: crate::asset::DEFAULT_SERVICE_TIMEOUT,
       lookup: Arc::new(Mutex::new(HashMap::new())),
     }
   }
@@ -152,7 +154,13 @@ impl PgpController {
   /// `app_id` and are only generated when its `pgp_autogen` allows it, and
   /// key URLs without `?redirect=` follow its `http_redirects`.
   pub fn with_asset(&self, asset: &AppriseAsset) -> Self {
-    Self { app_id: asset.app_id.clone(), autogen: asset.pgp_autogen, http_redirects: asset.http_redirects, ..self.clone() }
+    Self {
+      app_id: asset.app_id.clone(),
+      autogen: asset.pgp_autogen,
+      http_redirects: asset.http_redirects,
+      service_timeout: asset.service_timeout,
+      ..self.clone()
+    }
   }
 
   /// The WKD controller, if WKD discovery is on.
@@ -221,7 +229,12 @@ impl PgpController {
       // The limit applies while reading (upstream sets the key file's
       // max_file_size)
       let loaded = match crate::attachment::parse_attachment(source) {
-        Ok(parsed) => parsed.with_max_file_size(max as u64).load_following(self.http_redirects).await,
+        Ok(parsed) => {
+          parsed
+            .with_max_file_size(max as u64)
+            .load_for(&AppriseAsset { http_redirects: self.http_redirects, service_timeout: self.service_timeout, ..Default::default() })
+            .await
+        }
         Err(e) => Err(e),
       };
       return match loaded {

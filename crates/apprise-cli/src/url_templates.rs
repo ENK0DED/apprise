@@ -1,6 +1,6 @@
 //! URL templates for `apprise --details`, keyed by schema.
 //!
-//! Generated from Apprise 2.1.0 by
+//! Generated from Apprise 2.4.0 by
 //! `scripts/gen_url_templates.py`; do not edit by hand.
 
 /// The URL forms upstream documents for the service behind `schema`
@@ -12,6 +12,10 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}:{password}@{from_phone}",
       "{schema}://{user}:{password}@{from_phone}/{targets}",
     ],
+    "acs" => &[
+      "{schema}://{from_email}/{access_key}/{endpoint}",
+      "{schema}://{from_email}/{access_key}/{endpoint}/{targets}",
+    ],
     "amqp" | "amqps" => &[
       "{schema}://{host}",
       "{schema}://{host}:{port}",
@@ -22,6 +26,9 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}:{password}@{host}/{targets}",
       "{schema}://{user}:{password}@{host}:{port}/{targets}",
     ],
+    "anypush" => &[
+      "{schema}://{token}",
+    ],
     "apprise" | "apprises" => &[
       "{schema}://{host}/{token}",
       "{schema}://{host}:{port}/{token}",
@@ -31,6 +38,7 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{host}:{port}/{token}",
       "{schema}://{user}:{password}@{host}/{token}",
       "{schema}://{user}:{password}@{host}:{port}/{token}",
+      "{schema}://{user}:{password}@{host}:{port}{path}{token}",
     ],
     "aprs" => &[
       "{schema}://{user}:{password}@{targets}",
@@ -38,11 +46,18 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     "atalk" => &[
       "{schema}://{appuser}@{apikey}/{targets}",
     ],
+    "awswhatsapp" => &[
+      "{schema}://{token}@{access_key_id}/{secret_access_key}/{region}/{from_phone_id}/{targets}",
+      "{schema}://{access_key_id}/{secret_access_key}/{region}/{from_phone_id}/{targets}",
+    ],
     "azure" | "o365" => &[
       "{schema}://{source}/{tenant}/{client_id}/{secret}",
       "{schema}://{source}/{tenant}/{client_id}/{secret}/{targets}",
       "{schema}://{source}/{client_id}/{secret}",
       "{schema}://{source}/{client_id}/{secret}/{targets}",
+    ],
+    "bale" => &[
+      "{schema}://{token}/{targets}",
     ],
     "bark" | "barks" => &[
       "{schema}://{host}/{targets}",
@@ -76,11 +91,22 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}:{password}@{from_phone}/{targets}",
       "{schema}://{user}:{password}@{from_phone}",
     ],
-    "burstsms" => &[
+    "burstsms" | "kudosity" => &[
       "{schema}://{apikey}:{secret}@{sender_id}/{targets}",
+    ],
+    "callmebot" => &[
+      "{schema}://{apikey}",
+      "{schema}://{apikey}/{targets}",
+      "{schema}://{targets}",
+    ],
+    "callmemcp" => &[
+      "{schema}://{number}",
     ],
     "chanify" => &[
       "{schema}://{token}",
+    ],
+    "clawdcall" => &[
+      "{schema}://{apikey}/{targets}",
     ],
     "clickatell" => &[
       "{schema}://{apikey}/{targets}",
@@ -96,6 +122,15 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     "cm" => &[
       "{schema}://{token}/{targets}",
       "{schema}://{source}@{token}/{targets}",
+    ],
+    "cups" | "cupss" => &[
+      "{schema}://{targets}",
+      "{schema}://{host}/{targets}",
+      "{schema}://{host}:{port}/{targets}",
+      "{schema}://{user}@{host}/{targets}",
+      "{schema}://{user}@{host}:{port}/{targets}",
+      "{schema}://{user}:{password}@{host}/{targets}",
+      "{schema}://{user}:{password}@{host}:{port}/{targets}",
     ],
     "d7sms" => &[
       "{schema}://{token}@{targets}",
@@ -167,8 +202,8 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{sid}:{token}@{from_phone}/{targets}",
     ],
     "fcm" => &[
-      "{schema}://{project}/{targets}?keyfile={keyfile}",
-      "{schema}://{apikey}/{targets}",
+      "{schema}://{project}/{targets}?mode=oauth2&keyfile={keyfile}",
+      "{schema}://{apikey}/{targets}?mode=legacy",
     ],
     "feishu" => &[
       "{schema}://{token}",
@@ -203,6 +238,7 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{host}:{port}",
       "{schema}://{user}:{password}@{host}",
       "{schema}://{user}:{password}@{host}:{port}",
+      "{schema}://{user}:{password}@{host}:{port}{path}",
     ],
     "freemobile" => &[
       "{schema}://{user}@{password}",
@@ -277,6 +313,10 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}:{password}@{host}:{port}/{accesstoken}",
       "{schema}://{user}:{password}@{host}:{port}/{accesstoken}/{targets}",
     ],
+    "hook2push" => &[
+      "{schema}://{token}",
+      "{schema}://{secret}@{token}",
+    ],
     "httpsms" => &[
       "{schema}://{apikey}@{from_phone}",
       "{schema}://{apikey}@{from_phone}/{targets}",
@@ -298,6 +338,23 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     ],
     "infobip" => &[
       "{schema}://{apikey}@{host}/{targets}",
+    ],
+    "instagram" => &[
+      "{schema}://{token}/{targets}",
+    ],
+    "ipp" | "ipps" => &[
+      "{schema}://{host}",
+      "{schema}://{host}:{port}",
+      "{schema}://{user}@{host}",
+      "{schema}://{user}@{host}:{port}",
+      "{schema}://{user}:{password}@{host}",
+      "{schema}://{user}:{password}@{host}:{port}",
+      "{schema}://{host}/{fullpath}",
+      "{schema}://{host}:{port}/{fullpath}",
+      "{schema}://{user}@{host}/{fullpath}",
+      "{schema}://{user}@{host}:{port}/{fullpath}",
+      "{schema}://{user}:{password}@{host}/{fullpath}",
+      "{schema}://{user}:{password}@{host}:{port}/{fullpath}",
     ],
     "irc" | "ircs" => &[
       "{schema}://{host}/{targets}",
@@ -329,6 +386,7 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{host}:{port}",
       "{schema}://{user}:{password}@{host}",
       "{schema}://{user}:{password}@{host}:{port}",
+      "{schema}://{user}:{password}@{host}:{port}{path}",
     ],
     "kakao" | "kakaotalk" => &[
       "{schema}://{client_id}/{refresh_token}",
@@ -418,6 +476,9 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}:{token}@{host}/{targets}",
       "{schema}://{user}:{token}@{host}:{port}/{targets}",
     ],
+    "max" => &[
+      "{schema}://{token}/{targets}",
+    ],
     "misskey" | "misskeys" => &[
       "{schema}://{token}@{host}",
       "{schema}://{token}@{host}:{port}",
@@ -436,6 +497,8 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}:{password}@{sender}/{targets}",
     ],
     "mqtt" | "mqtts" => &[
+      "{schema}://{host}/{topic}",
+      "{schema}://{host}:{port}/{topic}",
       "{schema}://{user}@{host}/{topic}",
       "{schema}://{user}@{host}:{port}/{topic}",
       "{schema}://{user}:{password}@{host}/{topic}",
@@ -463,6 +526,10 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     "nexmo" | "vonage" => &[
       "{schema}://{apikey}:{secret}@{from_phone}",
       "{schema}://{apikey}:{secret}@{from_phone}/{targets}",
+    ],
+    "nextmsg" => &[
+      "{schema}://{apikey}",
+      "{schema}://{apikey}/{targets}",
     ],
     "nostr" => &[
       "{schema}://{secret_key}",
@@ -494,6 +561,12 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{host}:{port}/{project_id}/{msghook}",
       "{schema}://{user}:{password}@{host}/{project_id}/{msghook}",
       "{schema}://{user}:{password}@{host}:{port}/{project_id}/{msghook}",
+    ],
+    "notifly" => &[
+      "{schema}://{apikey}/{workflow}/{targets}",
+    ],
+    "notifyapp" => &[
+      "{schema}://{device}/{token}",
     ],
     "notifyre" => &[
       "{schema}://{apikey}/{targets}",
@@ -528,6 +601,15 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{apikey}",
       "{schema}://{apikey}/{targets}",
       "{schema}://{user}@{apikey}/{targets}",
+    ],
+    "opsimate" | "opsimates" => &[
+      "{schema}://{apikey}@{host}",
+      "{schema}://{apikey}@{host}:{port}",
+      "{schema}://{apikey}@{host}{path}",
+      "{schema}://{apikey}@{host}:{port}{path}",
+    ],
+    "opush" => &[
+      "{schema}://{targets}",
     ],
     "pagerduty" => &[
       "{schema}://{integrationkey}@{apikey}",
@@ -591,7 +673,7 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     ],
     "pushed" => &[
       "{schema}://{app_key}/{app_secret}",
-      "{schema}://{app_key}/{app_secret}@{targets}",
+      "{schema}://{app_key}/{app_secret}/{targets}",
     ],
     "pushme" => &[
       "{schema}://{token}",
@@ -616,8 +698,10 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{apikey}:{from_addr}",
       "{schema}://{apikey}:{from_addr}/{targets}",
     ],
-    "revolt" => &[
+    "revolt" | "revolts" | "stoat" | "stoats" => &[
       "{schema}://{bot_token}/{targets}",
+      "{schema}://{host}/{bot_token}/{targets}",
+      "{schema}://{host}:{port}/{bot_token}/{targets}",
     ],
     "ringc" => &[
       "{schema}://{from_phone}:{token}@{client_id}/{secret}/",
@@ -647,6 +731,9 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     ],
     "schan" => &[
       "{schema}://{token}",
+    ],
+    "selfping" => &[
+      "{schema}://{apikey}",
     ],
     "sendgrid" => &[
       "{schema}://{apikey}:{from_email}",
@@ -711,6 +798,9 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{botname}@{token_a}/{token_b}/{token_c}/{targets}",
       "{schema}://{access_token}/",
       "{schema}://{access_token}/{targets}",
+      "{schema}://{botname}@{access_token}/",
+      "{schema}://{botname}@{access_token}/{targets}",
+      "{schema}://{workflow_path}/",
     ],
     "smpp" | "smpps" => &[
       "{schema}://{user}:{password}@{host}/{from_phone}/{targets}",
@@ -726,6 +816,9 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     "smsmanager" | "smsmgr" => &[
       "{schema}://{apikey}@{targets}",
     ],
+    "smstunnel" => &[
+      "{schema}://{apikey}/{targets}",
+    ],
     "smtp2go" => &[
       "{schema}://{user}@{host}/{apikey}/",
       "{schema}://{user}@{host}/{apikey}/{targets}",
@@ -733,6 +826,15 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     "sns" => &[
       "{schema}://{token}@{access_key_id}/{secret_access_key}/{region}/{targets}",
       "{schema}://{access_key_id}/{secret_access_key}/{region}/{targets}",
+    ],
+    "sparetext" | "sparetexts" => &[
+      "{schema}://{apikey}/{targets}",
+      "{schema}://{host}/{apikey}/{targets}",
+      "{schema}://{host}:{port}/{apikey}/{targets}",
+      "{schema}://{user}@{host}/{apikey}/{targets}",
+      "{schema}://{user}@{host}:{port}/{apikey}/{targets}",
+      "{schema}://{user}:{password}@{host}/{apikey}/{targets}",
+      "{schema}://{user}:{password}@{host}:{port}/{apikey}/{targets}",
     ],
     "sparkpost" => &[
       "{schema}://{user}@{host}/{apikey}/",
@@ -764,10 +866,21 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{host}:{port}/{token}",
       "{schema}://{user}:{password}@{host}/{token}",
       "{schema}://{user}:{password}@{host}:{port}/{token}",
+      "{schema}://{user}:{password}@{host}:{port}/{token}{path}",
     ],
     "syslog" => &[
       "{schema}://",
       "{schema}://{facility}",
+    ],
+    "taskade" => &[
+      "{schema}://{token}/{targets}",
+    ],
+    "tdcomms" => &[
+      "{schema}://{token}/{targets}",
+    ],
+    "telegram" | "tgram" => &[
+      "{schema}://{bot_token}",
+      "{schema}://{bot_token}/{targets}",
     ],
     "telesign" => &[
       "{schema}://{customer_id}:{apikey}@{targets}",
@@ -776,9 +889,12 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{apikey}@{from_phone}",
       "{schema}://{apikey}@{from_phone}/{targets}",
     ],
-    "tgram" => &[
-      "{schema}://{bot_token}",
-      "{schema}://{bot_token}/{targets}",
+    "teltonika" | "teltonikas" => &[
+      "{schema}://{user}:{password}@{host}/{targets}",
+      "{schema}://{user}:{password}@{host}:{port}/{targets}",
+    ],
+    "textbee" => &[
+      "{schema}://{apikey}/{targets}",
     ],
     "threema" => &[
       "{schema}://{gateway_id}@{secret}/{targets}",
@@ -805,12 +921,30 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     "vapid" => &[
       "{schema}://{subscriber}",
       "{schema}://{subscriber}/{targets}",
+      "{schema}://{subscriber}/{p256dh}/{auth}/{endpoint}",
+      "{schema}://{subscriber}/{p256dh}/{auth}/{endpoint}/{key}",
+      "{schema}://{subscriber}/{label}/{p256dh}/{auth}/{endpoint}",
+      "{schema}://{subscriber}/{label}/{p256dh}/{auth}/{endpoint}/{key}",
     ],
     "viber" => &[
       "{schema}://{token}/{targets}",
     ],
+    "vikunja" | "vikunjas" => &[
+      "{schema}://{token}/{targets}",
+      "{schema}://{token}@{host}/{targets}",
+      "{schema}://{token}@{host}:{port}/{targets}",
+    ],
+    "vk" => &[
+      "{schema}://{token}/{targets}",
+    ],
     "voipms" => &[
       "{schema}://{password}:{email}/{from_phone}/{targets}",
+    ],
+    "waha" | "wahas" => &[
+      "{schema}://{host}/{targets}",
+      "{schema}://{host}:{port}/{targets}",
+      "{schema}://{apikey}@{host}/{targets}",
+      "{schema}://{apikey}@{host}:{port}/{targets}",
     ],
     "webex" | "wxteams" => &[
       "{schema}://{token}",
@@ -832,6 +966,9 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
     ],
     "windows" => &[
       "{schema}://",
+    ],
+    "wirepusher" => &[
+      "{schema}://{targets}",
     ],
     "workflow" | "workflows" => &[
       "{schema}://{host}/{workflow}/{signature}",
@@ -857,6 +994,7 @@ pub fn url_templates(schema: &str) -> &'static [&'static str] {
       "{schema}://{user}@{host}:{port}",
       "{schema}://{user}:{password}@{host}",
       "{schema}://{user}:{password}@{host}:{port}",
+      "{schema}://{user}:{password}@{host}:{port}{path}",
     ],
     "xmpp" | "xmpps" => &[
       "{schema}://{user}:{password}@{host}",

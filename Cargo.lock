@@ -132,11 +132,14 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "apprise-cli"
-version = "2.1.0"
+version = "2.4.0"
 dependencies = [
  "apprise-core",
+ "base64 0.23.1",
  "chrono",
  "dirs",
+ "encoding_rs",
+ "mailparse",
  "tokio",
  "tracing",
  "tracing-subscriber",
@@ -144,7 +147,7 @@ dependencies = [
 
 [[package]]
 name = "apprise-core"
-version = "2.1.0"
+version = "2.4.0"
 dependencies = [
  "aes 0.9.4",
  "aes-gcm 0.11.1",
@@ -159,6 +162,7 @@ dependencies = [
  "ctr 0.10.1",
  "dirs",
  "ed25519-dalek 3.0.0",
+ "encoding_rs",
  "fe2o3-amqp",
  "flate2",
  "hex",
@@ -167,6 +171,7 @@ dependencies = [
  "indexmap",
  "jiff-tzdb",
  "k256 0.14.0",
+ "mailparse",
  "md-5 0.11.0",
  "mime_guess",
  "pgp",
@@ -205,7 +210,7 @@ dependencies = [
 
 [[package]]
 name = "apprise-napi"
-version = "2.1.0"
+version = "2.4.0"
 dependencies = [
  "apprise-core",
  "napi",
@@ -544,6 +549,16 @@ dependencies = [
  "cipher 0.5.2",
  "poly1305",
  "zeroize",
+]
+
+[[package]]
+name = "charset"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1f927b07c74ba84c7e5fe4db2baeb3e996ab2688992e39ac68ce3220a677c7e"
+dependencies = [
+ "base64 0.22.1",
+ "encoding_rs",
 ]
 
 [[package]]
@@ -915,6 +930,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "data-encoding"
+version = "2.11.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 
 [[package]]
 name = "dbl"
@@ -2198,6 +2219,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "mailparse"
+version = "0.18.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "068d4f5d1083883b9e626051dc5bdaa321f5be01093e61ade3ee3ab44dafeadd"
+dependencies = [
+ "charset",
+ "data-encoding",
+ "quoted_printable",
+]
+
+[[package]]
 name = "matrix-pickle"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2903,6 +2935,12 @@ checksum = "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001"
 dependencies = [
  "proc-macro2",
 ]
+
+[[package]]
+name = "quoted_printable"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "478e0585659a122aa407eb7e3c0e1fa51b1d8a870038bd29f0cf4a8551eea972"
 
 [[package]]
 name = "r-efi"

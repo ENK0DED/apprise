@@ -86,7 +86,7 @@ impl Twitter {
     }
 
     // The mode is matched by prefix (t -> tweet), as upstream does
-    let mode = match url.get("mode").filter(|m| !m.is_empty()).map(unquote) {
+    let mode = match url.get("mode").filter(|m| !m.is_empty()).map(|m| unquote(m).trim().to_ascii_lowercase()) {
       Some(m) => match [Mode::Dm, Mode::Tweet].into_iter().find(|candidate| candidate.as_str().starts_with(m.as_str())) {
         Some(mode) => mode,
         None => {
@@ -554,6 +554,7 @@ mod tests {
       "tweet://ckey/csecret/atoken12/access_secret",
       "twitter://usera@consumer_key/consumer_secret/atoken14/access_secret/user/?to=userb",
       "twitter://ckey/csecret/atoken16/access_secret",
+      "twitter://ckey/csecret/akey/asecret?mode=TWEET",
       "twitter://ckey/csecret/atoken17/access_secret?mode=tweet",
       "x://ckey/csecret/akey/asecret",
       "twitter://ckey/csecret/akey/asecret?mode=t",
@@ -572,8 +573,6 @@ mod tests {
       "twitter://consumer_key/consumer_secret/",
       "twitter://consumer_key/consumer_secret/atoken1/",
       "twitter://user@ckey/csecret/atoken13/access_secret?mode=invalid",
-      // Modes are matched case-sensitively
-      "twitter://ckey/csecret/akey/asecret?mode=TWEET",
     ];
     for url in &urls {
       assert!(from_url(url).is_none(), "Should not parse: {url}");

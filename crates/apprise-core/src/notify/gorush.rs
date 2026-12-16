@@ -218,10 +218,8 @@ impl Notify for Gorush {
 
     let client = build_client(self.verify_certificate)?;
     let mut req = client.post(&url).header("User-Agent", APP_ID).header("Content-Type", "application/json").body(payload.to_string());
-    // Basic auth is only needed when a reverse proxy asks for it. Upstream
-    // hands requests a None password, which it sends as the text "None".
-    if let Some(user) = &self.user {
-      req = req.basic_auth(user, Some(self.password.as_deref().unwrap_or("None")));
+    if let Some((user, password)) = super::custom_json::basic_auth(&self.user, &self.password) {
+      req = req.basic_auth(user, Some(password));
     }
     crate::notify::throttle().await;
     let resp = req.send().await?;
@@ -405,14 +403,8 @@ mod tests {
   #[tokio::test]
   async fn test_send_user_without_password() {
     let server = MockServer::start().await;
-    // Upstream sends the literal password "None" (user:None)
-    Mock::given(method("POST"))
-      .and(path("/api/push"))
-      .and(header("Authorization", "Basic dXNlcjpOb25l"))
-      .respond_with(ok_reply())
-      .expect(1)
-      .mount(&server)
-      .await;
+    // A missing password is sent as an empty string.
+    Mock::given(method("POST")).and(path("/api/push")).and(header("Authorization", "Basic dXNlcjo=")).respond_with(ok_reply()).expect(1).mount(&server).await;
     let addr = server.address();
     let svc = from_url(&format!("gorush://user@{}:{}/token?mode=3", addr.ip(), addr.port())).unwrap();
     assert!(svc.send(&NotifyContext { body: "Body".into(), ..Default::default() }).await.unwrap());

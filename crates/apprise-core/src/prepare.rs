@@ -26,7 +26,7 @@ use crate::utils::{emoji::interpret_emojis, escape::interpret_escapes, format::s
 
 // Upstream NotifyBase class defaults no plugin overrides.
 const OVERFLOW_MAX_DISPLAY_COUNT_WIDTH: i64 = 12;
-const OVERFLOW_BUFFER: i64 = 0;
+
 const OVERFLOW_DISPLAY_COUNT_THRESHOLD: i64 = 130;
 const DEFAULT_HTML_TAG_ID: &str = "b";
 
@@ -267,7 +267,7 @@ fn apply_overflow(
   }
 
   // "2" allows for the \r\n applied when amalgamating.
-  let overflow_buffer = if svc_title_maxlen == 0 && !title.is_empty() { OVERFLOW_BUFFER.max(2) } else { OVERFLOW_BUFFER };
+  let overflow_buffer = if svc_title_maxlen == 0 && !title.is_empty() { svc.overflow_buffer().max(2) } else { svc.overflow_buffer() };
 
   let title_maxlen =
     if amalgamate { (char_len(&title) + OVERFLOW_MAX_DISPLAY_COUNT_WIDTH).min(svc_title_maxlen).min(svc_body_maxlen) } else { svc_title_maxlen };

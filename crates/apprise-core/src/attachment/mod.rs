@@ -72,7 +72,7 @@ impl AttachSource {
   /// source follows redirects unless its URL says `?redirect=no`; use
   /// [`load_for`](Self::load_for) to take an asset's default.
   pub async fn load(&self) -> Result<Attachment, AttachError> {
-    self.load_following(true).await
+    self.load_for(&AppriseAsset::default()).await
   }
 
   /// [`load`](Self::load) for an Apprise using `asset`: a web source whose
@@ -80,14 +80,9 @@ impl AttachSource {
   /// upstream gives every attachment, template and key file the asset.
   /// The `?redirect=` of the service being sent does not apply.
   pub async fn load_for(&self, asset: &AppriseAsset) -> Result<Attachment, AttachError> {
-    self.load_following(asset.http_redirects).await
-  }
-
-  /// [`load`](Self::load), following redirects by default when `redirects`.
-  pub(crate) async fn load_following(&self, redirects: bool) -> Result<Attachment, AttachError> {
     match self {
       Self::File(f) => f.load().await,
-      Self::Http(h) => h.load_following(redirects).await,
+      Self::Http(h) => h.load_for(asset).await,
       Self::Memory(m) => m.load(),
     }
   }

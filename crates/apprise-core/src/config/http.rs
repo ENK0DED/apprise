@@ -108,17 +108,24 @@ pub async fn read_http(parsed: &ParsedUrl, asset: &AppriseAsset) -> Result<(Stri
   }
 
   let too_big = || ConfigError::Other(format!("HTTP config response exceeds maximum buffer length ({}KB);", MAX_BUFFER_SIZE / 1024));
-  if response.content_length().is_some_and(|n| n as usize > MAX_BUFFER_SIZE) {
-    return Err(too_big());
-  }
   let content_type = response.headers().get(reqwest::header::CONTENT_TYPE).and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
-  // Read at most what MAX_BUFFER_SIZE characters can take in UTF-8, so a
-  // reply without Content-Length cannot exhaust memory.
-  let bytes = crate::utils::http::read_bounded_response(response, MAX_BUFFER_SIZE * 4).await.map_err(fail)?.ok_or_else(too_big)?;
-  let body = String::from_utf8_lossy_owned(bytes);
-  if body.chars().count() > MAX_BUFFER_SIZE {
-    return Err(too_big());
-  }
+  // The byte limit applies before decoding, even without Content-Length.
+  let bytes = crate::utils::http::read_bounded_response(response, MAX_BUFFER_SIZE).await.map_err(fail)?.ok_or_else(too_big)?;
+  let charset = content_type.split(';').skip(1).find_map(|param| {
+    let (key, value) = param.split_once('=')?;
+    key.trim().eq_ignore_ascii_case("charset").then(|| value.trim().trim_matches('"'))
+  });
+  // HTTP uses replacement decoding. Keep true Latin-1 and ASCII semantics
+  // for these labels (web browsers alias both to Windows-1252).
+  let body = match charset.unwrap_or("utf-8").to_ascii_lowercase().replace('_', "-").as_str() {
+    "latin-1" | "latin1" | "iso-8859-1" | "iso8859-1" | "l1" => bytes.iter().map(|&b| char::from(b)).collect(),
+    "ascii" | "us-ascii" => bytes.iter().map(|&b| if b.is_ascii() { char::from(b) } else { char::REPLACEMENT_CHARACTER }).collect(),
+    "utf-8" | "utf8" => String::from_utf8_lossy_owned(bytes),
+    label => match encoding_rs::Encoding::for_label(label.as_bytes()) {
+      Some(codec) => codec.decode(&bytes).0.into_owned(),
+      None => String::from_utf8_lossy_owned(bytes),
+    },
+  };
 
   Ok((body, format_from_content_type(&content_type)))
 }
@@ -175,6 +182,24 @@ mod tests {
     let (body, format) = read_http(&parsed(&url), &AppriseAsset::default()).await.unwrap();
     assert!(body.contains("json://localhost"));
     assert_eq!(format, Some(ConfigFormat::Yaml));
+  }
+
+  #[tokio::test]
+  async fn test_read_http_charset() {
+    for (mime, bytes) in [
+      ("text/plain; Charset=\"ISO-8859-1\"", b"caf\xe9".to_vec()),
+      ("text/plain; charset=windows-1252", b"caf\xe9".to_vec()),
+      ("text/plain; charset=iso-8859-15", b"caf\xe9".to_vec()),
+      ("text/plain; charset=utf-16", b"\xff\xfec\0a\0f\0\xe9\0".to_vec()),
+      ("text/plain; charset=unknown", "café".as_bytes().to_vec()),
+      ("text/plain", "café".as_bytes().to_vec()),
+    ] {
+      let server = MockServer::start().await;
+      Mock::given(method("POST")).respond_with(ResponseTemplate::new(200).set_body_raw(bytes, mime)).expect(1).mount(&server).await;
+      let (body, format) = read_http(&parsed(&server.uri()), &AppriseAsset::default()).await.unwrap();
+      assert_eq!(body, "café");
+      assert_eq!(format, Some(ConfigFormat::Text));
+    }
   }
 
   #[tokio::test]

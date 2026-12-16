@@ -232,7 +232,31 @@ pub fn load(content: &str) -> Result<Value, String> {
   options.alias_limits.max_total_replayed_events = 100_000;
   options.alias_limits.max_alias_expansions_per_anchor = 10_000;
 
-  serde_saphyr::from_str_with_options::<Node>(content, options).map(|n| n.0).map_err(|e| e.to_string())
+  let Node(value) = serde_saphyr::from_str_with_options::<Node>(content, options).map_err(|e| e.to_string())?;
+  check_expansion(&value)?;
+  Ok(value)
+}
+
+/// Count the values after merges and aliases have been materialized.
+/// Upstream includes containers in the count and excludes mapping keys.
+fn check_expansion(value: &Value) -> Result<(), String> {
+  const MAX_VALUES: usize = 100_000;
+  const MAX_DEPTH: usize = 20;
+  let mut pending = vec![(value, 0)];
+  let mut count = 0;
+  while let Some((node, depth)) = pending.pop() {
+    count += 1;
+    if count > MAX_VALUES {
+      return Err(format!("configuration expands to more than {MAX_VALUES} values"));
+    }
+    match node {
+      Value::Sequence(_) | Value::Mapping(_) if depth >= MAX_DEPTH => return Err(format!("configuration exceeds {MAX_DEPTH} levels of nesting")),
+      Value::Sequence(items) => pending.extend(items.iter().map(|child| (child, depth + 1))),
+      Value::Mapping(map) => pending.extend(map.iter().map(|(_, child)| (child, depth + 1))),
+      _ => {}
+    }
+  }
+  Ok(())
 }
 
 /// One node, typed like PyYAML.
@@ -659,6 +683,22 @@ mod tests {
     assert!(!err.contains("secret-token"), "{}", err);
     let err = load("urls:\n  - json://secret-token@localhost\n bad: [").unwrap_err();
     assert!(!err.contains("secret-token"), "{}", err);
+  }
+
+  #[test]
+  fn test_expanded_value_and_depth_limits() {
+    let mut doc = Value::Sequence(vec![Value::Null; 99_999]);
+    assert!(check_expansion(&doc).is_ok());
+    if let Value::Sequence(values) = &mut doc {
+      values.push(Value::Null);
+    }
+    assert!(check_expansion(&doc).is_err());
+    let nested = |n| format!("{}x{}", "[".repeat(n), "]".repeat(n));
+    assert!(load(&nested(20)).is_ok());
+    assert!(load(&nested(21)).is_err());
+    let alias = |n| format!("a: &a {}\nb: [*a]\n", nested(n));
+    assert!(load(&alias(18)).is_ok());
+    assert!(load(&alias(19)).is_err());
   }
 
   #[test]

@@ -78,8 +78,8 @@ impl Resend {
       }
       list
     };
-    let cc = collect(qsd("cc").map_or_default(|v| parse_list(&[v])), "Carbon Copy", true);
-    let bcc = collect(qsd("bcc").map_or_default(|v| parse_list(&[v])), "Blind Carbon Copy", false);
+    let cc = collect(qsd("cc").map_or_default(|v| vec![v.to_string()]), "Carbon Copy", true);
+    let bcc = collect(qsd("bcc").map_or_default(|v| vec![v.to_string()]), "Blind Carbon Copy", false);
     let reply_to = collect(qsd("reply").map_or_default(|v| vec![v.to_string()]), "Reply To", true);
 
     Some(Self {
@@ -233,6 +233,16 @@ mod tests {
   use serde_json::Value;
   use wiremock::matchers::{body_partial_json, method, path};
   use wiremock::{Mock, MockServer, ResponseTemplate};
+
+  #[test]
+  fn test_copy_display_names() {
+    let svc = parse(
+      "resend://abcd:user@example.com/to@example.com?cc=Chris%20Smith%20%3Ccc%40example.com%3E,other@example.com&bcc=Jane%20Roe%20%3Cbcc%40example.com%3E",
+    );
+    assert_eq!(svc.names["cc@example.com"].as_deref(), Some("Chris Smith"));
+    assert_eq!(svc.cc.len(), 2);
+    assert_eq!(svc.bcc, ["bcc@example.com"]);
+  }
 
   fn parse(url: &str) -> Resend {
     Resend::from_url(&ParsedUrl::parse(url).unwrap()).unwrap_or_else(|| panic!("should parse: {url}"))

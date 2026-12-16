@@ -84,7 +84,7 @@ pub fn text_to_markdown(content: &str) -> String {
   let mut out = String::with_capacity(content.len() + content.len() / 8);
   for (i, &c) in chars.iter().enumerate() {
     let escape = match c {
-      '\\' | '_' | '*' | '[' | ']' | '(' | ')' | '~' | '`' | '>' | '#' | '+' | '=' | '|' | '{' | '}' | '.' | '!' | '-' => true,
+      '\\' | '_' | '*' | '[' | ']' | '(' | ')' | '~' | '`' | '<' | '>' | '#' | '+' | '=' | '|' | '{' | '}' | '.' | '!' | '-' => true,
       '&' => looks_like_entity(&chars[i + 1..]),
       _ => false,
     };

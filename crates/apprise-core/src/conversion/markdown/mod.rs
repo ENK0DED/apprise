@@ -1,10 +1,10 @@
 //! Markdown to HTML, matching upstream's output.
 //!
 //! Upstream renders Markdown with Python-Markdown (3.11) and the `nl2br`
-//! and `tables` extensions, after allowing every ASCII punctuation
+//! `tables` and `fenced_code` extensions, after allowing every ASCII punctuation
 //! character to be backslash-escaped. Python-Markdown is not CommonMark:
 //! lists need a blank line before them, nested blocks are indented four
-//! spaces, there are no fenced code blocks, and its emphasis rules are its
+//! spaces and its emphasis rules are its
 //! own. Notification text depends on those details (where line breaks go,
 //! what becomes a list), so this module ports Python-Markdown's pipeline
 //! rather than using a CommonMark renderer:
@@ -18,6 +18,7 @@
 
 mod blocks;
 mod emphasis;
+mod fences;
 mod htmlblock;
 mod inline;
 
@@ -28,6 +29,8 @@ use super::pystr;
 /// Python-Markdown extensions upstream enables for notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkdownExtension {
+  /// Render unindented backtick and tilde code blocks.
+  FencedCode,
   /// `markdown.extensions.nl2br`: a single line break becomes `<br />`.
   Nl2br,
   /// `markdown.extensions.tables`: pipe tables.
@@ -35,10 +38,10 @@ pub enum MarkdownExtension {
 }
 
 /// The extensions [`markdown_to_html`] uses.
-pub const DEFAULT_EXTENSIONS: &[MarkdownExtension] = &[MarkdownExtension::Nl2br, MarkdownExtension::Tables];
+pub const DEFAULT_EXTENSIONS: &[MarkdownExtension] = &[MarkdownExtension::FencedCode, MarkdownExtension::Nl2br, MarkdownExtension::Tables];
 
 /// Convert Markdown to HTML with upstream's notification defaults
-/// (Python-Markdown with `nl2br` and `tables`).
+/// (Python-Markdown with `fenced_code`, `nl2br` and `tables`).
 ///
 /// ```
 /// use apprise_core::conversion::markdown_to_html;
@@ -86,6 +89,7 @@ fn convert(content: &str, extensions: &[MarkdownExtension]) -> String {
   let tables = extensions.contains(&MarkdownExtension::Tables);
 
   let source = normalize_whitespace(content);
+  let source = if extensions.contains(&MarkdownExtension::FencedCode) { fences::extract(source, &mut md.stash) } else { source };
   let source = htmlblock::extract(&source, &mut md.stash);
 
   let root = md.tree.element("div");

@@ -432,7 +432,14 @@ pub(crate) fn extract_markdown_sections(markdown: &str) -> (String, Vec<Value>) 
   let fields = sections
     .into_iter()
     .map(|(name, value)| {
-      let value = if value.is_empty() { "```\n```".to_string() } else { format!("```md\n{}\n```", pystr::rstrip(&value)) };
+      let value = pystr::rstrip(&value);
+      let value = if value.is_empty() {
+        "```\n```".to_string()
+      } else if value.contains("```") {
+        value.to_string()
+      } else {
+        format!("```md\n{value}\n```")
+      };
       json!({ "name": name, "value": value })
     })
     .collect();
@@ -940,6 +947,8 @@ mod tests {
 
   #[test]
   fn test_extract_markdown_sections() {
+    let (_, fields) = extract_markdown_sections("# Code\n```sh\nrun\n```");
+    assert_eq!(fields[0]["value"], "```sh\nrun\n```");
     let (desc, fields) = extract_markdown_sections("body");
     assert_eq!(desc, "body");
     assert!(fields.is_empty());

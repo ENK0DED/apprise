@@ -58,6 +58,9 @@ export declare class Apprise {
   clear(): void
 }
 
+/** Build a service link, returning null if the fields do not load. */
+export declare function fieldsToUrl(fields: UrlFields): string | null
+
 /** List all supported notification services. */
 export declare function listServices(): Array<ServiceInfo>
 
@@ -75,6 +78,9 @@ export interface NotifyOptions {
   interpretEscapes?: boolean
   interpretEmojis?: boolean
 }
+
+/** Parse a service link. Use privacy mode for display only. */
+export declare function parseFields(url: string, privacy?: boolean | undefined | null): UrlFields | null
 
 /** Parse a notification URL and return service info, or null if invalid. */
 export declare function parseUrl(url: string): ServiceInfo | null
@@ -142,4 +148,21 @@ export interface ServiceInfo {
   description: string
   /** Whether the service supports file attachments. */
   attachmentSupport: boolean
+}
+
+/** A single decoded query argument. Repeated keys retain their order. */
+export interface UrlArgument {
+  key: string
+  value: string
+}
+
+/** Editable URL components. A path item represents one decoded segment. */
+export interface UrlFields {
+  schema: string
+  user?: string
+  password?: string
+  host?: string
+  port?: number
+  path: Array<string>
+  query: Array<UrlArgument>
 }

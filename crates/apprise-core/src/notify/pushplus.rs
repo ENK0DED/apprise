@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 
 /// Delivery channels (`PUSHPLUS_CHANNELS`); the first is the default.
-const PUSHPLUS_CHANNELS: &[&str] = &["wechat", "webhook", "cp", "mail", "sms"];
+const PUSHPLUS_CHANNELS: &[&str] = &["wechat", "app", "extension", "webhook", "clawbot", "cmcc", "qq", "cp", "mail", "sms", "voice"];
 
 /// Service-level result codes returned in the JSON body.
 fn response_code_str(code: i64) -> Option<&'static str> {
@@ -36,7 +36,10 @@ fn is_topic(topic: &str) -> bool {
 
 pub struct PushPlus {
   token: String,
-  channel: &'static str,
+  channel: String,
+  friends: Vec<String>,
+  template: Option<&'static str>,
+  callback: Option<String>,
   topics: Vec<String>,
   webhook: Option<String>,
   verify_certificate: bool,
@@ -65,34 +68,35 @@ impl PushPlus {
 
     // A user part names a webhook and selects the webhook channel
     let user = url.user.clone();
-    let webhook = qsd("name").or_else(|| user.clone());
+    let webhook = qsd("option").or_else(|| qsd("webhook")).or_else(|| qsd("name")).or_else(|| user.clone());
     let channel = qsd("channel").or_else(|| qsd("mode")).or_else(|| user.map(|_| "webhook".to_string()));
 
-    let channel = match channel {
-      Some(channel) => {
-        let lower = channel.to_lowercase();
-        let lower = if lower == "wecom" { "cp".to_string() } else { lower };
-        let Some(found) = PUSHPLUS_CHANNELS.iter().copied().find(|c| *c == lower) else {
-          tracing::warn!("The Pushplus channel ({}) is not valid.", channel);
-          return None;
-        };
-        found
-      }
-      // The wecom:// schema selects the WeCom channel
-      None if url.schema == "wecom" => "cp",
-      None => PUSHPLUS_CHANNELS[0],
+    let mut channels = Vec::new();
+    let default = if url.schema == "wecom" { "cp" } else { "wechat" };
+    for part in channel.as_deref().unwrap_or(default).split(',').map(str::trim).filter(|s| !s.is_empty()) {
+      let name = if part.eq_ignore_ascii_case("wecom") { "cp" } else { part };
+      channels.push(*PUSHPLUS_CHANNELS.iter().find(|c| c.eq_ignore_ascii_case(name))?);
+    }
+    if channels.is_empty() {
+      return None;
+    }
+    let channel = channels.join(",");
+    let template = match qsd("template") {
+      Some(t) => Some(["json", "cloudMonitor", "jenkins", "route", "pay"].into_iter().find(|v| v.eq_ignore_ascii_case(t.trim()))?),
+      None => None,
     };
-
+    let callback = qsd("callback_url").or_else(|| qsd("callback")).or_else(|| qsd("callbackurl"));
     let mut topics = Vec::new();
+    let mut friends = Vec::new();
     for target in parse_list(&targets) {
-      if is_topic(&target) {
-        topics.push(target);
+      let (name, list) = if let Some(friend) = target.strip_prefix('@') { (friend, &mut friends) } else { (target.trim_prefix('#'), &mut topics) };
+      if is_topic(name) {
+        list.push(name.to_string());
       } else {
-        tracing::warn!("Dropped invalid Pushplus topic: {}", target);
+        tracing::warn!("Dropped invalid Pushplus target.");
       }
     }
-
-    Some(Self { token, channel, topics, webhook, verify_certificate: url.verify_certificate(), tags: url.tags() })
+    Some(Self { token, channel, topics, friends, webhook, template, callback, verify_certificate: url.verify_certificate(), tags: url.tags() })
   }
 
   pub fn static_details() -> ServiceDetails {
@@ -128,7 +132,10 @@ impl Notify for PushPlus {
     20000
   }
   fn title_maxlen(&self) -> usize {
-    200
+    100
+  }
+  fn url_identifier(&self) -> Option<Vec<String>> {
+    Some(vec!["pushplus".into(), self.token.clone()])
   }
 
   async fn send(&self, ctx: &NotifyContext) -> Result<bool, NotifyError> {
@@ -137,14 +144,18 @@ impl Notify for PushPlus {
       NotifyFormat::Markdown => "markdown",
       NotifyFormat::Text => "txt",
     };
-    let url = format!("{}/send", service_base("https://www.pushplus.plus"));
+    let template = self.template.unwrap_or(template);
+    let endpoint = if self.channel.contains(',') { "batchSend" } else { "send" };
+    let url = format!("{}/{endpoint}", service_base("https://www.pushplus.plus"));
     let client = build_client(self.verify_certificate)?;
-    let topics: Vec<Option<&str>> = if self.topics.is_empty() { vec![None] } else { self.topics.iter().map(|t| Some(t.as_str())).collect() };
-
+    // A group gets one request. Direct recipients share batches of ten.
+    let mut keys = self.topics.clone();
+    keys.extend(self.friends.chunks(10).map(|batch| format!("@{}", batch.join(","))));
+    if keys.is_empty() {
+      keys.push(String::new());
+    }
     let mut has_error = false;
-    for topic in topics {
-      // A retry skips topics that already accepted the message
-      let key = topic.unwrap_or_default();
+    for key in &keys {
       if crate::delivery::is_delivered(key, false) {
         continue;
       }
@@ -155,13 +166,20 @@ impl Notify for PushPlus {
         "template": template,
         "channel": self.channel,
       });
-      if let Some(topic) = topic {
-        payload["topic"] = json!(topic);
+      if let Some(to) = key.strip_prefix('@') {
+        payload["to"] = json!(to);
+      } else if !key.is_empty() {
+        payload["topic"] = json!(key);
       }
-      if let Some(webhook) = self.webhook.as_ref().filter(|_| self.channel == "webhook") {
-        payload["webhook"] = json!(webhook);
+      if let Some(option) = &self.webhook {
+        payload["option"] = json!(option);
+        if self.channel == "webhook" {
+          payload["webhook"] = json!(option);
+        }
       }
-
+      if let Some(callback) = &self.callback {
+        payload["callbackUrl"] = json!(callback);
+      }
       tracing::debug!("PushPlus POST URL: {} (cert_verify={})", url, self.verify_certificate);
       crate::notify::throttle().await;
       let resp =
@@ -194,7 +212,7 @@ impl Notify for PushPlus {
         continue;
       }
 
-      tracing::info!("Sent PushPlus notification{}.", topic.map_or_default(|t| format!(" to topic {t}")));
+      tracing::info!("Sent PushPlus notification.");
       crate::delivery::mark_delivered(key, false);
     }
     Ok(!has_error)
@@ -224,6 +242,7 @@ mod tests {
   fn test_valid_urls() {
     let urls = vec![
       format!("pushplus://{}", GOOD_TOKEN),
+      format!("https://pushplus.plus/send?token={}", GOOD_TOKEN),
       format!("pushplus://?token={}", GOOD_TOKEN),
       format!("pushplus://{}", "a".repeat(64)),
       format!("pushplus://{}/mygroup", GOOD_TOKEN),
@@ -255,7 +274,7 @@ mod tests {
       format!("pushplus://{}", "a".repeat(65)),
       format!("pushplus://{}?channel=invalid", GOOD_TOKEN),
       format!("https://www.pushplus.plus/other?token={}", GOOD_TOKEN),
-      format!("https://pushplus.plus/send?token={}", GOOD_TOKEN),
+      format!("pushplus://{}?template=bogus", GOOD_TOKEN),
     ];
     for url in &urls {
       assert!(from_url(url).is_none(), "Should not parse: {url}");
@@ -265,7 +284,7 @@ mod tests {
   #[test]
   fn test_parsing() {
     let p = pushplus(&format!("pushplus://{GOOD_TOKEN}"));
-    assert_eq!((p.channel, p.topics.len(), p.webhook.as_deref()), ("wechat", 0, None));
+    assert_eq!((p.channel.as_str(), p.topics.len(), p.webhook.as_deref()), ("wechat", 0, None));
     assert_eq!(pushplus(&format!("wecom://{GOOD_TOKEN}")).channel, "cp");
     assert_eq!(pushplus(&format!("wecom://{GOOD_TOKEN}?channel=mail")).channel, "mail");
     assert_eq!(pushplus(&format!("pushplus://{GOOD_TOKEN}?channel=WeCom")).channel, "cp");
@@ -278,7 +297,7 @@ mod tests {
 
     // A user part does not override an explicit channel or name
     let p = pushplus(&format!("pushplus://user@{GOOD_TOKEN}?channel=mail&name=hook"));
-    assert_eq!((p.channel, p.webhook.as_deref()), ("mail", Some("hook")));
+    assert_eq!((p.channel.as_str(), p.webhook.as_deref()), ("mail", Some("hook")));
 
     let p = pushplus(&format!("https://www.pushplus.plus/send?token={GOOD_TOKEN}&topic=grp"));
     assert_eq!(p.token, GOOD_TOKEN);
@@ -300,11 +319,29 @@ mod tests {
       let body: Value = serde_json::from_slice(&request.body).unwrap();
       assert_eq!(
         body,
-        json!({"token": token, "title": "B ü", "content": "B ü", "template": "html", "channel": "webhook", "topic": topic, "webhook": "myhook"})
+        json!({"token": token, "title": "B ü", "content": "B ü", "template": "html", "channel": "webhook", "topic": topic, "webhook": "myhook", "option":"myhook"})
       );
     }
   }
 
+  #[tokio::test]
+  async fn test_batch_friends() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST")).and(path("/batchSend")).respond_with(good()).expect(3).mount(&server).await;
+    let friends = (0..11).map(|i| format!("@u{i:02}")).collect::<Vec<_>>().join("/");
+    let svc =
+      from_url(&format!("pushplus://{GOOD_TOKEN}/%23team/{friends}?channel=wechat,WeCom&template=cloudmonitor&option=test&callback=https://example.com"))
+        .unwrap();
+    assert!(crate::notify::with_test_base(server.uri(), svc.send(&NotifyContext::default())).await.unwrap());
+    let data: Vec<_> = server.received_requests().await.unwrap().iter().map(|r| r.body_json::<Value>().unwrap()).collect();
+    assert_eq!(data[0]["topic"], "team");
+    assert_eq!(data[1]["to"], "u00,u01,u02,u03,u04,u05,u06,u07,u08,u09");
+    assert_eq!(data[2]["to"], "u10");
+    assert_eq!(data[2]["channel"], "wechat,cp");
+    assert_eq!(data[2]["template"], "cloudMonitor");
+    assert_eq!(data[2]["callbackUrl"], "https://example.com");
+    assert_eq!(data[2]["option"], "test");
+  }
   #[tokio::test]
   async fn test_send_templates() {
     for (format, template) in [(NotifyFormat::Text, "txt"), (NotifyFormat::Markdown, "markdown"), (NotifyFormat::Html, "html")] {
@@ -343,7 +380,7 @@ mod tests {
     assert_eq!(details.protocols, vec!["pushplus", "wecom"]);
     let svc = from_url(&format!("pushplus://{GOOD_TOKEN}")).unwrap();
     assert_eq!(svc.notify_format(), NotifyFormat::Html);
-    assert_eq!((svc.body_maxlen(), svc.title_maxlen()), (20000, 200));
+    assert_eq!((svc.body_maxlen(), svc.title_maxlen()), (20000, 100));
   }
 
   #[tokio::test]

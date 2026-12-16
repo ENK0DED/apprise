@@ -426,23 +426,22 @@ async fn test_relay_errors() {
   assert!(transport.closed());
 }
 
-/// A relay from someone's list that only leads to private (or IPv6)
+/// A relay from someone's list that only leads to private
 /// addresses is never connected to, while each public address is tried in
 /// turn until one works.
 #[tokio::test]
 async fn test_relay_public_addresses() {
-  let ips = |list: &[&str]| list.iter().map(|s| s.parse::<IpAddr>().unwrap()).collect::<Vec<_>>();
+  let ips = |list: &[&str]| list.iter().map(|s| SocketAddr::new(s.parse().unwrap(), 443)).collect::<Vec<_>>();
   let url = "wss://relay.example.com";
   let err = public_addresses(url, &ips(&["10.0.0.1", "127.0.0.1"])).unwrap_err();
   assert!(err.0.contains("no usable public address"), "{err}");
-  let err = public_addresses(url, &ips(&["2606:4700::1"])).unwrap_err();
-  assert!(err.0.contains("no public IPv4 address"), "{err}");
+  assert_eq!(public_addresses(url, &ips(&["::1", "2606:4700::1", "2606:4700::1"])).unwrap(), ips(&["2606:4700::1"]));
 
   // Duplicates are tried once, and only the first 4 are tried at all
   let many: Vec<String> = (1..=50).map(|n| format!("93.184.216.{n}")).collect();
   let mut listed = vec![many[0].as_str(), many[0].as_str(), "10.0.0.1", "2606:4700::1"];
   listed.extend(many.iter().map(String::as_str));
-  assert_eq!(public_addresses(url, &ips(&listed)).unwrap(), ips(&many[..4].iter().map(String::as_str).collect::<Vec<_>>()));
+  assert_eq!(public_addresses(url, &ips(&listed)).unwrap(), ips(&[&many[0], "2606:4700::1", &many[1], &many[2]]));
 
   // A name that only leads to private addresses (looked up for real)
   let address = RelayAddress::parse("wss://localhost:1").unwrap();
@@ -451,10 +450,10 @@ async fn test_relay_public_addresses() {
   assert!(err.0.contains("no usable public address"), "{err}");
 
   // Each address is tried in turn until one works
-  let tried = Arc::new(Mutex::new(Vec::<(IpAddr, Duration)>::new()));
-  let attempt = |refuse: Vec<IpAddr>, delay: Duration| {
+  let tried = Arc::new(Mutex::new(Vec::<(SocketAddr, Duration)>::new()));
+  let attempt = |refuse: Vec<SocketAddr>, delay: Duration| {
     let tried = tried.clone();
-    move |ip: IpAddr, remaining: Duration| {
+    move |ip: SocketAddr, remaining: Duration| {
       tried.lock().unwrap().push((ip, remaining));
       let refused = refuse.contains(&ip);
       async move {
@@ -463,7 +462,7 @@ async fn test_relay_public_addresses() {
       }
     }
   };
-  let candidates = ips(&["93.184.216.34", "93.184.216.35"]);
+  let candidates = ips(&["93.184.216.34", "2606:4700::1"]);
   let got = connect_in_turn(url, &candidates, SECOND, attempt(ips(&["93.184.216.34"]), Duration::ZERO)).await.unwrap();
   assert_eq!(got, candidates[1]);
   assert_eq!(tried.lock().unwrap().len(), 2);
@@ -485,6 +484,16 @@ async fn test_relay_public_addresses() {
   let err = connect_in_turn(url, &four, Duration::from_millis(50), attempt(four.clone(), Duration::from_millis(60))).await.unwrap_err();
   assert_eq!(err.0, format!("Timed out connecting to relay {url}."));
   assert_eq!(tried.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn test_ipv6_direct() {
+  let Ok(listener) = tokio::net::TcpListener::bind("[::1]:0").await else { return };
+  let mut address = RelayAddress::parse("ws://localhost:1").unwrap();
+  address.host = "::1".into();
+  address.port = listener.local_addr().unwrap().port();
+  let _stream = connect_direct(&address, &options(SECOND)).await.unwrap();
+  assert!(listener.accept().await.unwrap().1.is_ipv6());
 }
 
 /// A fake relay on 127.0.0.1 that accepts every event, over plain TCP or

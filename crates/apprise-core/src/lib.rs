@@ -31,6 +31,7 @@ pub mod config;
 pub mod conversion;
 mod dispatch;
 pub mod error;
+pub mod fields;
 pub mod notify;
 mod prepare;
 pub mod result;
@@ -44,6 +45,7 @@ pub mod utils;
 // Public re-exports for convenience
 pub use asset::{AppriseAsset, NotifyImageSize};
 pub use error::{AttachError, ConfigError, NotifyError};
+pub use fields::{UrlFields, fields_to_url, parse_fields};
 pub use notify::registry;
 pub use notify::{Attachment, Notify, NotifyContext, OverflowMode, ServiceDetails};
 pub use result::{NotifyAttempt, ResultStatus, SendResult, ServiceResult};
@@ -885,7 +887,7 @@ mod tests {
       assert!(a.notify(&passthrough).await.is_success());
       assert!(a.notify(&text).await.is_success());
     }
-    let expected = ["**Hello** <i>", "**Hello**&nbsp;&lt;i&gt;", "**Hello** <i>", r"\*\*Hello\*\* <i\>", "**Hello** <i>", "**Hello** <i>"];
+    let expected = ["**Hello** <i>", "**Hello**&nbsp;&lt;i&gt;", "**Hello** <i>", r"\*\*Hello\*\* \<i\>", "**Hello** <i>", "**Hello** <i>"];
     assert_eq!(messages(&server).await, expected);
 
     // An asset format applies to a call without one

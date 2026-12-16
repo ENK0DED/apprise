@@ -28,10 +28,14 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   }
 
   use super::*;
+  collect!(acs::Acs::static_details());
   collect!(africas_talking::AfricasTalking::static_details());
   collect!(amqp::Amqp::static_details());
+  collect!(anypush::Anypush::static_details());
   collect!(apprise_api::AppriseApi::static_details());
   collect!(aprs::Aprs::static_details());
+  collect!(awswhatsapp::AwsWhatsApp::static_details());
+  collect!(bale::Bale::static_details());
   collect!(bark::Bark::static_details());
   collect!(betterstack::BetterStack::static_details());
   collect!(blink1::Blink1::static_details());
@@ -40,11 +44,15 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(bulksms::BulkSms::static_details());
   collect!(bulkvs::BulkVs::static_details());
   collect!(burstsms::BurstSms::static_details());
+  collect!(callmebot::CallMeBot::static_details());
+  collect!(callmemcp::CallMeMcp::static_details());
   collect!(chanify::Chanify::static_details());
+  collect!(clawdcall::ClawdCall::static_details());
   collect!(cliq::Cliq::static_details());
   collect!(clickatell::Clickatell::static_details());
   collect!(clicksend::ClickSend::static_details());
   collect!(cm::Cm::static_details());
+  collect!(cups::Cups::static_details());
   collect!(d7networks::D7Networks::static_details());
   collect!(dapnet::Dapnet::static_details());
   #[cfg(feature = "email")]
@@ -85,6 +93,7 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(growl::Growl::static_details());
   collect!(guilded::Guilded::static_details());
   collect!(gupshup::Gupshup::static_details());
+  collect!(hook2push::Hook2Push::static_details());
   collect!(home_assistant::HomeAssistant::static_details());
   collect!(httpsms::HttpSms::static_details());
   collect!(humhub::HumHub::static_details());
@@ -92,6 +101,8 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(ilert::ILert::static_details());
   collect!(incidentio::IncidentIO::static_details());
   collect!(infobip::Infobip::static_details());
+  collect!(instagram::Instagram::static_details());
+  collect!(ipp::Ipp::static_details());
   collect!(irc::Irc::static_details());
   collect!(jellyfin::Jellyfin::static_details());
   collect!(jira::Jira::static_details());
@@ -115,6 +126,7 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(mastodon::Mastodon::static_details());
   collect!(matrix::Matrix::static_details());
   collect!(mattermost::Mattermost::static_details());
+  collect!(max::MaxMessenger::static_details());
   collect!(messagebird::MessageBird::static_details());
   collect!(misskey::Misskey::static_details());
   collect!(mobilemessage::MobileMessage::static_details());
@@ -123,11 +135,14 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(msg91::Msg91::static_details());
   collect!(nextcloud::Nextcloud::static_details());
   collect!(nextcloudtalk::NextcloudTalk::static_details());
+  collect!(nextmsg::NextMsg::static_details());
   #[cfg(feature = "nostr")]
   collect!(nostr::Nostr::static_details());
   collect!(notica::Notica::static_details());
   collect!(notifiarr::Notifiarr::static_details());
   collect!(notifico::Notifico::static_details());
+  collect!(notifly::Notifly::static_details());
+  collect!(notifyapp::NotifyApp::static_details());
   collect!(notifyre::Notifyre::static_details());
   collect!(ntfy::Ntfy::static_details());
   collect!(octopush::Octopush::static_details());
@@ -135,6 +150,8 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(one_signal::OneSignal::static_details());
   collect!(onebot::OneBot::static_details());
   collect!(opsgenie::Opsgenie::static_details());
+  collect!(opsimate::OpsiMate::static_details());
+  collect!(opush::Opush::static_details());
   collect!(pagerduty::PagerDuty::static_details());
   collect!(pagertree::PagerTree::static_details());
   collect!(parseplatform::ParsePlatform::static_details());
@@ -161,6 +178,7 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(rocketchat::RocketChat::static_details());
   collect!(rsyslog::RSyslog::static_details());
   collect!(ryver::Ryver::static_details());
+  collect!(selfping::SelfPing::static_details());
   collect!(sendgrid::SendGrid::static_details());
   collect!(sendpulse::SendPulse::static_details());
   collect!(serverchan::ServerChan::static_details());
@@ -178,9 +196,11 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(smsc::Smsc::static_details());
   collect!(smseagle::SmsEagle::static_details());
   collect!(smsmanager::SmsManager::static_details());
+  collect!(smstunnel::SmsTunnel::static_details());
   collect!(smtp2go::Smtp2Go::static_details());
   collect!(sns::Sns::static_details());
   collect!(sogs::SessionOgs::static_details());
+  collect!(sparetext::Sparetext::static_details());
   collect!(sparkpost::SparkPost::static_details());
   collect!(spike::Spike::static_details());
   collect!(splunk::Splunk::static_details());
@@ -190,24 +210,32 @@ pub fn all_service_details() -> Vec<super::ServiceDetails> {
   collect!(streamlabs::Streamlabs::static_details());
   collect!(synology::Synology::static_details());
   collect!(syslog::Syslog::static_details());
+  collect!(taskade::Taskade::static_details());
   collect!(techuluspush::TechulusPush::static_details());
   collect!(telegram::Telegram::static_details());
   collect!(telesign::Telesign::static_details());
   collect!(telnyx::Telnyx::static_details());
+  collect!(teltonika::Teltonika::static_details());
+  collect!(tdcomms::TodoistComms::static_details());
+  collect!(textbee::TextBee::static_details());
   collect!(threema::Threema::static_details());
   collect!(trigv::Trigv::static_details());
   collect!(twilio::Twilio::static_details());
   collect!(twist::Twist::static_details());
   collect!(twitter::Twitter::static_details());
   collect!(viber::Viber::static_details());
+  collect!(vikunja::Vikunja::static_details());
+  collect!(vk::Vk::static_details());
   collect!(voipms::VoipMs::static_details());
   collect!(vapid::Vapid::static_details());
   collect!(vonage::Vonage::static_details());
+  collect!(waha::Waha::static_details());
   collect!(webexteams::WebexTeams::static_details());
   collect!(wechat::WeChat::static_details());
   collect!(wecombot::WeComBot::static_details());
   collect!(whapi::Whapi::static_details());
   collect!(whatsapp::WhatsApp::static_details());
+  collect!(wirepusher::WirePusher::static_details());
   collect!(workflows::Workflows::static_details());
   collect!(wpush::WPush::static_details());
   collect!(wxpusher::WxPusher::static_details());
@@ -235,10 +263,14 @@ fn build_registry() -> HashMap<String, FactoryFn> {
 
   use super::*;
 
+  reg!(acs::Acs::from_url, "acs");
   reg!(africas_talking::AfricasTalking::from_url, "atalk");
   reg!(amqp::Amqp::from_url, "amqp", "amqps");
+  reg!(anypush::Anypush::from_url, "anypush");
   reg!(apprise_api::AppriseApi::from_url, "apprise", "apprises");
   reg!(aprs::Aprs::from_url, "aprs");
+  reg!(awswhatsapp::AwsWhatsApp::from_url, "awswhatsapp");
+  reg!(bale::Bale::from_url, "bale");
   reg!(bark::Bark::from_url, "bark", "barks");
   reg!(betterstack::BetterStack::from_url, "betterstack");
   reg!(blink1::Blink1::from_url, "blink1");
@@ -246,12 +278,16 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(brevo::Brevo::from_url, "brevo");
   reg!(bulksms::BulkSms::from_url, "bulksms");
   reg!(bulkvs::BulkVs::from_url, "bulkvs");
-  reg!(burstsms::BurstSms::from_url, "burstsms");
+  reg!(burstsms::BurstSms::from_url, "burstsms", "kudosity");
+  reg!(callmebot::CallMeBot::from_url, "callmebot");
+  reg!(callmemcp::CallMeMcp::from_url, "callmemcp");
   reg!(chanify::Chanify::from_url, "chanify");
+  reg!(clawdcall::ClawdCall::from_url, "clawdcall");
   reg!(cliq::Cliq::from_url, "cliq", "zcliq", "zohocliq");
   reg!(clickatell::Clickatell::from_url, "clickatell");
   reg!(clicksend::ClickSend::from_url, "clicksend");
   reg!(cm::Cm::from_url, "cm");
+  reg!(cups::Cups::from_url, "cups", "cupss");
   reg!(d7networks::D7Networks::from_url, "d7sms");
   reg!(dapnet::Dapnet::from_url, "dapnet");
   #[cfg(feature = "email")]
@@ -292,6 +328,7 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(growl::Growl::from_url, "growl");
   reg!(guilded::Guilded::from_url, "guilded");
   reg!(gupshup::Gupshup::from_url, "gupshup");
+  reg!(hook2push::Hook2Push::from_url, "hook2push");
   reg!(home_assistant::HomeAssistant::from_url, "hassio", "hassios");
   reg!(httpsms::HttpSms::from_url, "httpsms");
   reg!(humhub::HumHub::from_url, "humhub", "humhubs");
@@ -299,6 +336,8 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(ilert::ILert::from_url, "ilert");
   reg!(incidentio::IncidentIO::from_url, "incidentio");
   reg!(infobip::Infobip::from_url, "infobip");
+  reg!(instagram::Instagram::from_url, "instagram");
+  reg!(ipp::Ipp::from_url, "ipp", "ipps");
   reg!(irc::Irc::from_url, "irc", "ircs");
   reg!(jellyfin::Jellyfin::from_url, "jellyfin", "jellyfins");
   reg!(jira::Jira::from_url, "jira");
@@ -322,6 +361,7 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(mastodon::Mastodon::from_url, "mastodon", "toot", "mastodons", "toots");
   reg!(matrix::Matrix::from_url, "matrix", "matrixs");
   reg!(mattermost::Mattermost::from_url, "mmost", "mmosts");
+  reg!(max::MaxMessenger::from_url, "max");
   reg!(messagebird::MessageBird::from_url, "msgbird");
   reg!(misskey::Misskey::from_url, "misskey", "misskeys");
   reg!(mobilemessage::MobileMessage::from_url, "mobilemessage", "mobilemsg");
@@ -330,11 +370,14 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(msg91::Msg91::from_url, "msg91");
   reg!(nextcloud::Nextcloud::from_url, "ncloud", "nclouds");
   reg!(nextcloudtalk::NextcloudTalk::from_url, "nctalk", "nctalks");
+  reg!(nextmsg::NextMsg::from_url, "nextmsg");
   #[cfg(feature = "nostr")]
   reg!(nostr::Nostr::from_url, "nostr");
   reg!(notica::Notica::from_url, "notica", "noticas");
   reg!(notifiarr::Notifiarr::from_url, "notifiarr");
   reg!(notifico::Notifico::from_url, "notifico", "notificos");
+  reg!(notifly::Notifly::from_url, "notifly");
+  reg!(notifyapp::NotifyApp::from_url, "notifyapp");
   reg!(notifyre::Notifyre::from_url, "notifyre");
   reg!(ntfy::Ntfy::from_url, "ntfy", "ntfys");
   reg!(octopush::Octopush::from_url, "octopush");
@@ -342,6 +385,8 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(one_signal::OneSignal::from_url, "onesignal");
   reg!(onebot::OneBot::from_url, "onebot", "onebots");
   reg!(opsgenie::Opsgenie::from_url, "opsgenie");
+  reg!(opsimate::OpsiMate::from_url, "opsimate", "opsimates");
+  reg!(opush::Opush::from_url, "opush");
   reg!(pagerduty::PagerDuty::from_url, "pagerduty");
   reg!(pagertree::PagerTree::from_url, "pagertree");
   reg!(parseplatform::ParsePlatform::from_url, "parsep", "parseps");
@@ -363,11 +408,12 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(qq::Qq::from_url, "qq");
   reg!(reddit::Reddit::from_url, "reddit");
   reg!(resend::Resend::from_url, "resend");
-  reg!(revolt::Revolt::from_url, "revolt");
+  reg!(revolt::Revolt::from_url, "revolt", "revolts", "stoat", "stoats");
   reg!(ringcentral::RingCentral::from_url, "ringc");
   reg!(rocketchat::RocketChat::from_url, "rocket", "rockets");
   reg!(rsyslog::RSyslog::from_url, "rsyslog");
   reg!(ryver::Ryver::from_url, "ryver");
+  reg!(selfping::SelfPing::from_url, "selfping");
   reg!(sendgrid::SendGrid::from_url, "sendgrid");
   reg!(sendpulse::SendPulse::from_url, "sendpulse");
   reg!(serverchan::ServerChan::from_url, "schan");
@@ -385,9 +431,11 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(smsc::Smsc::from_url, "smsc");
   reg!(smseagle::SmsEagle::from_url, "smseagle", "smseagles");
   reg!(smsmanager::SmsManager::from_url, "smsmanager", "smsmgr");
+  reg!(smstunnel::SmsTunnel::from_url, "smstunnel");
   reg!(smtp2go::Smtp2Go::from_url, "smtp2go");
   reg!(sns::Sns::from_url, "sns");
   reg!(sogs::SessionOgs::from_url, "session", "sessions", "sogs");
+  reg!(sparetext::Sparetext::from_url, "sparetext", "sparetexts");
   reg!(sparkpost::SparkPost::from_url, "sparkpost");
   reg!(spike::Spike::from_url, "spike");
   reg!(splunk::Splunk::from_url, "splunk", "victorops");
@@ -397,24 +445,32 @@ fn build_registry() -> HashMap<String, FactoryFn> {
   reg!(streamlabs::Streamlabs::from_url, "strmlabs");
   reg!(synology::Synology::from_url, "synology", "synologys");
   reg!(syslog::Syslog::from_url, "syslog");
+  reg!(taskade::Taskade::from_url, "taskade");
   reg!(techuluspush::TechulusPush::from_url, "push");
   reg!(telegram::Telegram::from_url, "tgram", "telegram");
   reg!(telesign::Telesign::from_url, "telesign");
   reg!(telnyx::Telnyx::from_url, "telnyx");
+  reg!(teltonika::Teltonika::from_url, "teltonika", "teltonikas");
+  reg!(tdcomms::TodoistComms::from_url, "tdcomms");
+  reg!(textbee::TextBee::from_url, "textbee");
   reg!(threema::Threema::from_url, "threema");
   reg!(trigv::Trigv::from_url, "trigv", "trigvs");
   reg!(twilio::Twilio::from_url, "twilio");
   reg!(twist::Twist::from_url, "twist");
   reg!(twitter::Twitter::from_url, "twitter", "x", "tweet");
   reg!(viber::Viber::from_url, "viber");
+  reg!(vikunja::Vikunja::from_url, "vikunja", "vikunjas");
+  reg!(vk::Vk::from_url, "vk");
   reg!(voipms::VoipMs::from_url, "voipms");
   reg!(vapid::Vapid::from_url, "vapid");
   reg!(vonage::Vonage::from_url, "vonage", "nexmo");
+  reg!(waha::Waha::from_url, "waha", "wahas");
   reg!(webexteams::WebexTeams::from_url, "wxteams", "webex");
   reg!(wechat::WeChat::from_url, "wechat");
   reg!(wecombot::WeComBot::from_url, "wecombot");
   reg!(whapi::Whapi::from_url, "whapi");
   reg!(whatsapp::WhatsApp::from_url, "whatsapp");
+  reg!(wirepusher::WirePusher::from_url, "wirepusher");
   reg!(workflows::Workflows::from_url, "workflow", "workflows");
   reg!(wpush::WPush::from_url, "wpush");
   reg!(wxpusher::WxPusher::from_url, "wxpusher");
@@ -505,9 +561,9 @@ pub fn parse_service_url(url: &str) -> Option<ParsedUrl> {
   };
 
   if registry().contains_key(&schema) {
-    // Zalo rewrites its Bot Token's colon before parsing, as upstream does,
+    // Zalo and Bale rewrite the bot token colon before parsing, as upstream does,
     // so a numeric secret is not read (or refused) as a port
-    let rewritten = if schema == "zalo" { super::zalo::token_colon_to_slash(&url_) } else { None };
+    let rewritten = if matches!(schema.as_str(), "zalo" | "bale") { super::bot::token_colon_to_slash(&url_) } else { None };
     let parsed = ParsedUrl::parse(rewritten.as_deref().unwrap_or(&url_));
     if parsed.is_none() {
       tracing::error!("Unparseable {} URL {}", service_name(&schema), cwe312_url(url));
@@ -554,6 +610,12 @@ pub struct NativeUrl {
 /// in upstream's plugin order. Each regex is copied from upstream; append
 /// an entry (and a test) when porting another plugin that has one.
 pub static NATIVE_URLS: &[NativeUrl] = &[
+  NativeUrl { schema: "callmebot", convert: native::callmebot },
+  NativeUrl { schema: "hook2push", convert: native::hook2push },
+  NativeUrl { schema: "anypush", convert: native::anypush },
+  NativeUrl { schema: "nextmsg", convert: native::nextmsg },
+  NativeUrl { schema: "opush", convert: native::opush },
+  NativeUrl { schema: "notifyapp", convert: native::notifyapp },
   NativeUrl { schema: "slack", convert: native::slack },
   NativeUrl { schema: "lametric", convert: native::lametric },
   NativeUrl { schema: "mmost", convert: native::mattermost },
@@ -618,6 +680,47 @@ mod native {
     }};
   }
 
+  pub fn callmebot(url: &str) -> Option<String> {
+    let c=pattern!(r"(?i)^https?://(?:api|signal)\.callmebot\.com/(?P<path>whatsapp\.php|signal/send\.php|facebook/send\.php|text\.php|start\.php)(?:\?(?P<params>[^#]*))?(?:#.*)?$").captures(url)?;
+    let mode = match group(&c, "path").to_ascii_lowercase().as_str() {
+      "whatsapp.php" => "whatsapp",
+      "signal/send.php" => "signal",
+      "facebook/send.php" => "messenger",
+      "text.php" => "telegram",
+      _ => "call",
+    };
+    let mut out = format!("callmebot://?mode={mode}");
+    let query = crate::utils::parse::parse_qsd(group(&c, "params"), false).qsd;
+    for (k, arg) in
+      [("apikey", "apikey"), ("lang", "lang"), ("rpt", "repeat"), ("cc", "cc"), ("timeout", "timeout"), ("links", "preview"), ("phone", "to"), ("user", "to")]
+    {
+      if let Some(v) = query.get(k) {
+        out.push_str(&format!("&{arg}={}", urlencoding::encode(&v.replace('|', ","))));
+      }
+    }
+    Some(out)
+  }
+  pub fn hook2push(url: &str) -> Option<String> {
+    let c = pattern!(r"(?i)^https?://(?:www\.)?hook2push\.com/h/(?P<token>[a-f0-9]{32})/?(?P<params>\?[^#]+)?(?:#.*)?$").captures(url)?;
+    Some(format!("hook2push://{}/{}", group(&c, "token"), group(&c, "params")))
+  }
+  pub fn anypush(url: &str) -> Option<String> {
+    let c = pattern!(r"(?i)^https?://(?:api\.)?anypush\.app/h/(?P<token>[a-z2-7]{24,52})/?(?P<params>\?[^#]+)?(?:#.*)?$").captures(url)?;
+    Some(format!("anypush://{}/{}", group(&c, "token"), group(&c, "params")))
+  }
+  pub fn nextmsg(url: &str) -> Option<String> {
+    let c = pattern!(r"(?i)^https?://api\.nextmsg\.app/p/(?P<token>nextmsg_live_[a-f0-9]{48})/?(?P<params>\?[^#]+)?(?:#.*)?$").captures(url)?;
+    Some(format!("nextmsg://{}/{}", group(&c, "token"), group(&c, "params")))
+  }
+  pub fn opush(url: &str) -> Option<String> {
+    let c = pattern!(r"^https?://opu\.sh/(?P<channel>c/)?(?P<key>[a-zA-Z0-9]{22})/?(?P<params>\?[^#]+)?(?:#.*)?$").captures(url)?;
+    Some(format!("opush://{}{}/{}", if c.name("channel").is_some() { "%23" } else { "" }, group(&c, "key"), group(&c, "params")))
+  }
+  pub fn notifyapp(url: &str) -> Option<String> {
+    let c = pattern!(r"(?i)^https?://push\.getnotifyapp\.com/notify(?:-json|-group)?/(?P<device>[A-Z0-9_-]+)/?(?P<params>\?[^#]+)?(?:#.*)?$").captures(url)?;
+    Some(format!("notifyapp://{}/{}", group(&c, "device"), group(&c, "params")))
+  }
+
   pub fn slack(url: &str) -> Option<String> {
     let wf = pattern!(r"(?i)^https?://hooks\.slack\.com/(?P<wf_type>workflows|triggers)/(?P<path>[A-Z0-9][A-Z0-9/_-]+)/?(?P<params>\?.+)?$");
     if let Some(c) = wf.captures(url) {
@@ -641,7 +744,7 @@ mod native {
 
   pub fn lametric(url: &str) -> Option<String> {
     let c = pattern!(
-      r"(?i)^http(?P<secure>s)?://(?P<host>[^/]+)/api/(?P<api_ver>v[1-9]*[0-9]+)/dev/widget/update/com\.lametric\.(?P<app_id>[0-9a-z.-]{1,64})(/(?P<app_ver>[1-9][0-9]*))?/?(?P<params>\?.+)?$"
+      r"(?i)^http(?P<secure>s)?://developer\.lametric\.com/api/(?P<api_ver>v[1-9]*[0-9]+)/dev/widget/update/com\.lametric\.(?P<app_id>[0-9a-z.-]{1,64})(/(?P<app_ver>[1-9][0-9]*))?/?(?P<params>\?.+)?$"
     )
     .captures(url)?;
     let schema = if c.name("secure").is_some() { "lametrics" } else { "lametric" };
@@ -660,10 +763,14 @@ mod native {
   }
 
   pub fn pushplus(url: &str) -> Option<String> {
-    let c = pattern!(r"(?i)^https?://www\.pushplus\.plus/send(?:\?(?P<params>[^#]+))?$").captures(url)?;
+    let c = pattern!(r"(?i)^https?://(?:www\.)?pushplus\.plus/(?:send|batchSend)(?:/(?P<token>[a-z0-9_-]{32,64}))?(?:\?(?P<params>[^#]+))?$").captures(url)?;
     let params = group(&c, "params");
-    let tok = pattern!(r"(?i)(?:(?:^|&))token=(?P<token>[a-z0-9_-]+)").captures(params)?;
-    Some(format!("pushplus://{}/?{}", group(&tok, "token"), params))
+    let token = match c.name("token") {
+      Some(token) => token.as_str(),
+      None => pattern!(r"(?i)(?:^|&)token=(?P<token>[a-z0-9_-]+)").captures(params)?.name("token")?.as_str(),
+    };
+    let sep = if params.is_empty() { "" } else { "?" };
+    Some(format!("pushplus://{token}/{sep}{params}"))
   }
 
   pub fn wpush(url: &str) -> Option<String> {
@@ -862,7 +969,7 @@ mod native {
 
   pub fn workflows(url: &str) -> Option<String> {
     let c = pattern!(
-      r"(?i)^https?://(?P<host>[A-Z0-9_.-]+)(?P<port>:[1-9][0-9]{0,5})?(?P<power_automate>/powerautomate/automations/direct(?:/cu/(?P<routing_id>[0-9]+))?)?/workflows/(?P<workflow>[A-Z0-9_-]+)/triggers/manual/paths/invoke/?(?P<params>\?.+)$"
+      r"(?i)^https?://(?P<host>[A-Z0-9_.-]+\.(?:logic\.azure\.[A-Z]{2,12}|(?:power|apps)platform(?:\.[A-Z0-9-]{2,24}){1,3}))(?P<port>:[1-9][0-9]{0,5})?(?P<power_automate>/powerautomate/automations/direct(?:/cu/(?P<routing_id>[0-9]+))?)?/workflows/(?P<workflow>[A-Z0-9_-]+)/triggers/manual/paths/invoke/?(?P<params>\?.+)$"
     )
     .captures(url)?;
     let mut converted = format!("workflow://{}{}/{}/{}", group(&c, "host"), group(&c, "port"), group(&c, "workflow"), group(&c, "params"));
@@ -900,6 +1007,16 @@ mod tests {
   /// rule carries it as the matching query argument instead; those rows
   /// are marked.
   const NATIVE_VECTORS: &[(&str, Option<&str>)] = &[
+    ("https://api.callmebot.com/text.php?user=Alice", Some("callmebot://?mode=telegram&to=Alice")),
+    ("https://www.hook2push.com/h/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Some("hook2push://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/")),
+    ("https://anypush.app/h/aaaaaaaaaaaaaaaaaaaaaaaa", Some("anypush://aaaaaaaaaaaaaaaaaaaaaaaa/")),
+    (
+      "https://api.nextmsg.app/p/nextmsg_live_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      Some("nextmsg://nextmsg_live_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb/"),
+    ),
+    ("https://opu.sh/c/cccccccccccccccccccccc", Some("opush://%23cccccccccccccccccccccc/")),
+    ("https://push.getnotifyapp.com/notify-json/Abc?token=d", Some("notifyapp://Abc/?token=d")),
+    ("https://push.getnotifyapp.com/notify/Abc/more?token=d", None),
     (r#"https://hooks.slack.com/services/T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ"#, Some(r#"slack://T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/"#)),
     (
       r#"https://hooks.slack.com/services/T1JJ3T3L2/A1BRTD4JD/TIiajkdnlazkcOXrIdevi7FQ/?footer=no"#,
@@ -913,12 +1030,15 @@ mod tests {
     ),
     (r#"https://hooks.slack.com/workflows/T0123/A0456/123/abcd"#, Some(r#"slack://T0123/A0456/123/abcd/?mode=workflow"#)),
     (r#"https://hooks.slack.com/triggers/T0123/A0456/123/abcd/?x=1"#, Some(r#"slack://T0123/A0456/123/abcd/?x=1&mode=trigger"#)),
+    ("https://example.com/api/v1/dev/widget/update/com.lametric.ABCD123/1?token=abcd", None),
+    ("https://example.com/workflows/abc/triggers/manual/paths/invoke?sig=x", None),
     (r#"https://developer.lametric.com/api/v1/dev/widget/update/com.lametric.ABCD123/1?token=abcd"#, Some(r#"lametrics://ABCD123/1/?token=abcd"#)),
     (r#"http://developer.lametric.com/api/v2/dev/widget/update/com.lametric.abcd/"#, Some(r#"lametric://abcd/"#)),
     (r#"https://mattermost.example.com/hooks/3ccdd113474722377935511fc85d3dd4"#, Some(r#"mmosts://mattermost.example.com/3ccdd113474722377935511fc85d3dd4/"#)),
     (r#"http://mattermost.example.com:8065/hooks/abc_123?channel=x"#, Some(r#"mmost://mattermost.example.com/abc_123/?channel=x"#)),
     (r#"https://mattermost.example.com:443/hooks/abc"#, Some(r#"mmosts://mattermost.example.com/abc/"#)),
     (r#"https://example.com/hooks/abc"#, None),
+    ("https://pushplus.plus/batchSend/0123456789abcdef0123456789abcdef", Some("pushplus://0123456789abcdef0123456789abcdef/")),
     (r#"https://www.pushplus.plus/send?token=abc123&title=x"#, Some(r#"pushplus://abc123/?token=abc123&title=x"#)),
     (r#"https://api.wpush.cn/api/v1/send?apikey=abc%2Bd&channel=wechat"#, Some(r#"wpush://abc+d/?apikey=abc%2Bd&channel=wechat"#)),
     (r#"https://notica.us/?abc123"#, Some(r#"notica://abc123/"#)),
@@ -978,12 +1098,12 @@ mod tests {
     (r#"https://cliq.zoho.xx/api/v2/bots/mybot/message?zapikey=TOKEN"#, None),
     (r#"https://open.larksuite.com/open-apis/bot/v2/hook/abc-123"#, Some(r#"lark://abc-123"#)),
     (
-      r#"https://server.azure.com:443/workflows/643e69f83c8944/triggers/manual/paths/invoke?api-version=2016-06-01&sig=abc"#,
-      Some(r#"workflow://server.azure.com:443/643e69f83c8944/?api-version=2016-06-01&sig=abc"#),
+      r#"https://server.logic.azure.com:443/workflows/643e69f83c8944/triggers/manual/paths/invoke?api-version=2016-06-01&sig=abc"#,
+      Some(r#"workflow://server.logic.azure.com:443/643e69f83c8944/?api-version=2016-06-01&sig=abc"#),
     ),
     (
-      r#"https://prod.powerautomate.com/powerautomate/automations/direct/cu/12345/workflows/abc/triggers/manual/paths/invoke?sig=x"#,
-      Some(r#"workflow://prod.powerautomate.com/abc/?sig=x&pa=yes&route=12345"#),
+      r#"https://prod.api.powerplatform.com/powerautomate/automations/direct/cu/12345/workflows/abc/triggers/manual/paths/invoke?sig=x"#,
+      Some(r#"workflow://prod.api.powerplatform.com/abc/?sig=x&pa=yes&route=12345"#),
     ), // routing_id
     (r#"https://api.lfg.gm/horn/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"#, Some(r#"lfg://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/"#)),
     (

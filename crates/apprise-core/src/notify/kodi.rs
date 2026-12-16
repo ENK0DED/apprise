@@ -143,9 +143,6 @@ impl Notify for Kodi {
     let client = build_client(self.verify_certificate)?;
     let mut req = client.post(&url).header("User-Agent", APP_ID).json(&self.payload(ctx));
     if let Some(user) = &self.user {
-      // Upstream passes a missing password through as Python's None, which
-      // requests encodes as the literal "None"; send an empty one instead,
-      // as apprise-go does
       req = req.basic_auth(user, Some(self.password.as_deref().unwrap_or("")));
     }
 

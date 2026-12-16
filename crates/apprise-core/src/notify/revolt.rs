@@ -10,7 +10,7 @@ use crate::types::NotifyFormat;
 use crate::utils::email::parse_list;
 use crate::utils::parse::{ParsedUrl, unquote};
 
-const REVOLT_API: &str = "https://api.revolt.chat";
+const REVOLT_API: &str = "https://api.stoat.chat";
 
 /// Added to the server's rate limit reset time.
 const CLOCK_SKEW: Duration = Duration::from_secs(2);
@@ -23,6 +23,8 @@ struct RateLimit {
 }
 
 pub struct Revolt {
+  endpoint: String,
+  path: String,
   bot_token: String,
   targets: Vec<String>,
   icon_url: Option<String>,
@@ -35,10 +37,34 @@ pub struct Revolt {
 
 impl Revolt {
   pub fn from_url(url: &ParsedUrl) -> Option<Self> {
-    // revolt://{bot_token}/{targets}; ?bot_token= overrides the host
-    let bot_token = match url.get("bot_token") {
-      Some(t) => unquote(t),
-      None => url.host.clone().unwrap_or_default(),
+    let host = url.host_or("");
+    let mut raw = url.path_parts.clone();
+    // Existing revolt://token/a/b configurations use cloud delivery.
+    let private = match url.get("mode").unwrap_or_default().to_ascii_lowercase().as_str() {
+      "cloud" => false,
+      "private" => true,
+      "" => {
+        raw.len() > 1
+          && crate::utils::validate::is_hostname(host)
+          && (url.schema != "revolt" || host.contains('.') || url.port.is_some() || host == "localhost")
+      }
+      _ => return None,
+    };
+    let token = if private {
+      if host.is_empty() {
+        return None;
+      }
+      if raw.is_empty() { String::new() } else { raw.remove(0) }
+    } else {
+      host.to_owned()
+    };
+    let bot_token = url.get("bot_token").map(unquote).unwrap_or(token);
+    let host = host.to_ascii_lowercase();
+    let (endpoint, path) = if private && !["stoat.chat", "revolt.chat"].iter().any(|d| host == *d || host.ends_with(&format!(".{d}"))) {
+      let path = url.get("path").filter(|p| !p.is_empty()).map(unquote).unwrap_or_else(|| "api".into());
+      (url.base_url(url.is_secure()), format!("/{}", path.trim_matches('/')).trim_end_matches('/').to_owned())
+    } else {
+      (REVOLT_API.into(), String::new())
     };
     let bot_token = bot_token.trim().to_string();
     if bot_token.is_empty() {
@@ -46,7 +72,6 @@ impl Revolt {
       return None;
     }
 
-    let mut raw: Vec<String> = url.path_parts.clone();
     // Upstream's URLBase.parse_list() also unquotes each entry
     if let Some(to) = url.get("to").filter(|t| !t.is_empty()) {
       raw.extend(parse_list(&[to]).iter().map(|t| unquote(t)));
@@ -64,6 +89,8 @@ impl Revolt {
     }
 
     Some(Self {
+      endpoint,
+      path,
       bot_token,
       targets,
       icon_url: url.get("icon_url").map(unquote),
@@ -77,10 +104,10 @@ impl Revolt {
 
   pub fn static_details() -> ServiceDetails {
     ServiceDetails {
-      service_name: "Revolt",
-      service_url: Some("https://revolt.chat/"),
+      service_name: "Stoat",
+      service_url: Some("https://stoat.chat/"),
       setup_url: Some("https://appriseit.com/services/revolt/"),
-      protocols: vec!["revolt"],
+      protocols: vec!["revolt", "revolts", "stoat", "stoats"],
       description: "Send messages to Revolt channels through a bot.",
       attachment_support: false,
     }
@@ -109,7 +136,7 @@ impl Revolt {
 
   /// Post to one channel, retrying once when told to slow down (HTTP 429).
   async fn post(&self, client: &reqwest::Client, channel_id: &str, payload: &str) -> bool {
-    let url = format!("{}/channels/{}/messages", service_base(REVOLT_API), channel_id);
+    let url = format!("{}{}/channels/{}/messages", service_base(&self.endpoint), self.path, channel_id);
     let mut retries = 1;
     loop {
       let now = Instant::now();
@@ -174,10 +201,10 @@ impl Revolt {
 #[async_trait]
 impl Notify for Revolt {
   fn schemas(&self) -> &[&str] {
-    &["revolt"]
+    &["revolt", "revolts", "stoat", "stoats"]
   }
   fn service_name(&self) -> &str {
-    "Revolt"
+    "Stoat"
   }
   fn details(&self) -> ServiceDetails {
     Self::static_details()
@@ -356,7 +383,7 @@ mod tests {
   #[test]
   fn test_static_details() {
     let details = Revolt::static_details();
-    assert_eq!(details.service_name, "Revolt");
+    assert_eq!(details.service_name, "Stoat");
     assert!(details.protocols.contains(&"revolt"));
     assert!(!details.attachment_support);
     assert_eq!(parse_revolt("revolt://bot/chan").request_rate_per_sec(), 3.0);

@@ -28,7 +28,7 @@ pub fn decode_b64_dict(di: &HashMap<String, serde_json::Value>) -> HashMap<Strin
   for (k, v) in result.iter_mut() {
     if let Some(s) = v.as_str()
       && let Some(encoded) = s.strip_prefix("b64:")
-      && let Ok(decoded) = base64::engine::general_purpose::STANDARD.decode(encoded)
+      && let Ok(decoded) = base64::engine::general_purpose::URL_SAFE.decode(encoded).or_else(|_| base64::engine::general_purpose::STANDARD.decode(encoded))
       && let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(&decoded)
     {
       *v = parsed;
@@ -127,6 +127,12 @@ mod tests {
 
   #[test]
   fn test_encode_decode_roundtrip() {
+    let value = serde_json::json!({"x":["😀","~~~","???"]});
+    let raw = serde_json::to_vec(&value).unwrap();
+    let encoded = base64::engine::general_purpose::URL_SAFE.encode(&raw);
+    assert!(encoded.contains(['-', '_']));
+    let map = HashMap::from([("value".to_string(), serde_json::json!(format!("b64:{encoded}")))]);
+    assert_eq!(decode_b64_dict(&map)["value"], value);
     let mut di = HashMap::new();
     di.insert("text".to_string(), serde_json::json!("hello"));
     di.insert("number".to_string(), serde_json::json!(123));

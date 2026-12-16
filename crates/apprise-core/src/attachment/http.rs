@@ -43,7 +43,7 @@ impl HttpSource {
       return Err(AttachError::Other(format!("Unparseable URL {shown}.")));
     }
     let decode = |s: &str| urlencoding::decode(s).map(std::borrow::Cow::into_owned).unwrap_or_else(|_| s.to_string());
-    let user = Some(decode(url.username())).filter(|u| !u.is_empty());
+    let user = Some(decode(url.username())).filter(|u| !u.is_empty() || url.password().is_some());
     let password = url.password().map(decode);
     let pairs = parse_query(url.query().unwrap_or(""));
     let qsd: HashMap<String, String> = pairs.iter().filter(|(k, _)| !k.starts_with(['+', '-'])).map(|(k, v)| (k.to_lowercase(), v.clone())).collect();
@@ -75,23 +75,25 @@ impl HttpSource {
   /// [`max_file_size`](Self::max_file_size) before reading past it.
   /// Redirects are followed unless the URL says `?redirect=no`.
   pub async fn load(&self) -> Result<Attachment, AttachError> {
-    self.load_following(true).await
+    self.load_for(&AppriseAsset::default()).await
   }
 
   /// [`load`](Self::load) for an Apprise using `asset`: without
   /// `?redirect=`, redirects follow its `http_redirects` (upstream
   /// `URLBase.redirects`).
   pub async fn load_for(&self, asset: &AppriseAsset) -> Result<Attachment, AttachError> {
-    self.load_following(asset.http_redirects).await
-  }
-
-  /// [`load`](Self::load), following redirects by default when `redirects`.
-  /// Only this source's own settings apply, never those of a service being
-  /// sent.
-  pub(crate) async fn load_following(&self, redirects: bool) -> Result<Attachment, AttachError> {
     let mut http = self.http.clone();
-    http.redirect = Some(http.redirect.unwrap_or(redirects));
-    with_http_options(http, self.fetch(self.max_file_size)).await
+    http.redirect = Some(http.redirect.unwrap_or(asset.http_redirects));
+    // The per-read timeout resets on each chunk. Bound the complete
+    // download, including DNS, redirects, headers and the response body.
+    let download = with_http_options(http, self.fetch(self.max_file_size));
+    match asset.service_timeout() {
+      Some(limit) => tokio::time::timeout(limit, download).await.map_err(|_| {
+        tracing::error!("HTTP attachment download timed out: {}", self.display);
+        AttachError::NotFound(self.display.clone())
+      })?,
+      None => download.await,
+    }
   }
 
   async fn fetch(&self, limit: u64) -> Result<Attachment, AttachError> {
@@ -147,11 +149,11 @@ impl HttpSource {
 
 /// The `filename=` of a Content-Disposition header, without directories.
 fn disposition_filename(value: &str) -> Option<String> {
-  let lower = value.to_ascii_lowercase();
-  let start = lower.find("filename=")? + "filename=".len();
-  let rest = value[start..].trim_start_matches(['"', '\'']);
-  let end = rest.find(['"', '\'', ';']).unwrap_or(rest.len());
-  Some(basename(rest[..end].trim()).to_string()).filter(|n| !n.is_empty())
+  let raw = crate::utils::email::uncomment(value);
+  let params = mailparse::parse_content_disposition(&raw).params;
+  let name = params.get("filename")?.trim_matches('\'');
+  let name = name.rsplit(['/', '\\']).next()?.trim();
+  (!matches!(name, "" | "." | "..")).then(|| name.to_owned())
 }
 
 #[cfg(test)]
@@ -165,5 +167,7 @@ mod tests {
     assert_eq!(disposition_filename("attachment; filename=x.bin; size=3"), Some("x.bin".into()));
     assert_eq!(disposition_filename("attachment; filename=\"../../etc/passwd\""), Some("passwd".into()));
     assert_eq!(disposition_filename("inline"), None);
+    assert_eq!(disposition_filename("attachment; filename=\"a;b.pdf\" (test)"), Some("a;b.pdf".into()));
+    assert_eq!(disposition_filename("attachment; filename*=UTF-8''caf%C3%A9.pdf"), Some("café.pdf".into()));
   }
 }

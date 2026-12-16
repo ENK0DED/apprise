@@ -13,6 +13,21 @@ Options:
                                   specified then content is read from <stdin>.
   -t, --title TEXT                Specify the message title. This field is
                                   completely optional.
+  --email-input                   Read an email message from <stdin>, such as
+                                  one piped in by a mail transfer agent. Its
+                                  subject becomes the title, its sender, date
+                                  and text become the body, and its files are
+                                  attached.
+  --email-attach-max COUNT        The most files sent on from an email read
+                                  with --email-input. The body notes any that
+                                  are left out. Setting this to zero (0) sends
+                                  none. By default this value is 50.
+  --exit-codes MODE               Specify how the outcome is reported as an
+                                  exit code (default=apprise). Possible values
+                                  are: "apprise", "sysexits". With "sysexits",
+                                  a run that sent nothing exits with 75 (retry
+                                  later) and a run that matched nothing to
+                                  notify exits with 67.
   -P, --plugin-path PATH          Specify one or more plugin paths to scan.
   -S, --storage-path PATH         Specify the path to the persistent storage
                                   location

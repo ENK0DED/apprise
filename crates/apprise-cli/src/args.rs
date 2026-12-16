@@ -31,6 +31,9 @@ pub struct OptSpec {
 pub const OPTIONS: &[OptSpec] = &[
   opt("body", &["--body", "-b"], Kind::Str, "TEXT", false),
   opt("title", &["--title", "-t"], Kind::Str, "TEXT", false),
+  opt("email_input", &["--email-input"], Kind::Flag, "", false),
+  opt("email_attach_max", &["--email-attach-max"], Kind::Int, "COUNT", false),
+  opt("exit_codes", &["--exit-codes"], Kind::Str, "MODE", false),
   opt("plugin_path", &["--plugin-path", "-P"], Kind::Str, "PATH", true),
   opt("storage_path", &["--storage-path", "-S"], Kind::Str, "PATH", false),
   opt("storage_prune_days", &["--storage-prune-days", "-SPD"], Kind::Int, "INTEGER", false),

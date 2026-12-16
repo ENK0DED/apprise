@@ -216,6 +216,7 @@ pub struct Mastodon {
   ping: Vec<String>,
   verify_certificate: bool,
   tags: Vec<String>,
+  cache: bool,
   session: Mutex<Session>,
 }
 
@@ -300,6 +301,7 @@ impl Mastodon {
       ping,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
+      cache: qsd_bool(url, "cache", true),
       session: Mutex::new(Session { ratelimit_remaining: 1, ratelimit_reset: SystemTime::now(), whoami: None }),
     })
   }
@@ -399,7 +401,9 @@ impl Mastodon {
   /// The authenticated account's username (upstream `_whoami()`), looked
   /// up once per instance.
   async fn whoami(&self, client: &reqwest::Client) -> Option<String> {
-    if let Some(user) = self.session().whoami.clone() {
+    if self.cache
+      && let Some(user) = self.session().whoami.clone()
+    {
       return Some(user);
     }
     let (ok, response) = self.request(client, "/api/v1/accounts/verify_credentials", Request::Get).await;

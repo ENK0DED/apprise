@@ -106,6 +106,13 @@ pub struct Bark {
   volume: Option<u8>,
   icon: Option<String>,
   call: bool,
+  subtitle: Option<String>,
+  copy: Option<String>,
+  action: Option<&'static str>,
+  archive: Option<bool>,
+  ttl: Option<u64>,
+  notification_id: Option<String>,
+  delete: bool,
   cipher: Option<BarkCipher>,
   verify_certificate: bool,
   tags: Vec<String>,
@@ -162,6 +169,27 @@ impl Bark {
       found
     });
 
+    let action = qsd("action").and_then(|action| {
+      let found = ["alert", "none"].into_iter().find(|candidate| candidate.eq_ignore_ascii_case(&action));
+      if found.is_none() {
+        tracing::warn!("The specified Bark action ({action}) is not valid");
+      }
+      found
+    });
+    let ttl = qsd("ttl").and_then(|value| match value.trim().parse::<u64>() {
+      Ok(seconds) if seconds > 0 => Some(seconds),
+      _ => {
+        tracing::warn!("The Bark ttl must be a positive number of seconds.");
+        None
+      }
+    });
+    let notification_id = qsd("id");
+    let delete = url.get("delete").is_some_and(parse_bool);
+    if delete && notification_id.is_none() {
+      tracing::warn!("A Bark notification can only be deleted by its id.");
+      return None;
+    }
+
     // Encryption is off unless a key was explicitly given; a '+' in the key
     // is kept literally, as upstream reads it; it is decoded once more but
     // not stripped
@@ -197,6 +225,13 @@ impl Bark {
       volume,
       icon: qsd("icon"),
       call: url.get("call").is_some_and(parse_bool),
+      subtitle: qsd("subtitle"),
+      copy: url.get("copy").filter(|text| !text.is_empty()).map(unquote),
+      action,
+      archive: url.get("archive").filter(|v| !v.is_empty()).map(parse_bool),
+      ttl,
+      notification_id,
+      delete,
       cipher,
       verify_certificate: url.verify_certificate(),
       tags: url.tags(),
@@ -249,6 +284,25 @@ impl Bark {
     if self.call {
       params.push(("call", json!(1)));
     }
+    if let Some(subtitle) = &self.subtitle {
+      params.push(("subtitle", json!(subtitle)));
+    }
+    if let Some(copy) = &self.copy {
+      params.push(("copy", json!(copy)));
+    }
+    if let Some(action) = self.action {
+      params.push(("action", json!(action)));
+    }
+    if let Some(archive) = self.archive {
+      params.push(("isArchive", json!(if archive { "1" } else { "0" })));
+    }
+    if let Some(ttl) = self.ttl {
+      params.push(("ttl", json!(ttl.to_string())));
+    }
+    // The device files decrypted notifications under this ID.
+    if let Some(id) = &self.notification_id {
+      params.push(("id", json!(id)));
+    }
     params
   }
 
@@ -298,7 +352,8 @@ impl Notify for Bark {
         continue;
       }
       let device_key = ("device_key", json!(target));
-      let body = match &self.cipher {
+      let mut payload = vec![device_key];
+      match &self.cipher {
         Some(cipher) => {
           // Fail closed; never fall back to plaintext
           let Some((ciphertext, iv)) = Self::encrypt(cipher, &params) else {
@@ -306,14 +361,18 @@ impl Notify for Bark {
             has_error = true;
             continue;
           };
-          ordered_json(&[device_key, ("ciphertext", json!(ciphertext)), ("iv", json!(iv))])
+          payload.extend([("ciphertext", json!(ciphertext)), ("iv", json!(iv))]);
+          // The server also needs the ID outside the encrypted payload.
+          if let Some(id) = &self.notification_id {
+            payload.push(("id", json!(id)));
+          }
         }
-        None => {
-          let mut payload = vec![device_key];
-          payload.extend(params.iter().cloned());
-          ordered_json(&payload)
-        }
-      };
+        None => payload.extend(params.iter().cloned()),
+      }
+      if self.delete {
+        payload.push(("delete", json!("1")));
+      }
+      let body = ordered_json(&payload);
 
       tracing::debug!("Bark POST URL: {} (cert_verify={}, encrypted={})", url, self.verify_certificate, self.cipher.is_some());
       let mut request = client.post(&url).header("User-Agent", APP_ID).header("Content-Type", "application/json; charset=utf-8").body(body);
@@ -561,6 +620,50 @@ mod tests {
     .unwrap();
     let plain = String::from_utf8(plain).unwrap();
     (plain.clone(), serde_json::from_str(&plain).unwrap())
+  }
+
+  #[tokio::test]
+  async fn test_extra_parameters() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST")).and(path("/push")).respond_with(ResponseTemplate::new(200)).expect(1).mount(&server).await;
+    let svc = bark(&mock_url(&server, "k?subtitle=Sub&copy=123456&action=NONE&archive=no&ttl=60&id=build-42&image=no"));
+    let ctx = NotifyContext { title: "title".into(), body: "body".into(), ..Default::default() };
+    assert!(svc.send(&ctx).await.unwrap());
+    assert_eq!(
+      body_json(&push_requests(&server).await[0]),
+      json!({
+        "device_key":"k","title":"title","body":"body","subtitle":"Sub","copy":"123456","action":"none","isArchive":"0","ttl":"60","id":"build-42"
+      })
+    );
+    let invalid = bark("bark://localhost/k?action=unknown&ttl=0&archive=yes");
+    assert!(invalid.action.is_none() && invalid.ttl.is_none());
+    assert_eq!(invalid.archive, Some(true));
+    assert!(from_url("bark://localhost/k?delete=yes").is_none());
+  }
+
+  #[tokio::test]
+  async fn test_delete_routing() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST")).and(path("/push")).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
+    let key = "0123456789abcdef";
+    for extra in [String::new(), format!("&key={key}")] {
+      let svc = bark(&mock_url(&server, &format!("k?id=42&delete=yes&copy=private{extra}")));
+      assert!(svc.send(&NotifyContext { body: "body".into(), ..Default::default() }).await.unwrap());
+    }
+    let requests = push_requests(&server).await;
+    for req in &requests {
+      let payload = body_json(req);
+      assert_eq!(payload["id"], "42");
+      assert_eq!(payload["delete"], "1");
+    }
+    assert_eq!(body_json(&requests[0])["copy"], "private");
+    let encrypted = body_json(&requests[1]);
+    assert_eq!(encrypted.as_object().unwrap().len(), 5);
+    assert!(encrypted.get("copy").is_none());
+    let (_, plain) = decrypt(key, &requests[1]);
+    assert_eq!(plain["id"], "42");
+    assert_eq!(plain["copy"], "private");
+    assert!(plain.get("delete").is_none());
   }
 
   #[tokio::test]

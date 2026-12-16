@@ -250,8 +250,7 @@ impl Notify for AppriseApi {
     };
     req = req.headers(headers);
     if self.user.is_some() || self.password.is_some() {
-      // `requests` sends a missing password as the string `None`
-      req = req.basic_auth(self.user.clone().unwrap_or_default(), Some(self.password.clone().unwrap_or_else(|| "None".to_string())));
+      req = req.basic_auth(self.user.clone().unwrap_or_default(), Some(self.password.clone().unwrap_or_default()));
     }
 
     crate::notify::throttle().await;
@@ -402,8 +401,7 @@ mod tests {
       .and(path("/path/notify/mytoken"))
       .and(header("Content-Type", "application/json"))
       .and(header("X-H", "1"))
-      // "user:None", as `requests` sends a missing password
-      .and(header("Authorization", "Basic dXNlcjpOb25l"))
+      .and(header("Authorization", "Basic dXNlcjo="))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)

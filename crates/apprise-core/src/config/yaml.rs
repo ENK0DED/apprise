@@ -56,9 +56,7 @@ use tokens::{Bound, Place, Segments, UrlPosition, UrlToken, url_position, url_to
 pub use value::{Mapping, Value, python_float};
 
 use super::template::{PendingService, PlaceholderMap, TemplateSchema, template_in_schema, template_references};
-use super::{
-  ConfigItem, GroupTags, LoadOptions, ParseOutput, apply_groups, assign_group, config_bool, is_valid_token, loggable, normalize_tag_groups, tag_has_retry,
-};
+use super::{ConfigItem, GroupLookup, GroupTags, LoadOptions, ParseOutput, assign_group, config_bool, is_valid_token, loggable, tag_has_retry};
 use crate::asset::AppriseAsset;
 use crate::error::ConfigError;
 use crate::notify::registry::{self, url_schema};
@@ -133,7 +131,7 @@ fn yaml_scalar(v: &Value) -> String {
   v.python_str()
 }
 
-// The generated 2.1 token tables predate the telegram:// alias.
+// The generated 2.3 token tables predate the telegram:// alias.
 fn token_schema(schema: &str) -> &str {
   if schema == "telegram" { "tgram" } else { schema }
 }
@@ -702,16 +700,16 @@ fn collect(content: &str, opts: &LoadOptions) -> Result<CollectOutput, ConfigErr
     }
   }
 
-  normalize_tag_groups(&mut group_tags);
+  let mut groups = GroupLookup::new(&group_tags);
 
   let collected = preloaded
     .into_iter()
     .map(|Preloaded { mut parsed, mut tags, entry, item }| {
-      apply_groups(&mut tags, &group_tags);
+      groups.apply(&mut tags)?;
       parsed.assigned_tags = Some(tags.into_iter().collect());
-      Collected { parsed, entry, item }
+      Ok(Collected { parsed, entry, item })
     })
-    .collect();
+    .collect::<Result<Vec<_>, ConfigError>>()?;
 
   Ok((out, collected, placeholders))
 }
@@ -892,7 +890,16 @@ fn parse_asset(tokens: &Mapping, base: &AppriseAsset) -> AppriseAsset {
     };
 
     match key {
-      "secure_logging" | "async_mode" | "abort_on_chain_failure" | "http_redirects" | "interpret_escapes" | "pgp_autogen" | "pem_autogen" => {
+      "secure_logging" => tracing::warn!("Only the caller can set secure_logging."),
+      "body_format" if asset.body_format.is_none() => {
+        if let Some(format) = text.map(|s| s.trim().to_ascii_lowercase()).filter(|s| matches!(s.as_str(), "text" | "markdown" | "html")) {
+          asset.body_format = Some(format);
+        } else {
+          tracing::warn!("Ignored invalid asset body_format.");
+        }
+      }
+      "body_format" => {}
+      "async_mode" | "abort_on_chain_failure" | "http_redirects" | "interpret_escapes" | "pgp_autogen" | "pem_autogen" => {
         let value = match v {
           Value::Bool(b) => *b,
           Value::String(_) | Value::Null => config_bool(text.as_deref().unwrap_or_default()),
@@ -902,7 +909,6 @@ fn parse_asset(tokens: &Mapping, base: &AppriseAsset) -> AppriseAsset {
           }
         };
         match key {
-          "secure_logging" => asset.secure_logging = value,
           "async_mode" => asset.async_mode = value,
           "abort_on_chain_failure" => asset.abort_on_chain_failure = value,
           "http_redirects" => asset.http_redirects = value,
@@ -928,6 +934,7 @@ fn parse_asset(tokens: &Mapping, base: &AppriseAsset) -> AppriseAsset {
           "app_id" => asset.app_id = text,
           "app_desc" => asset.app_desc = text,
           "app_url" => asset.app_url = text,
+          "theme" if matches!(text.as_str(), "." | "..") || text.contains(['/', '\\']) => tracing::warn!("Ignored invalid theme folder name."),
           "theme" => asset.theme = text,
           "image_url_mask" => asset.image_url_mask = Some(text),
           _ => asset.image_url_logo = Some(text),
@@ -1407,7 +1414,13 @@ urls:
     assert_eq!(asset.app_id, "MyApp");
     assert_eq!(asset.app_desc, "My Application");
     assert_eq!(asset.theme, "dark");
-    assert!(!asset.secure_logging);
+    assert!(asset.secure_logging);
+    let doc = "asset:\n  theme: ../bad\n  body_format: MARKDOWN\nurls:\n  - json://localhost\n";
+    let asset = parse(doc).asset.unwrap();
+    assert_eq!(asset.theme, AppriseAsset::default().theme);
+    assert_eq!(asset.body_format.as_deref(), Some("markdown"));
+    let opts = LoadOptions { asset: AppriseAsset { body_format: Some("text".into()), ..Default::default() }, ..Default::default() };
+    assert_eq!(parse_yaml(doc, &opts).unwrap().asset.unwrap().body_format.as_deref(), Some("text"));
     assert!(parse("urls:\n  - json://localhost\n").asset.is_none());
 
     // Delivery settings the dispatcher reads

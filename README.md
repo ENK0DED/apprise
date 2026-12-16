@@ -8,7 +8,7 @@ To inform or tell (someone). To make one aware of something.
 
 *Apprise* allows you to send a notification to *almost* all of the most popular *notification* services available to us today such as: Telegram, Discord, Slack, Amazon SNS, Gotify, etc.
 
-This repository is a **Rust port** of [Apprise](https://github.com/caronc/apprise), the Python notification library and command line tool created and maintained by [Chris Caron](https://github.com/caronc). It follows upstream Apprise **2.1.0**: the same service URLs, the same TEXT and YAML configuration files, and an `apprise` command line tool with the same options and exit codes. It builds to a single binary that needs no Python, and it ships the library as a Rust crate (`apprise-core`) and a Node.js package (`@enk0ded/apprise`).
+This repository is a **Rust port** of [Apprise](https://github.com/caronc/apprise), the Python notification library and command line tool created and maintained by [Chris Caron](https://github.com/caronc). It supports the notification schemes in upstream Apprise **2.4.0**, TEXT and YAML configuration files, and an `apprise` command line tool. See [Differences from Upstream](#differences-from-upstream) for compatibility notes. It builds to a single binary that needs no Python, and it ships the library as a Rust crate (`apprise-core`) and a Node.js package (`@enk0ded/apprise`).
 
 The credit for Apprise's design, its URL syntax and its knowledge of every service below belongs to Chris Caron and upstream's [contributors](ACKNOWLEDGEMENTS.md). Please report problems with this port in [this repository](https://github.com/ENK0DED/apprise/issues), not upstream.
 
@@ -25,7 +25,7 @@ System Administrators and DevOps who wish to send a notification now no longer n
 [![CI](https://github.com/ENK0DED/apprise/actions/workflows/CI.yml/badge.svg)](https://github.com/ENK0DED/apprise/actions/workflows/CI.yml)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/rust-1.100.1%2B-orange.svg)](https://www.rust-lang.org/)
-[![Upstream](https://img.shields.io/badge/upstream-Apprise%202.1.0-informational.svg)](https://github.com/caronc/apprise)
+[![Upstream](https://img.shields.io/badge/upstream-Apprise%202.4.0-informational.svg)](https://github.com/caronc/apprise)
 
 Visit upstream's [Official Documentation](https://appriseit.com/getting-started/) site for more information on Apprise. Its service pages describe the URLs this port accepts as well.
 
@@ -72,14 +72,22 @@ The table below identifies the services this tool supports and some example serv
 | Notification Service | Service ID | Default Port | Example Syntax |
 | -------------------- | ---------- | ------------ | -------------- |
 | [AMQP](https://appriseit.com/services/amqp/) | amqp:// or amqps:// | (TCP) 5672 or 5671 | amqp://hostname/queue<br />amqp://user:pass@hostname/queue1/queue2<br />amqps://user:pass@hostname/?exchange=alerts<br />amqps://user:pass@hostname/?version=1.0&to=/queues/name
+| [anypush](https://appriseit.com/services/anypush/) | anypush:// | (TCP) 443 | anypush://Token |
 | [Apprise API](https://appriseit.com/services/apprise_api/)  | apprise:// or apprises:// | (TCP) 80 or 443 | apprise://hostname/Token<br/>apprise://:password@hostname/Token<br/>apprise://user:password@hostname/Token
 | [AWS SES](https://appriseit.com/services/ses/)  | ses://   | (TCP) 443   | ses://user@domain/AccessKeyID/AccessSecretKey/RegionName<br/>ses://user@domain/AccessKeyID/AccessSecretKey/RegionName/email1/email2/emailN
+| [AWS End User Messaging Social](https://appriseit.com/services/awswhatsapp/) | awswhatsapp:// | (TCP) 443 | awswhatsapp://AccessKey/SecretKey/us-east-1/phone-number-id-123/+14155550123
+| [Azure Communication Services](https://appriseit.com/services/acs/) | acs:// | (TCP) 443 | acs://sender@example.com/AccessKey/Resource.communication.azure.com/to@example.com
+| [Bale](https://appriseit.com/services/bale/) | bale:// | (TCP) 443 | bale://123:BotSecret/@channel
 | [Bark](https://appriseit.com/services/bark/)  | bark:// or barks://   | (TCP) 80 or 443   | bark://hostname<br />bark://hostname/device_key<br />bark://hostname/device_key1/device_key2/device_keyN<br/>barks://hostname<br />barks://hostname/device_key<br />barks://hostname/device_key1/device_key2/device_keyN
 | [Better Stack](https://appriseit.com/services/betterstack/) | betterstack:// | (TCP) 443 | betterstack://token/email<br />betterstack://token/email/team<br />betterstack://token/email/team1/team2/teamN<br />betterstack://source_token@ingesting_host
 | [Blink(1)](https://appriseit.com/services/blink1/) | blink1:// | USB | blink1://<br />blink1://serial/
 | [BlueSky](https://appriseit.com/services/bluesky/) | bluesky:// or bsky://  | (TCP) 443   | bluesky://Handle:AppPw<br />bluesky://Handle:AppPw/TargetHandle<br />bluesky://Handle:AppPw/TargetHandle1/TargetHandle2/TargetHandleN
 | [Brevo](https://appriseit.com/services/brevo/) | brevo://  | (TCP) 443   | brevo://APIToken:FromEmail/<br />brevo://APIToken:FromEmail/ToEmail<br />brevo://APIToken:FromEmail/ToEmail1/ToEmail2/ToEmailN/
+| [CallMeBot](https://appriseit.com/services/callmebot/) | callmebot:// | (TCP) 443 | callmebot://APIKey/Phone<br/>callmebot://APIKey/UUID?mode=signal |
+| [CallMeMCP](https://appriseit.com/services/callmemcp/) | callmemcp:// | (TCP) 443 | callmemcp://Number?mode=call |
 | [Chanify](https://appriseit.com/services/chanify/) | chanify://    | (TCP) 443    | chanify://token
+| [CUPS Printer](https://appriseit.com/services/cups/) | cups:// or cupss:// | (TCP) 631 | cups://QueueName<br/>cupss://print.example.com/QueueName |
+| [ClawdCall](https://appriseit.com/services/clawdcall/) | clawdcall:// | (TCP) 443 | clawdcall://ApiKey/+15555550123?intro=Hello |
 | [Delta Chat](https://appriseit.com/services/deltachat/) | deltachat:// or deltachats:// | (TCP) 25 or 587 | deltachat://user:pass@smtp.example.com/friend@example.org<br />deltachats://user:pass@smtp.example.com/friend1@example.org/friend2@example.org
 | [Discord](https://appriseit.com/services/discord/)  | discord://   | (TCP) 443   | discord://webhook_id/webhook_token<br />discord://avatar@webhook_id/webhook_token
 | [Dot.](https://appriseit.com/services/dot/)  | dot:// | (TCP) 443 | dot://apikey@device_id/text/<br />dot://apikey@device_id/image/<br />**Note**: `device_id` is the Quote/0 hardware serial
@@ -102,11 +110,14 @@ The table below identifies the services this tool supports and some example serv
 | [Growl](https://appriseit.com/services/growl/)  | growl://   | (UDP) 23053   | growl://hostname<br />growl://hostname:portno<br />growl://password@hostname<br />growl://password@hostname:port</br>**Note**: you can also use the get parameter _version_ which can allow the growl request to behave using the older v1.x protocol. An example would look like: growl://hostname?version=1
 | [Gupshup](https://appriseit.com/services/gupshup/) | gupshup://   | (TCP) 443   | gupshup://AppName:ApiKey@FromPhoneNo/ToPhoneNo<br/>gupshup://AppName:ApiKey@FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/<br/>gupshup://AppName:ApiKey@FromPhoneNo/ToPhoneNo?template=TemplateID&:body=1
 | [Guilded](https://appriseit.com/services/guilded/)  | guilded://   | (TCP) 443   | guilded://webhook_id/webhook_token<br />guilded://avatar@webhook_id/webhook_token
+| [hook2push](https://appriseit.com/services/hook2push/) | hook2push:// | (TCP) 443 | hook2push://Secret@EndpointToken?urgent=yes |
 | [Home Assistant](https://appriseit.com/services/homeassistant/)       | hassio:// or hassios://   | (TCP) 8123 or 443 | hassio://hostname/accesstoken<br />hassio://user@hostname/accesstoken<br />hassio://user:password@hostname:port/accesstoken<br />hassio://hostname/optional/path/accesstoken
 | [HumHub](https://appriseit.com/services/humhub/) | humhub:// or humhubs:// | (TCP) 80 or 443 | humhubs://token@hostname/container_id<br />humhubs://user:password@hostname/container_id<br />humhubs://token@hostname/id1/id2/id3
 | [IFTTT](https://appriseit.com/services/ifttt/) | ifttt://    | (TCP) 443    | ifttt://webhooksID/Event<br />ifttt://webhooksID/Event1/Event2/EventN<br/>ifttt://webhooksID/Event1/?+Key=Value<br/>ifttt://webhooksID/Event1/?-Key=value1
 | [ilert](https://appriseit.com/services/ilert/) | ilert://  | (TCP) 443 | ilert://IntegrationKey<br />ilert://IntegrationKey?priority=high<br />ilert://IntegrationKey?action=resolve&dedup=key
 | [incident.io](https://appriseit.com/services/incidentio/) | incidentio://  | (TCP) 443 | incidentio://source_id/token<br />incidentio://source_id/token?action=resolve&dedup=key
+| [Instagram](https://appriseit.com/services/instagram/) | instagram:// | (TCP) 443 | instagram://AccessToken/RecipientID
+| [IPP Printer](https://appriseit.com/services/ipp/) | ipp:// or ipps:// | (TCP) 631 | ipps://print.example.com/printers/QueueName |
 | [IRC](https://appriseit.com/services/irc/) | irc:// or ircs://   | (TCP) 6667 or 6697 | ircs://user:pass@irc.server/@user<br /> ircs://user:pass@irc.server/#channel?join=true&mode=nickserv<br/>ircs://user:pass@znc.server/@user1/@user2/@user3/#channel1
 | [Jellyfin](https://appriseit.com/services/jellyfin/)  | jellyfin:// or jellyfins:// | (TCP) 8096 | jellyfin://user@hostname/<br />jellyfins://user:password@hostname
 | [Jira](https://appriseit.com/services/jira/) | jira:// | (TCP) 443 | jira://APIKey<br/>jira://APIKey/@UserID<br/>jira://APIKey/#Team<br/>jira://APIKey/\*Schedule<br/>jira://APIKey/^Escalation
@@ -125,21 +136,27 @@ The table below identifies the services this tool supports and some example serv
 | [Mastodon](https://appriseit.com/services/mastodon/) | mastodon:// or mastodons://<br/>toot:// or toots://| (TCP) 80 or 443  | mastodon://access_key@hostname<br />mastodon://access_key@hostname/@user<br />mastodon://access_key@hostname/@user1/@user2/@userN
 | [Matrix](https://appriseit.com/services/matrix/) | matrix:// or matrixs://  | (TCP) 80 or 443 | matrix://hostname<br />matrix://user@hostname<br />matrixs://user:pass@hostname:port/#room_alias<br />matrixs://user:pass@hostname:port/!room_id<br />matrixs://user:pass@hostname:port/#room_alias/!room_id/#room2<br />matrixs://token@hostname:port/?webhook=matrix<br />matrix://user:token@hostname/?webhook=slack&format=markdown
 | [Mattermost](https://appriseit.com/services/mattermost/) | mmost:// or mmosts:// | (TCP) 8065 | mmost://hostname/authkey<br />mmost://hostname:80/authkey<br />mmost://user@hostname:80/authkey<br />mmost://hostname/authkey?channel=channel<br />mmosts://hostname/authkey<br />mmosts://user@hostname/authkey<br />
+| [MAX](https://appriseit.com/services/max/) | max:// | (TCP) 443 | max://BotToken/ChatID/@UserID |
 | [Microsoft Power Automate / Workflows (MSTeams)](https://appriseit.com/services/workflows/) | workflows:// or workflow://  | (TCP) 443   | workflows://WorkflowID/Signature/
 | [Misskey](https://appriseit.com/services/misskey/) | misskey:// or misskeys://| (TCP) 80 or 443  | misskey://access_token@hostname
 | [MQTT](https://appriseit.com/services/mqtt/) | mqtt://  or mqtts:// | (TCP) 1883 or 8883   | mqtt://hostname/topic<br />mqtt://user@hostname/topic<br />mqtts://user:pass@hostname:9883/topic
 | [Nextcloud](https://appriseit.com/services/nextcloud/) | ncloud:// or nclouds:// | (TCP) 80 or 443 | ncloud://adminuser:pass@host/User<br/>nclouds://adminuser:pass@host/User1/User2/UserN
 | [NextcloudTalk](https://appriseit.com/services/nextcloudtalk/) | nctalk:// or nctalks:// | (TCP) 80 or 443 | nctalk://user:pass@host/RoomId<br/>nctalks://user:pass@host/RoomId1/RoomId2/RoomIdN<br/>nctalks://host/RoomId?secret=BotSecret
+| [NextMsg](https://appriseit.com/services/nextmsg/) | nextmsg:// | (TCP) 443 | nextmsg://Key/Channel |
 | [Nostr](https://appriseit.com/services/nostr/) | nostr:// | (TCP) 443 | nostr://nsec<br/>nostr://nsec/npub<br/>nostr://nsec/npub1/npub2/name@example.com
 | [Notica](https://appriseit.com/services/notica/) | notica:// or noticas://  | (TCP) 443   | notica://Token/
 | [Notifiarr](https://appriseit.com/services/notifiarr/) | notifiarr:// | (TCP) 443 | notifiarr://apikey/#channel<br />notifiarr://apikey/#channel1/#channel2/#channeln
 | [Notifico](https://appriseit.com/services/notifico/) | notifico:// or notificos://  | (TCP) 80 or 443   | notifico://ProjectID/MessageHook/<br />notifico://host/ProjectID/MessageHook/<br />notificos://host/ProjectID/MessageHook/
+| [Notifly](https://appriseit.com/services/notifly/) | notifly:// | (TCP) 443 | notifly://ApiKey/Workflow/Subscriber |
+| [Notify!](https://appriseit.com/services/notifyapp/) | notifyapp:// | (TCP) 443 | notifyapp://DeviceID/Token?thread=backups&urgent=yes
 | [ntfy](https://appriseit.com/services/ntfy/) | ntfy:// or ntfys://  | (TCP) 80 or 443   | ntfy://topic/<br/>ntfys://topic/
 | [Octopush](https://appriseit.com/services/octopush/) | octopush:// | (TCP) 443 | octopush://APILogin/APIKey/TargetPhoneNo<br />octopush://Sender:APILogin/APIKey/TargetPhoneNo<br />octopush://Sender:APILogin/APIKey/TargetPhoneNo1/TargetPhoneNo2/TargetPhoneNoN
 | [Office 365](https://appriseit.com/services/office365/) | o365:// or azure://  | (TCP) 443   | o365://TenantID:AccountEmail/ClientID/ClientSecret<br />o365://TenantID:AccountEmail/ClientID/ClientSecret/TargetEmail<br />o365://TenantID:AccountEmail/ClientID/ClientSecret/TargetEmail1/TargetEmail2/TargetEmailN
 | [OneBot (QQ)](https://appriseit.com/services/onebot/) | onebot:// or onebots:// | (TCP) 80 or 443 | onebot://hostname:port/UserID<br/>onebot://token@hostname:port/@UserID/#GroupID<br/>onebots://token@hostname:port/@UserID1/@UserID2/#GroupID1/#GroupIDN
 | [OneSignal](https://appriseit.com/services/onesignal/) | onesignal:// | (TCP) 443 | onesignal://AppID@APIKey/PlayerID<br/>onesignal://TemplateID:AppID@APIKey/UserID<br/>onesignal://AppID@APIKey/#IncludeSegment<br/>onesignal://AppID@APIKey/Email
 | [Opsgenie](https://appriseit.com/services/opsgenie/) | opsgenie:// | (TCP) 443 | opsgenie://APIKey<br/>opsgenie://APIKey/UserID<br/>opsgenie://APIKey/#Team<br/>opsgenie://APIKey/\*Schedule<br/>opsgenie://APIKey/^Escalation
+| [OpsiMate](https://appriseit.com/services/opsimate/) | opsimate:// or opsimates:// | (TCP) 80 or 443 | opsimates://ApiKey@host?dedup=job&action=map
+| [Opush](https://appriseit.com/services/opush/) | opush:// | (TCP) 443 | opush://PushKey1/PushKey2 |
 | [PagerDuty](https://appriseit.com/services/pagerduty/) | pagerduty:// | (TCP) 443 | pagerduty://IntegrationKey@ApiKey<br/>pagerduty://IntegrationKey@ApiKey/Source/Component
 | [PagerTree](https://appriseit.com/services/pagertree/) | pagertree:// | (TCP) 443 | pagertree://integration_id
 | [ParsePlatform](https://appriseit.com/services/parseplatform/) | parsep:// or parseps:// | (TCP) 80 or 443 | parsep://AppID:MasterKey@Hostname<br/>parseps://AppID:MasterKey@Hostname
@@ -161,7 +178,7 @@ The table below identifies the services this tool supports and some example serv
 | [QQ Push](https://appriseit.com/services/qq/) | qq://  | (TCP) 443   | qq://Token
 | [Reddit](https://appriseit.com/services/reddit/) | reddit:// | (TCP) 443   | reddit://user:password@app_id/app_secret/subreddit<br />reddit://user:password@app_id/app_secret/sub1/sub2/subN
 | [Resend](https://appriseit.com/services/resend/) | resend://  | (TCP) 443   | resend://APIToken:FromEmail/<br />resend://APIToken:FromEmail/ToEmail<br />resend://APIToken:FromEmail/ToEmail1/ToEmail2/ToEmailN/
-| [Revolt](https://appriseit.com/services/revolt/) | revolt:// | (TCP) 443   |  revolt://bottoken/ChannelID<br />revolt://bottoken/ChannelID1/ChannelID2/ChannelIDN |
+| [Stoat (Revolt)](https://appriseit.com/services/revolt/) | stoat://, stoats://, revolt:// or revolts:// | (TCP) 80 or 443 | revolt://BotToken/ChannelID<br/>stoats://chat.example.com/BotToken/ChannelID?path=api |
 | [Rocket.Chat](https://appriseit.com/services/rocketchat/) | rocket:// or rockets://  | (TCP) 80 or 443   | rocket://user:password@hostname/RoomID/Channel<br />rockets://user:password@hostname:443/#Channel1/#Channel1/RoomID<br />rocket://user:password@hostname/#Channel<br />rocket://webhook@hostname<br />rockets://webhook@hostname/@User/#Channel
 | [RSyslog](https://appriseit.com/services/rsyslog/) | rsyslog://  | (UDP) 514 | rsyslog://hostname<br />rsyslog://hostname/Facility
 | [Ryver](https://appriseit.com/services/ryver/) | ryver://  | (TCP) 443   | ryver://Organization/Token<br />ryver://botname@Organization/Token
@@ -184,16 +201,22 @@ The table below identifies the services this tool supports and some example serv
 | [Streamlabs](https://appriseit.com/services/streamlabs/) | strmlabs:// | (TCP) 443 | strmlabs://AccessToken/<br/>strmlabs://AccessToken/?name=name&identifier=identifier&amount=0&currency=USD
 | [Synology Chat](https://appriseit.com/services/synology_chat/) | synology:// or synologys:// |  (TCP) 80 or 443 | synology://hostname/token<br />synology://hostname:port/token
 | [Syslog](https://appriseit.com/services/syslog/) | syslog://  | n/a | syslog://<br />syslog://Facility
+| [Taskade](https://appriseit.com/services/taskade/) | taskade:// | (TCP) 443 | taskade://AccessToken/ProjectID |
 | [Telegram](https://appriseit.com/services/telegram/) | tgram:// or telegram://  | (TCP) 443   | tgram://bottoken/ChatID<br />tgram://bottoken/ChatID1/ChatID2/ChatIDN
+| [Todoist Comms](https://appriseit.com/services/tdcomms/) | tdcomms:// | (TCP) 443 | tdcomms://ApiToken/#ChannelID/+ThreadID |
 | [Twitter](https://appriseit.com/services/twitter/) | twitter://, x:// or tweet://  | (TCP) 443   | twitter://CKey/CSecret/AKey/ASecret<br/>twitter://user@CKey/CSecret/AKey/ASecret<br/>twitter://CKey/CSecret/AKey/ASecret/User1/User2/User2<br/>twitter://CKey/CSecret/AKey/ASecret?mode=tweet
 | [Twist](https://appriseit.com/services/twist/) | twist://  | (TCP) 443   | twist://password:login<br/>twist://password:login/#channel<br/>twist://password:login/#team:channel<br/>twist://password:login/#team:channel1/channel2/#team3:channel
 | [Vapid (WebPush)](https://appriseit.com/services/vapid/) | vapid://    | (TCP) 443    | vapid://subscriber/target<br/>vapid://subscriber/target?subfile=path&keyfile=path
 | [Viber](https://appriseit.com/services/viber/) | viber://    | (TCP) 443    | viber://token/target
+| [Vikunja](https://appriseit.com/services/vikunja/) | vikunja:// or vikunjas:// | (TCP) 80 or 443 | vikunjas://ApiToken/#Project<br/>vikunjas://ApiToken@server.example.com/TaskID |
+| [VK](https://appriseit.com/services/vk/) | vk:// | (TCP) 443 | vk://AccessToken/PeerID |
+| [WAHA](https://appriseit.com/services/waha/) | waha:// or wahas:// | (TCP) 80 or 443 | wahas://ApiKey@host/Phone |
 | [Webex Teams (Cisco)](https://appriseit.com/services/wxteams/) | wxteams:// or webex://  | (TCP) 443   | wxteams://Token
 | [WeChat (WeCom)](https://appriseit.com/services/wechat/) | wechat://  | (TCP) 443   | wechat://CorpID:AppSecret@AgentID/@all<br/>wechat://CorpID:AppSecret@AgentID/UserID
 | [WeCom Bot](https://appriseit.com/services/wecombot/) | wecombot://  | (TCP) 443   | wecombot://BotKey
 | [Whapi.Cloud](https://appriseit.com/services/whapi/) | whapi://  | (TCP) 443   | whapi://Token/ToPhoneNo<br/>whapi://Token/ToPhoneNo1/ToGroupID/ToPhoneNoN
 | [WhatsApp](https://appriseit.com/services/whatsapp/) | whatsapp://  | (TCP) 443   | whatsapp://AccessToken@FromPhoneID/ToPhoneNo<br/>whatsapp://Template:AccessToken@FromPhoneID/ToPhoneNo
+| [WirePusher](https://appriseit.com/services/wirepusher/) | wirepusher:// | (TCP) 443 | wirepusher://ID?priority=emergency |
 | [WPUSH](https://appriseit.com/services/wpush/) | wpush://  | (TCP) 443   | wpush://APIKey<br/>wpush://APIKey/Topic1/Topic2/TopicN
 | [WxPusher](https://appriseit.com/services/wxpusher/) | wxpusher://  | (TCP) 443   | wxpusher://AppToken@UserID1/UserID2/UserIDN<br/>wxpusher://AppToken@Topic1/Topic2/Topic3<br/>wxpusher://AppToken@UserID1/Topic1/
 | [xMatters](https://appriseit.com/services/xmatters/) | xmatters://  | (TCP) 443   | xmatters://apikey@company/integration_id<br />xmatters://apikey@company/integration_id/recipient1/recipient2<br />xmatters://user:password@company.xmatters.com/integration_id/recipient
@@ -217,7 +240,6 @@ SMS Notifications for the most part do not have a both a `title` and `body`.  Th
 | [AWS SNS](https://appriseit.com/services/sns/)  | sns://   | (TCP) 443   | sns://AccessKeyID/AccessSecretKey/RegionName/+PhoneNo<br/>sns://AccessKeyID/AccessSecretKey/RegionName/+PhoneNo1/+PhoneNo2/+PhoneNoN<br/>sns://AccessKeyID/AccessSecretKey/RegionName/Topic<br/>sns://AccessKeyID/AccessSecretKey/RegionName/Topic1/Topic2/TopicN
 | [BulkSMS](https://appriseit.com/services/bulksms/) | bulksms://  | (TCP) 443   | bulksms://user:password@ToPhoneNo<br/>bulksms://User:Password@ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [BulkVS](https://appriseit.com/services/bulkvs/) | bulkvs://  | (TCP) 443   | bulkvs://user:password@FromPhoneNo<br/>bulkvs://user:password@FromPhoneNo/ToPhoneNo<br/>bulkvs://user:password@FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
-| [Burst SMS](https://appriseit.com/services/burstsms/) | burstsms://  | (TCP) 443   | burstsms://ApiKey:ApiSecret@FromPhoneNo/ToPhoneNo<br/>burstsms://ApiKey:ApiSecret@FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [Clickatell](https://appriseit.com/services/clickatell/)                         | clickatell://               | (TCP) 443       | clickatell://ApiKey/ToPhoneNo<br/>clickatell://FromPhoneNo@ApiKey/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN
 | [ClickSend](https://appriseit.com/services/clicksend/) | clicksend://  | (TCP) 443   | clicksend://user:pass@PhoneNo<br/>clicksend://user:pass@ToPhoneNo1/ToPhoneNo2/ToPhoneNoN
 | [CM.com](https://appriseit.com/services/cm/) | cm://  | (TCP) 443   | cm://ProductToken/ToPhoneNo<br/>cm://SenderID@ProductToken/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
@@ -230,11 +252,13 @@ SMS Notifications for the most part do not have a both a `title` and `body`.  Th
 | [Infobip](https://appriseit.com/services/infobip/) | infobip://  | (TCP) 443   | infobip://ApiKey@BaseURL/ToPhoneNo<br/>infobip://ApiKey@BaseURL/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/?from=SenderID
 | [Kaleyra](https://appriseit.com/services/kaleyra/) | kaleyra:// or klr://  | (TCP) 443   | kaleyra://SID:ApiKey@SenderID/ToPhoneNo<br/>kaleyra://SID:ApiKey@SenderID/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/<br/>kaleyra://SID:ApiKey@SenderID/ToPhoneNo?region=in&template=TemplateID
 | [Kavenegar](https://appriseit.com/services/kavenegar/) | kavenegar://  | (TCP) 443   | kavenegar://ApiKey/ToPhoneNo<br/>kavenegar://FromPhoneNo@ApiKey/ToPhoneNo<br/>kavenegar://ApiKey/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN
+| [Kudosity (Burst SMS)](https://appriseit.com/services/burstsms/) | burstsms:// or kudosity://  | (TCP) 443   | burstsms://ApiKey:ApiSecret@FromPhoneNo/ToPhoneNo<br/>burstsms://ApiKey:ApiSecret@FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [MessageBird](https://appriseit.com/services/messagebird/) | msgbird://  | (TCP) 443   | msgbird://ApiKey/FromPhoneNo<br/>msgbird://ApiKey/FromPhoneNo/ToPhoneNo<br/>msgbird://ApiKey/FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [Mobile Message](https://appriseit.com/services/mobilemessage/) | mobilemessage:// or mobilemsg://  | (TCP) 443   | mobilemessage://ApiUser:ApiPass@SenderID/ToPhoneNo<br/>mobilemessage://ApiUser:ApiPass@SenderID/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [MSG91](https://appriseit.com/services/msg91/) | msg91://  | (TCP) 443   | msg91://TemplateID@AuthKey/ToPhoneNo<br/>msg91://TemplateID@AuthKey/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [Plivo](https://appriseit.com/services/plivo/) | plivo://  | (TCP) 443   | plivo://AuthID@Token@FromPhoneNo<br/>plivo://AuthID@Token/FromPhoneNo/ToPhoneNo<br/>plivo://AuthID@Token/FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [RingCentral](https://appriseit.com/services/ringcentral/) | ringc://  | (TCP) 443   | ringc://SourcePhoneNo:Password@ClientID/ClientSecret<br/>ringc://SourcePhoneNo:JWTToken@ClientID/ClientSecret/ToPhoneNo<br/>ringc://SourcePhoneNo:JWTToken@ClientID/ClientSecret/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
+| [SelfPing](https://appriseit.com/services/selfping/) | selfping:// | (TCP) 443 | selfping://ApiKey |
 | [SerwerSMS](https://appriseit.com/services/serwersms/) | serwersms://  | (TCP) 443   | serwersms://user:password@SenderName/+ToPhoneNo<br/>serwersms://user:password@SenderName/+ToPhoneNo1/+ToPhoneNo2<br/>serwersms://user:password@SenderName/%23GroupID
 | [Seven](https://appriseit.com/services/seven/)                                   | seven://                    | (TCP) 443   | seven://ApiKey/FromPhoneNo<br/>seven://ApiKey/FromPhoneNo/ToPhoneNo<br/>seven://ApiKey/FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [Société Française du Radiotéléphone (SFR)](https://appriseit.com/services/sfr/) | sfr://   | (TCP) 443    | sfr://user:password@spaceId/ToPhoneNo<br/>sfr://user:password@spaceId/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
@@ -244,8 +268,12 @@ SMS Notifications for the most part do not have a both a `title` and `body`.  Th
 | [SMSEagle](https://appriseit.com/services/smseagle/) | smseagle:// or smseagles:// | (TCP) 80 or 443  | smseagles://hostname:port/ToPhoneNo<br/>smseagles://hostname:port/@ToContact<br/>smseagles://hostname:port/#ToGroup<br/>smseagles://hostname:port/ToPhoneNo1/#ToGroup/@ToContact/
 | [SMS Manager](https://appriseit.com/services/sms_manager/) | smsmgr:// or smsmanager://  | (TCP) 443   | smsmgr://ApiKey@ToPhoneNo<br/>smsmgr://ApiKey@ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [SMSC](https://appriseit.com/services/smsc/) | smsc://  | (TCP) 443   | smsc://login:password@ToPhoneNo<br/>smsc://login:password@ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
+| [SMSTunnel](https://appriseit.com/services/smstunnel/) | smstunnel:// | (TCP) 443 | smstunnel://ApiKey/+14155550123<br/>smstunnel://ApiKey/0712345678?country=40&device=DeviceID
+| [Sparetext](https://appriseit.com/services/sparetext/) | sparetext:// or sparetexts:// | (TCP) 80 or 443 | sparetext://ApiKey/Phone<br/>sparetexts://host/ApiKey/Phone |
 | [Telesign](https://appriseit.com/services/telesign/) | telesign://  | (TCP) 443   | telesign://CustomerID:ApiKey@ToPhoneNo<br/>telesign://CustomerID:ApiKey@ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/
 | [Telnyx](https://appriseit.com/services/telnyx/) | telnyx://  | (TCP) 443   | telnyx://ApiKey@FromPhoneNo<br/>telnyx://ApiKey@FromPhoneNo/ToPhoneNo<br/>telnyx://ApiKey@FromPhoneNo/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN/<br/>telnyx://ApiKey@FromPhoneNo/ToPhoneNo?profile=MessagingProfileID
+| [Teltonika](https://appriseit.com/services/teltonika/) | teltonika:// or teltonikas:// | (TCP) 80 or 443 | teltonikas://user:password@host/Phone |
+| [textbee](https://appriseit.com/services/textbee/) | textbee:// | (TCP) 443 | textbee://ApiKey/Phone?device=DeviceID |
 | [Threema Gateway](https://appriseit.com/services/threema/) | threema://  | (TCP) 443   | threema://GatewayID@secret/ToPhoneNo<br/>threema://GatewayID@secret/ToEmail<br/>threema://GatewayID@secret/ToThreemaID/<br/>threema://GatewayID@secret/ToEmail/ToThreemaID/ToPhoneNo/...
 | [Trigv](https://trigv.com/) | trigv:// or trigvs:// | (TCP) 80 or 443 | trigvs://APIKey<br/>trigvs://APIKey/channel<br/>trigv://APIKey@hostname/channel
 | [Notifyre](https://appriseit.com/services/notifyre/) | notifyre://  | (TCP) 443   | notifyre://ApiKey/ToPhoneNo<br/>notifyre://ApiKey/ToPhoneNo1/ToPhoneNo2/ToPhoneNoN<br/>notifyre://ApiKey/ToFaxNo?mode=fax<br/>notifyre://ApiKey/ToFaxNo?mode=fax&from=+FromNo
@@ -620,7 +648,19 @@ Those using the Command Line Interface (CLI) can also leverage environment varia
 |  `APPRISE_TEMPLATE_<NAME>` | Supply a value for a `${NAME}` used by a YAML configuration. For example `APPRISE_TEMPLATE_API_KEY` fills in `${API_KEY}`. A value passed with `--template-var` (`-tv`) takes priority over this.
 |  `HTTP_PROXY`, `HTTPS_PROXY`, `NO_PROXY` | Route outbound HTTP requests through a proxy, or exempt hosts from it. SOCKS proxies are not supported.
 
+## Reading email from standard input
+
+Use `--email-input` to take the subject, message and attachments from a MIME email. Use `--title` to override the subject. The default attachment limit is 50. Set `--email-attach-max 0` to send just the message.
+
+```sh
+apprise --email-input --exit-codes sysexits --config /etc/apprise.yml < message.eml
+```
+
+If all deliveries fail and the message included files, the CLI tries once more without the email's files and adds a note to the body. It keeps files supplied with `--attach`. A timeout, an exhausted `--limit` or a partial delivery prevents this retry.
+
 ## CLI Exit Status
+
+With `--exit-codes sysexits`, success and partial delivery return 0, invalid email returns 65, unmatched tags return 67, and total failure or a timeout returns 75. The default `--exit-codes apprise` uses the following statuses.
 
 | Status | Meaning |
 | ------ | ------- |
@@ -764,11 +804,27 @@ let sources: Vec<AttachSource> = vec![
 apprise.notify_sources(&ctx, &TagFilter::All, &sources).await;
 ```
 
+## Editing notification URLs
+
+Use `parse_fields` in Rust or `parseFields` in Node.js to edit a service link without sending anything. These functions resolve supported native links into Apprise URLs. The authority fields are `user`, `password`, `host` and `port`. Each `path` item is one decoded segment. The ordered `query` preserves repeated options, including headers. An override such as `?user=` stays in the query and still takes priority over the authority.
+
+```rust
+use apprise_core::parse_fields;
+
+let mut fields = parse_fields("jsons://example.org/alerts?emojis=yes").unwrap();
+fields.path.push("office/desk".into());
+fields.set_arg("retry", "2");
+let updated = fields.to_url().unwrap();
+assert_eq!(updated, "jsons://example.org/alerts/office%2Fdesk?emojis=yes&retry=2");
+```
+
+A configured Rust service also provides `url_fields()` and `url()`. A constructor-only YAML setting can prevent serialization. Use `fields.masked()` or `parseFields(url, true)` for display. Unmasked fields can contain credentials. The builder refuses masked values (`****`) and URLs that the selected service rejects. It may normalize escaping and native link syntax. The editor exposes URL components across providers. Python's provider-specific form names, inferred defaults and missing-field suggestions are outside this API.
+
 ## Node.js API
 
 The Node.js package exposes the same library:
 ```js
-import { Apprise, send, listServices, parseUrl } from '@enk0ded/apprise';
+import { Apprise, send, listServices, parseUrl, parseFields, fieldsToUrl } from '@enk0ded/apprise';
 
 const apprise = new Apprise();
 
@@ -794,6 +850,12 @@ await send({ urls: 'pbul://o.gn5kj6nfhv736I7jC3cj3QLRiyhgl98b', title: 'Test', b
 
 // Every supported service, and what a URL would load
 console.log(listServices().length, parseUrl('ntfy://mytopic')?.name);
+
+const fields = parseFields('jsons://example.org/alerts');
+if (fields) {
+  fields.query.push({ key: 'retry', value: '2' });
+  const updated = fieldsToUrl(fields);
+}
 ```
 
 `status` is one of `"success"`, `"failure"`, `"partial"`, `"nomatch"` or `"timeout"`. The TypeScript definitions in [`index.d.ts`](crates/apprise-napi/index.d.ts) document every option.
@@ -908,8 +970,30 @@ For more information on persistent storage, [visit here](https://appriseit.com/l
 
 # Differences from Upstream
 
-This port targets Apprise 2.1 and includes selected fixes from later releases and upstream master.
+This port includes the notification schemes introduced in [2.2](https://github.com/caronc/apprise/releases/tag/v2.2.0), [2.3](https://github.com/caronc/apprise/releases/tag/v2.3.0) and [2.4](https://github.com/caronc/apprise/releases/tag/v2.4.0). Some behavior still differs from Python.
 
+* Four providers come from [upstream after 2.4.0](https://github.com/caronc/apprise/compare/v2.4.0...9d71fe7a). ClawdCall places calls to the specified numbers. SelfPing sends SMS to the registered device. hook2push accepts native webhook links. Todoist Comms uses `#` for channels and `+` for threads and uploads shared files once per workspace per attempt.
+* Vikunja caches successful project, label and assignee lookups for six hours in the service store. Failed task creation or bulk updates invalidate the corresponding entries. Assignee lookups are scoped to a project.
+* IPP prints A4 text PDFs with 80 columns, 60 lines per page and Windows-1252 characters. Unsupported characters print as question marks. CUPS sends plain text to the selected queue.
+* For a private Stoat server, use `stoats://server/Token/ChannelID` or set `?mode=private`. A legacy `revolt://Token/Channel1/Channel2` uses the cloud. A single-label private hostname in that form is interpreted as the cloud token unless you specify a port or private mode.
+* The default interval between requests to a service is now one second. Providers can set their own interval.
+* ServerChan selects its endpoint from the send key, including ServerChan³ and ServerChan Max keys. A nonzero response code indicates failure.
+* AWS WhatsApp accepts text, templates and media. Set `?bucket=` for attachments. The service uploads a temporary S3 object, imports it and requests deletion. The AWS account needs permission for all three operations.
+* Azure Communication Services uses a base64 access key. Encode slashes in the key as `%2F`, especially consecutive slashes. The sender receives the message when the URL omits recipients.
+* OpsiMate uses a stable alert ID derived from the title or first line unless you set `dedup`. With `action=map`, a success resolves the alert.
+* PushWard accepts `ack` with `repeat` and `expire` in seconds, or up to three `snooze` intervals in minutes. A 64-digit hexadecimal `key` encrypts the title, subtitle, body and URL. The level, thread and other routing fields stay visible. Encrypted messages must fit the 3,072-character envelope.
+* PushPlus accepts comma-separated channels and sends up to ten `@friend` recipients per request. Trigv retries use the same event key and the hosted endpoint now uses `/v1/events`.
+* Lark and Feishu send Markdown as cards. Markdown-to-HTML conversion supports backtick and tilde fences. Telegram MarkdownV2 keeps paired spoilers and albums use consistent caption placement.
+* HTTP attachments share one deadline across redirects and the response body. The asset's `service_timeout` defaults to 60 seconds. Set it to zero to disable the overall limit.
+* YAML may set a default `body_format` when the caller supplied none. Only the caller can change `secure_logging`. A theme names a single folder.
+* This port still recognizes Apprise API and Mattermost webhook URLs that Python 2.3 stopped recognizing. Native LaMetric and Workflows URLs require provider hosts. Explicit `lametric://` and `workflow://` URLs remain available.
+
+* SMSTunnel sends through a linked Android phone. Use `?device=` to choose a phone and `?country=40` to complete local numbers. Retries skip recipients whose messages were sent or queued.
+* Kudosity accepts both `kudosity://` and `burstsms://`. The `country` option is case-insensitive and `validity` sets the message lifetime in minutes.
+* Bark supports `subtitle`, `copy`, `action`, `archive`, `ttl`, `id` and `delete`. Deleting a notification requires an ID. With encryption enabled, the server can still read the ID and deletion flag.
+* Nested tag groups expand from plain service tags. A configuration can add at most 100,000 group memberships across all services. YAML limits include 100,000 expanded values, 20 levels of nesting, 100,000 replayed alias events (including keys) and 10,000 expansions per anchor.
+* HTTP configuration defaults to UTF-8 when the charset is absent or unknown, including for `text/plain`. Explicit charsets support ASCII, Latin-1 and the encodings recognized by `encoding_rs`.
+* Zulip uses the application description as the topic when the notification has no title. Postmark, Groundmail and Resend preserve multi-word display names on CC recipients.
 * Telegram accepts both `telegram://` and `tgram://`. They share the same bot settings and storage ID.
 * Jira and Opsgenie now map `emergency`, `high`, `normal`, `moderate` and `low` to P1 through P5 respectively. Numeric priorities and explicit `p1` through `p5` keep their meaning.
 * For authenticated ntfy cloud delivery, use `ntfys://topic?token=TOKEN` or `ntfys://user:password@topic?mode=cloud`. A login before the host implies a private server unless you specify cloud mode. This port also keeps treating `ntfys://server?to=topic` as private. On retry, ntfy skips attachments already accepted for each topic.

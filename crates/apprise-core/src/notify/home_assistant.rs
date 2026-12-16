@@ -393,8 +393,8 @@ mod tests {
     let requests = requests_to(&server, "POST", "/api/services/persistent_notification/create").await;
     let body: Value = serde_json::from_slice(&requests[0].body).unwrap();
     assert_eq!(body["notification_id"].as_str().unwrap().len(), 36);
-    // "user:None": basic auth replaces the bearer token, as with `requests`
-    assert_eq!(requests[0].headers.get_all("Authorization").iter().collect::<Vec<_>>(), vec!["Basic dXNlcjpOb25l"]);
+    // "user:": basic auth replaces the bearer token, as with `requests`
+    assert_eq!(requests[0].headers.get_all("Authorization").iter().collect::<Vec<_>>(), vec!["Basic dXNlcjo="]);
   }
 
   #[tokio::test]

@@ -388,7 +388,7 @@ mod tests {
     // Reference results from upstream parse_phone_no()
     assert_eq!(parse_phone_no(["(+1) 555 1234567, +44 20 1234 5678"]), vec!["(+1) 555 1234567", "+44 20 1234 5678"]);
     assert_eq!(parse_phone_no(["1".repeat(40).as_str()]), vec!["1".repeat(34)]);
-    assert_eq!(crate::utils::phone::parse_phone_no(&["12 34", "+(1)23", "++  1-2-3 ,4"]), vec!["12 34", "+(1)23", "++  1-2-3"]);
+    assert_eq!(crate::utils::phone::parse_phone_no(&["12 34", "+(1)23", "++  1-2-3 ,4"]), vec!["12 34", "+(1)23", "++  1-2-3", "4"]);
   }
 
   #[test]

@@ -15,6 +15,20 @@ fn hmac_sha256(key: &[u8], data: &[u8]) -> Vec<u8> {
   mac.finalize().into_bytes().to_vec()
 }
 
+/// Upstream `IS_REGION`: `^\s*([a-z]{2})-([a-z-]+?)-([0-9]+)\s*$` (any case).
+/// Returns the region lowercased.
+pub(crate) fn match_region(entry: &str) -> Option<String> {
+  let entry = entry.trim();
+  let (head, no) = entry.rsplit_once('-')?;
+  if no.is_empty() || !no.chars().all(|c| c.is_ascii_digit()) {
+    return None;
+  }
+  let (country, area) = head.split_once('-')?;
+  let valid_country = country.len() == 2 && country.chars().all(|c| c.is_ascii_alphabetic());
+  let valid_area = !area.is_empty() && area.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
+  (valid_country && valid_area).then(|| format!("{}-{}-{}", country.to_lowercase(), area.to_lowercase(), no))
+}
+
 /// Parameters for AWS SigV4 signing.
 pub struct SigV4Params<'a> {
   pub method: &'a str,
@@ -90,18 +104,34 @@ pub struct SigV4Headers {
 /// headers, plus `x-amz-security-token` when a session token is set; the
 /// caller sends `X-Amz-Security-Token` itself in that case.
 pub fn sign(req: &SigV4Request<'_>, now: DateTime<Utc>) -> SigV4Headers {
+  sign_request(req, now, false)
+}
+
+/// S3 staging requests use UNSIGNED-PAYLOAD and include the corresponding
+/// content hash header in the signature, including on DELETE.
+pub(crate) fn sign_s3(req: &SigV4Request<'_>, now: DateTime<Utc>) -> SigV4Headers {
+  sign_request(req, now, true)
+}
+
+fn sign_request(req: &SigV4Request<'_>, now: DateTime<Utc>, s3: bool) -> SigV4Headers {
   let datetime = now.format("%Y%m%dT%H%M%SZ").to_string();
   let date = &datetime[..8];
-
-  // Canonical headers: lowercase, sorted, newline-terminated
-  let mut canonical_headers = format!("content-type:{}\nhost:{}\nx-amz-date:{}\n", req.content_type, req.host, datetime);
-  let mut signed_headers = String::from("content-type;host;x-amz-date");
-  if let Some(token) = req.session_token {
-    canonical_headers.push_str(&format!("x-amz-security-token:{token}\n"));
-    signed_headers.push_str(";x-amz-security-token");
+  let hash = if s3 { "UNSIGNED-PAYLOAD".to_owned() } else { sha256_hex(req.body) };
+  let mut headers = Vec::new();
+  if !req.content_type.is_empty() {
+    headers.push(("content-type", req.content_type));
   }
-
-  let canonical_request = format!("{}\n{}\n{}\n{}\n{}\n{}", req.method, req.uri, req.query, canonical_headers, signed_headers, sha256_hex(req.body));
+  headers.push(("host", req.host));
+  if s3 {
+    headers.push(("x-amz-content-sha256", &hash));
+  }
+  headers.push(("x-amz-date", &datetime));
+  if let Some(token) = req.session_token {
+    headers.push(("x-amz-security-token", token));
+  }
+  let canonical_headers: String = headers.iter().map(|(k, v)| format!("{k}:{v}\n")).collect();
+  let signed_headers = headers.iter().map(|(k, _)| *k).collect::<Vec<_>>().join(";");
+  let canonical_request = format!("{}\n{}\n{}\n{}\n{}\n{}", req.method, req.uri, req.query, canonical_headers, signed_headers, hash);
 
   let credential_scope = format!("{}/{}/{}/aws4_request", date, req.region, req.service);
   let string_to_sign = format!("AWS4-HMAC-SHA256\n{}\n{}\n{}", datetime, credential_scope, sha256_hex(canonical_request.as_bytes()));

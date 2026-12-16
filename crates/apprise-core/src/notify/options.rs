@@ -248,6 +248,9 @@ impl Notify for ConfiguredService {
   fn body_max_line_count(&self) -> usize {
     self.inner.body_max_line_count()
   }
+  fn overflow_buffer(&self) -> i64 {
+    self.inner.overflow_buffer()
+  }
   fn overflow_amalgamate_title(&self) -> bool {
     self.inner.overflow_amalgamate_title()
   }

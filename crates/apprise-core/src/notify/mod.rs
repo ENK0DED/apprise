@@ -13,23 +13,33 @@ pub mod registry;
 pub use options::{ConfiguredService, ServiceOptions};
 
 // ── Plugin modules ────────────────────────────────────────────────────────────
+pub mod acs;
 pub mod africas_talking;
 pub mod amqp;
+pub mod anypush;
 pub mod apprise_api;
 pub mod aprs;
+pub mod awswhatsapp;
+pub mod bale;
 pub mod bark;
 pub mod betterstack;
 pub mod blink1;
 pub mod bluesky;
+mod bot;
 pub mod brevo;
 pub mod bulksms;
 pub mod bulkvs;
 pub mod burstsms;
+pub mod callmebot;
+pub mod callmemcp;
 pub mod chanify;
+mod chat_upload;
+pub mod clawdcall;
 pub mod clickatell;
 pub mod clicksend;
 pub mod cliq;
 pub mod cm;
+pub mod cups;
 pub mod custom_form;
 pub mod custom_json;
 pub mod custom_xml;
@@ -68,12 +78,16 @@ pub mod growl;
 pub mod guilded;
 pub mod gupshup;
 pub mod home_assistant;
+pub mod hook2push;
+mod http_delivery;
 pub mod httpsms;
 pub mod humhub;
 pub mod ifttt;
 pub mod ilert;
 pub mod incidentio;
 pub mod infobip;
+pub mod instagram;
+pub mod ipp;
 pub mod irc;
 pub mod jellyfin;
 pub mod jira;
@@ -94,6 +108,7 @@ pub mod mailgun;
 pub mod mastodon;
 pub mod matrix;
 pub mod mattermost;
+pub mod max;
 pub mod messagebird;
 pub mod misskey;
 pub mod mobilemessage;
@@ -102,11 +117,14 @@ pub mod mqtt;
 pub mod msg91;
 pub mod nextcloud;
 pub mod nextcloudtalk;
+pub mod nextmsg;
 #[cfg(feature = "nostr")]
 pub mod nostr;
 pub mod notica;
 pub mod notifiarr;
 pub mod notifico;
+pub mod notifly;
+pub mod notifyapp;
 pub mod notifyre;
 pub mod ntfy;
 pub mod octopush;
@@ -114,6 +132,8 @@ pub mod office365;
 pub mod one_signal;
 pub mod onebot;
 pub mod opsgenie;
+pub mod opsimate;
+pub mod opush;
 pub mod pagerduty;
 pub mod pagertree;
 pub mod parseplatform;
@@ -140,6 +160,7 @@ pub mod ringcentral;
 pub mod rocketchat;
 pub mod rsyslog;
 pub mod ryver;
+pub mod selfping;
 pub mod sendgrid;
 pub mod sendpulse;
 pub mod serverchan;
@@ -157,9 +178,11 @@ pub mod smpp;
 pub mod smsc;
 pub mod smseagle;
 pub mod smsmanager;
+pub mod smstunnel;
 pub mod smtp2go;
 pub mod sns;
 pub mod sogs;
+pub mod sparetext;
 pub mod sparkpost;
 pub mod spike;
 pub mod splunk;
@@ -169,10 +192,14 @@ pub mod stackfield;
 pub mod streamlabs;
 pub mod synology;
 pub mod syslog;
+pub mod taskade;
+pub mod tdcomms;
 pub mod techuluspush;
 pub mod telegram;
 pub mod telesign;
 pub mod telnyx;
+pub mod teltonika;
+pub mod textbee;
 pub mod threema;
 pub mod trigv;
 pub mod twilio;
@@ -180,13 +207,17 @@ pub mod twist;
 pub mod twitter;
 pub mod vapid;
 pub mod viber;
+pub mod vikunja;
+pub mod vk;
 pub mod voipms;
 pub mod vonage;
+pub mod waha;
 pub mod webexteams;
 pub mod wechat;
 pub mod wecombot;
 pub mod whapi;
 pub mod whatsapp;
+pub mod wirepusher;
 pub mod workflows;
 pub mod wpush;
 pub mod wxpusher;
@@ -414,6 +445,11 @@ pub trait Notify: Send + Sync {
     true
   }
 
+  /// Extra characters reserved for formatting a combined title and body.
+  fn overflow_buffer(&self) -> i64 {
+    0
+  }
+
   /// Maximum body length in characters (default: 32768, matching Python)
   fn body_maxlen(&self) -> usize {
     32768
@@ -436,7 +472,7 @@ pub trait Notify: Send + Sync {
 
   /// Minimum number of SECONDS between two consecutive requests from this
   /// service instance (upstream's misnamed `request_rate_per_sec`; default
-  /// 5.5 as in upstream `NotifyBase`, `0` disables throttling).
+  /// 1.0 as in upstream `NotifyBase`, `0` disables throttling).
   ///
   /// Plugins enforce it by calling [`throttle`] before each request. The
   /// last-request time lives with the configured service, so it carries over
@@ -528,6 +564,16 @@ pub trait Notify: Send + Sync {
     None
   }
 
+  /// Editable URL components, when the service can be represented as a URL.
+  fn url_fields(&self) -> Option<crate::UrlFields> {
+    crate::UrlFields::from_parsed(self.url_base()?)
+  }
+
+  /// Serialize a configured service. This can contain credentials.
+  fn url(&self) -> Option<String> {
+    self.url_fields()?.to_url()
+  }
+
   /// When this instance last made a request, for [`throttle`]. Only
   /// `ConfiguredService` returns `Some`.
   fn throttle_clock(&self) -> Option<ThrottleClock> {
@@ -557,7 +603,7 @@ pub trait Notify: Send + Sync {
 
 /// Default seconds between requests of one service (upstream
 /// `NotifyBase.request_rate_per_sec`).
-pub const DEFAULT_REQUEST_INTERVAL: f64 = 5.5;
+pub const DEFAULT_REQUEST_INTERVAL: f64 = 1.0;
 
 /// When a service instance last made (or reserved) a request (upstream
 /// `URLBase._last_io_datetime`). Clones share the same clock.
@@ -753,3 +799,6 @@ pub(crate) fn service_base(default: &str) -> String {
 pub(crate) async fn with_test_base<F: std::future::Future>(base: impl Into<String>, fut: F) -> F::Output {
   TEST_SERVICE_BASE.scope(base.into(), fut).await
 }
+
+#[cfg(test)]
+mod http_delivery_tests;

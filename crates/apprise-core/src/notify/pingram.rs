@@ -185,8 +185,7 @@ impl Pingram {
     }
 
     let message_type = url.get("type").filter(|t| !t.is_empty()).map(str::to_string).or_else(|| url.user.clone());
-    let mode = match url.get("mode").filter(|m| !m.is_empty()) {
-      // Matched by prefix, case-sensitively, as upstream does
+    let mode = match url.get("mode").filter(|m| !m.is_empty()).map(str::to_ascii_lowercase).as_deref() {
       Some(m) if "template".starts_with(m) => Mode::Template,
       Some(m) if "message".starts_with(m) => Mode::Message,
       Some(m) => {
@@ -485,7 +484,6 @@ mod tests {
       "pingram://:@/",
       "pingram://abcd",
       "pingram://pingram_sk_key/+15551235553/?mode=invalid",
-      "pingram://pingram_sk_key/+15551235553/?mode=Template",
       "pingram://pingram_sk_key/+15551235553/?region=invalid",
       "pingram://pingram_sk_key/+15551235553/?type=*(",
       "pingram://pingram_sk_key/+15551235553/?channels=bad",
@@ -527,6 +525,7 @@ mod tests {
       "pingram://pingram_sk_abc123/id2/user13@example.ca/id/kris@example.com/id/chris2@example.com/id/+15552341234?:token=value",
       "pingram://pingram_sk_abc123/id/user14@example.ca?bcc=Chris<chris14@example.com>",
       "pingram://pingram_sk_abc123/id/user@example.ca?:sub=value&:sub2=value2",
+      "pingram://pingram_sk_key/+15551235553/?mode=Template",
       "pingram://pingram_sk_abc/+15551234567?mode=t",
       "pingram://pingram_sk_abc/+15551234567?region=EU&channels=SMS",
     ] {

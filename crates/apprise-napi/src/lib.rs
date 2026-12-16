@@ -178,6 +178,56 @@ pub fn parse_url(url: String) -> Option<ServiceInfo> {
   apprise_core::registry::from_url(&url).map(|svc| service_info(svc.details()))
 }
 
+/// A single decoded query argument. Repeated keys retain their order.
+#[napi(object)]
+pub struct UrlArgument {
+  pub key: String,
+  pub value: String,
+}
+
+/// Editable URL components. A path item represents one decoded segment.
+#[napi(object)]
+pub struct UrlFields {
+  pub schema: String,
+  pub user: Option<String>,
+  pub password: Option<String>,
+  pub host: Option<String>,
+  pub port: Option<u32>,
+  pub path: Vec<String>,
+  pub query: Vec<UrlArgument>,
+}
+
+/// Parse a service link. Use privacy mode for display only.
+#[napi]
+pub fn parse_fields(url: String, privacy: Option<bool>) -> Option<UrlFields> {
+  let fields = apprise_core::parse_fields(&url)?;
+  let fields = if privacy.unwrap_or(false) { fields.masked() } else { fields };
+  Some(UrlFields {
+    schema: fields.schema,
+    user: fields.user,
+    password: fields.password,
+    host: fields.host,
+    port: fields.port.map(u32::from),
+    path: fields.path,
+    query: fields.query.into_iter().map(|(key, value)| UrlArgument { key, value }).collect(),
+  })
+}
+
+/// Build a service link, returning null if the fields do not load.
+#[napi]
+pub fn fields_to_url(fields: UrlFields) -> Option<String> {
+  apprise_core::UrlFields {
+    schema: fields.schema,
+    user: fields.user,
+    password: fields.password,
+    host: fields.host,
+    port: fields.port.map(u16::try_from).transpose().ok()?,
+    path: fields.path,
+    query: fields.query.into_iter().map(|arg| (arg.key, arg.value)).collect(),
+  }
+  .to_url()
+}
+
 /// List all supported notification services.
 #[napi]
 pub fn list_services() -> Vec<ServiceInfo> {

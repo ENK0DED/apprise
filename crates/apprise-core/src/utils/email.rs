@@ -7,6 +7,31 @@
 use regex_lite::Regex;
 use std::sync::LazyLock;
 
+/// Remove nested MIME comments without changing quoted parameter values.
+pub fn uncomment(value: &str) -> String {
+  let mut out = String::new();
+  let (mut depth, mut quoted, mut escaped) = (0usize, false, false);
+  for c in value.chars() {
+    if escaped {
+      escaped = false;
+    } else if c == '\\' && (depth != 0 || quoted) {
+      escaped = true;
+    } else if c == '"' && depth == 0 {
+      quoted = !quoted;
+    } else if !quoted && c == '(' {
+      depth += 1;
+      continue;
+    } else if depth > 0 && c == ')' {
+      depth -= 1;
+      continue;
+    }
+    if depth == 0 {
+      out.push(c);
+    }
+  }
+  out
+}
+
 /// Python's `\s` for str patterns: every character `str.isspace()` accepts.
 const WS: &str = r"\t\n\x0B\x0C\r\x1C-\x20\x{85}\x{A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}";
 

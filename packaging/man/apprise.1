@@ -22,11 +22,17 @@ It's incredibly lightweight\.
 Amazing response times because all messages sent asynchronously\.
 .IP "" 0
 .P
-This is the Rust port of Apprise\. It accepts the same service URLs, configuration files, options and exit codes as upstream Apprise 2\.1\.0\.
+This is the Rust port of Apprise 2\.4\.0\. It supports TEXT and YAML configuration and additional notification providers\.
 .SH "OPTIONS"
 The Apprise options are as follows:
 .P
 \fB\-b\fR, \fB\-\-body=\fR\fIVALUE\fR: Specify the message body\. If no body is specified then content is read from \fIstdin\fR\.
+.P
+\fB\-\-email\-input\fR: Read MIME email from standard input\. The subject supplies the title unless overridden\. If all deliveries fail without timing out, retry once without the email attachments while time remains\.
+.P
+\fB\-\-email\-attach\-max=\fR\fICOUNT\fR: Limit email attachments to COUNT files (default 50)\. Use zero to omit them all\.
+.P
+\fB\-\-exit\-codes=\fR\fIMODE\fR: Select apprise (default) or sysexits\. In sysexits mode, successful and partial delivery return 0, invalid email returns 65, unmatched tags return 67, and failure or timeout returns 75\.
 .P
 \fB\-t\fR, \fB\-\-title=\fR\fIVALUE\fR: Specify the message title\. This field is completely optional\.
 .P

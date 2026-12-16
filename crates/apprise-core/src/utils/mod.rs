@@ -6,6 +6,7 @@ pub mod email;
 pub mod emoji;
 pub mod escape;
 pub mod format;
+pub(crate) mod hkdf;
 pub mod http;
 pub mod keyfile;
 pub mod locale;

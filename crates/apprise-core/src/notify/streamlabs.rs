@@ -52,7 +52,7 @@ impl Streamlabs {
     let alert_type = match qsd("alert_type") {
       None => "donation",
       Some(alert) => {
-        let Some(found) = STRMLABS_ALERTS.iter().copied().find(|a| *a == alert) else {
+        let Some(found) = STRMLABS_ALERTS.iter().copied().find(|a| a.eq_ignore_ascii_case(&alert)) else {
           tracing::warn!("The streamlabs alert type specified ({}) is invalid.", alert);
           return None;
         };
@@ -182,6 +182,7 @@ mod tests {
 
   #[test]
   fn test_valid_urls() {
+    assert!(crate::notify::registry::from_url(&format!("strmlabs://{TOKEN}/?alert_type=Donation")).is_some());
     let urls = vec![
       format!("strmlabs://{}", TOKEN),
       format!("strmlabs://{}/?name=tt&identifier=pyt&amount=20&currency=USD&call=donations", TOKEN),
@@ -206,8 +207,6 @@ mod tests {
       format!("strmlabs://{}/?name=tt&identifier=pyt&amount=20&currency=USD&call=rms", TOKEN),
       format!("strmlabs://{}/?name=tt&identifier=pyt&amount=20&currency=USD&alert_type=rms", TOKEN),
       format!("strmlabs://{}/?name=t", TOKEN),
-      // Alert types are case-sensitive
-      format!("strmlabs://{}/?alert_type=Donation", TOKEN),
     ];
     for url in &urls {
       assert!(from_url(url).is_none(), "Should not parse: {url}");

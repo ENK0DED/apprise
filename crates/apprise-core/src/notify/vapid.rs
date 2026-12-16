@@ -17,11 +17,12 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::utils::hkdf::hkdf_sha256;
 use async_trait::async_trait;
 use base64::Engine;
 use ring::rand::{SecureRandom, SystemRandom};
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
-use ring::{aead, agreement, hkdf};
+use ring::{aead, agreement};
 use serde_json::Value;
 use tokio::sync::Mutex;
 
@@ -244,23 +245,6 @@ fn load_private_key(pem: &[u8]) -> Option<EcdsaKeyPair> {
     };
     EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &pkcs8, &rng).ok()
   })
-}
-
-struct HkdfLen(usize);
-
-impl hkdf::KeyType for HkdfLen {
-  fn len(&self) -> usize {
-    self.0
-  }
-}
-
-fn hkdf_sha256(salt: &[u8], ikm: &[u8], info: &[u8], len: usize) -> Result<Vec<u8>, ring::error::Unspecified> {
-  let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, salt).extract(ikm);
-  let info = [info];
-  let okm = prk.expand(&info, HkdfLen(len))?;
-  let mut out = vec![0u8; len];
-  okm.fill(&mut out)?;
-  Ok(out)
 }
 
 /// Encrypt `message` for a subscription (RFC 8291, `aes128gcm`), as

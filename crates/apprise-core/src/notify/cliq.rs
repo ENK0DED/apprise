@@ -468,7 +468,7 @@ mod tests {
     assert_eq!(c.url_identifier(), Some(vec!["cliq".into(), "jp".into(), "99".into(), TOKEN.into()]));
     assert_ne!(cliq(&format!("cliq://{TOKEN}/general?region=eu&company=99")).url_identifier(), c.url_identifier());
     assert_eq!(cliq(&format!("cliq://{TOKEN}")).url_identifier(), Some(vec!["cliq".into(), "us".into(), "None".into(), TOKEN.into()]));
-    assert_eq!((c.body_maxlen(), c.title_maxlen(), c.request_rate_per_sec(), c.notify_format()), (5000, 200, 5.5, NotifyFormat::Markdown));
+    assert_eq!((c.body_maxlen(), c.title_maxlen(), c.request_rate_per_sec(), c.notify_format()), (5000, 200, 1.0, NotifyFormat::Markdown));
     assert!(!c.attachment_support());
     assert_eq!(c.message_url("#general"), "https://cliq.zoho.jp/company/99/api/v2/channelsbyname/general/message");
     assert_eq!(cliq(&format!("cliq://{TOKEN}")).message_url("@b"), "https://cliq.zoho.com/api/v2/bots/b/message");

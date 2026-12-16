@@ -68,12 +68,10 @@ pub(crate) fn header_map(base: &[(&str, &str)], overrides: &[(String, String)]) 
   Ok(map)
 }
 
-/// Basic auth for a custom plugin. Upstream passes `(user, password)` to
-/// `requests` whenever a user is set, so a missing password is sent as the
-/// string `None`.
+/// Basic auth allows an empty username or password.
 pub(crate) fn basic_auth(user: &Option<String>, password: &Option<String>) -> Option<(String, String)> {
-  let user = user.as_ref().filter(|u| !u.is_empty())?;
-  Some((user.clone(), password.clone().unwrap_or_else(|| "None".to_string())))
+  let pair = (user.clone().unwrap_or_default(), password.clone().unwrap_or_default());
+  (!pair.0.is_empty() || !pair.1.is_empty()).then_some(pair)
 }
 
 /// Apply `:key=value` payload extras the way upstream does, one at a time:
@@ -350,9 +348,9 @@ mod tests {
 
   #[test]
   fn test_basic_auth_without_password() {
-    assert_eq!(basic_auth(&Some("user".into()), &None), Some(("user".into(), "None".into())));
+    assert_eq!(basic_auth(&Some("user".into()), &None), Some(("user".into(), String::new())));
     assert_eq!(basic_auth(&Some("user".into()), &Some("pass".into())), Some(("user".into(), "pass".into())));
-    assert_eq!(basic_auth(&None, &Some("pass".into())), None);
+    assert_eq!(basic_auth(&None, &Some("pass".into())), Some((String::new(), "pass".into())));
   }
 
   #[test]
@@ -448,10 +446,9 @@ mod tests {
   #[tokio::test]
   async fn test_user_without_password_and_header_override() {
     let server = MockServer::start().await;
-    // "user:None", as upstream sends it
     Mock::given(method("POST"))
       .and(path("/"))
-      .and(header("Authorization", "Basic dXNlcjpOb25l"))
+      .and(header("Authorization", "Basic dXNlcjo="))
       .and(header("Content-Type", "text/plain"))
       .and(query_param("Param", "a+b"))
       .respond_with(ResponseTemplate::new(200))

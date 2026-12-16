@@ -1,4 +1,5 @@
 mod args;
+mod email;
 mod help;
 mod logging;
 mod url_templates;
@@ -233,6 +234,18 @@ async fn run(argv: &[String]) -> i32 {
     return 0;
   }
 
+  let sysexits = match cli.str("exit_codes").unwrap_or("apprise").trim().to_ascii_lowercase().as_str() {
+    "apprise" => false,
+    "sysexits" => true,
+    v => return usage_error(&format!("The --exit-codes value of {v} is not supported.")),
+  };
+  let email_input = cli.flag("email_input");
+  if email_input && cli.str("body").is_some() {
+    return usage_error("The --email-input and --body (-b) options can not be used together.");
+  }
+  let Ok(attach_max) = usize::try_from(cli.int("email_attach_max").unwrap_or(50)) else {
+    return usage_error("The --email-attach-max value can not be lower than zero (0).");
+  };
   let notification_type = cli.str("notification_type").unwrap_or("info").trim().to_lowercase();
   let Some(notify_type) =
     ["info", "success", "warning", "failure"].contains(&notification_type.as_str()).then(|| notification_type.parse::<NotifyType>().ok()).flatten()
@@ -266,7 +279,7 @@ async fn run(argv: &[String]) -> i32 {
   let storage_path = cli.str("storage_path").map(str::to_string).or(env_storage_path).unwrap_or_else(apprise_core::default_storage_path);
   let storage_path = path_decode(&storage_path);
   let mut asset = AppriseAsset {
-    body_format: Some(input_format.clone()),
+    body_format: cli.str("input_format").map(|_| input_format.clone()),
     // As upstream: on, or left to each URL (and to a YAML asset: section)
     interpret_emojis: cli.flag("interpret_emojis").then_some(true),
     // An asset setting, as upstream, so a YAML asset: section can replace it
@@ -358,7 +371,7 @@ async fn run(argv: &[String]) -> i32 {
   if !dry_run && apprise.is_empty() && !storage_action {
     println!("You must specify at least one service URL or populated configuration file.");
     println!("Try 'apprise --help' for more information.");
-    return 1;
+    return if sysexits { 75 } else { 1 };
   }
 
   // Each --tag is an AND group; the groups are OR'd. Without one, only
@@ -379,17 +392,49 @@ async fn run(argv: &[String]) -> i32 {
   let status = if dry_run {
     dry_run_listing(&apprise)
   } else {
-    let body = match cli.str("body") {
-      Some(b) => b.to_string(),
-      None => {
-        tracing::trace!("No --body (-b) specified; reading from stdin");
-        let mut buf = String::new();
-        let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf);
-        buf
+    let mut ctx = if email_input {
+      let mut raw = Vec::new();
+      if std::io::Read::read_to_end(&mut std::io::stdin(), &mut raw).is_err() {
+        return if sysexits { 75 } else { 1 };
       }
+      match email::parse(&raw, attach_max) {
+        Ok(ctx) => ctx,
+        Err(err) => {
+          tracing::error!("{err}");
+          return if sysexits { 65 } else { 1 };
+        }
+      }
+    } else {
+      let body = match cli.str("body") {
+        Some(b) => b.to_string(),
+        None => {
+          tracing::trace!("No --body (-b) specified; reading from stdin");
+          let mut buf = String::new();
+          let _ = std::io::Read::read_to_string(&mut std::io::stdin(), &mut buf);
+          buf
+        }
+      };
+      NotifyContext { body, ..Default::default() }
     };
-    let ctx = NotifyContext { body, title: cli.str("title").unwrap_or_default().to_string(), notify_type, body_format, ..Default::default() };
-    let result = apprise.notify_with_attachments(&ctx, &cli.strs("attach")).await;
+    if let Some(title) = cli.str("title") {
+      ctx.title = title.to_owned();
+    }
+    ctx.notify_type = notify_type;
+    ctx.body_format = apprise.asset().body_format.as_deref().and_then(|v| v.parse().ok()).unwrap_or(body_format);
+    let sources = cli.strs("attach");
+    let start = std::time::Instant::now();
+    let mut result = apprise.notify_with_attachments(&ctx, &sources).await;
+    if email_input && !ctx.attachments.is_empty() && result.status == ResultStatus::Failure {
+      let timed_out = result.results.iter().flat_map(|r| &r.attempts).any(|a| a.status == ResultStatus::Timeout);
+      let limit = cli.float("limit").unwrap_or_default();
+      let left = if limit > 0.0 { limit - start.elapsed().as_secs_f64() } else { 0.0 };
+      if !timed_out && (limit == 0.0 || left > 0.0) && apprise.set_timeout(left).is_ok() {
+        tracing::warn!("Sending again without the email's attachments.");
+        ctx.attachments.clear();
+        ctx.body.push_str("\n\n(The attachments could not be sent.)");
+        result = apprise.notify_with_attachments(&ctx, &sources).await;
+      }
+    }
     tracing::debug!(
       "Finished in {:.2}s. {} service(s) tried ({}): {} sent / {} failed / {} timed out.",
       result.elapsed.as_secs_f64(),
@@ -405,7 +450,17 @@ async fn run(argv: &[String]) -> i32 {
   // Matrix login kept only in memory is logged out).
   apprise.close().await;
   apprise.flush_stores();
-  status.exit_code()
+  exit_code(status, sysexits)
+}
+fn exit_code(status: ResultStatus, sysexits: bool) -> i32 {
+  if !sysexits {
+    return status.exit_code();
+  }
+  match status {
+    ResultStatus::Success | ResultStatus::Partial => 0,
+    ResultStatus::NoMatch => 67,
+    ResultStatus::Failure | ResultStatus::Timeout => 75,
+  }
 }
 
 /// `--dry-run`: list what would be notified, with its storage UID and tags.

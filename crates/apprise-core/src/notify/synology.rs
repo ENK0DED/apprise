@@ -191,7 +191,7 @@ mod tests {
       .and(header("Content-Type", "application/x-www-form-urlencoded"))
       .and(header("Accept", "*/*"))
       .and(header("X-H", "1"))
-      .and(header("Authorization", "Basic dXNlcjpOb25l"))
+      .and(header("Authorization", "Basic dXNlcjo="))
       .respond_with(ResponseTemplate::new(200))
       .expect(1)
       .mount(&server)

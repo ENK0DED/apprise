@@ -327,3 +327,17 @@ async fn test_attachment_over_its_limit_fails_only_services_with_attachments() {
   assert_eq!(a.notify_sources(&ctx, &crate::TagFilter::All, &[memory]).await.status, crate::ResultStatus::Failure);
   assert_eq!(posts().await, (sent.0, sent.1 + 1));
 }
+
+#[tokio::test]
+async fn http_download_deadline_and_opt_out() {
+  let server = MockServer::start().await;
+  Mock::given(method("GET"))
+    .respond_with(ResponseTemplate::new(200).set_delay(std::time::Duration::from_millis(100)).set_body_string("data"))
+    .mount(&server)
+    .await;
+  let source = parse_attachment(&format!("{}/slow.txt?rto=5", server.uri())).unwrap();
+  let mut asset = AppriseAsset { service_timeout: 0.02, ..Default::default() };
+  assert!(matches!(source.load_for(&asset).await, Err(AttachError::NotFound(_))));
+  asset.service_timeout = 0.0;
+  assert_eq!(source.load_for(&asset).await.unwrap().data, b"data");
+}

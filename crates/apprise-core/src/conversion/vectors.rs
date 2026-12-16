@@ -113,6 +113,7 @@ fn evaluate(group: &str, a: &Value) -> Option<Value> {
         Some(list) => list
           .iter()
           .filter_map(|e| match s(e) {
+            x if x.ends_with("fenced_code") => Some(MarkdownExtension::FencedCode),
             x if x.ends_with("nl2br") => Some(MarkdownExtension::Nl2br),
             x if x.ends_with("tables") => Some(MarkdownExtension::Tables),
             _ => None,

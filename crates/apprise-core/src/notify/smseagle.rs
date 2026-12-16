@@ -370,11 +370,10 @@ mod tests {
 
   #[test]
   fn test_to_argument_parsing() {
-    // Upstream parse_phone_no(): once a number is found in the string, the
-    // entries it can't separate are lost; without one, everything is split
+    // Each comma-separated entry is parsed independently.
     let e = eagle("smseagle://token@localhost/?to=12345678901,%2B12345678902,%23g1,%23g2");
-    assert_eq!(e.phones, vec!["12345678901"]);
-    assert!(e.groups.is_empty());
+    assert_eq!(e.phones, vec!["12345678901", "+12345678902"]);
+    assert_eq!(e.groups, vec!["g1", "g2"]);
     let e = eagle("smseagle://token@localhost/?to=12345678901,%23g1,%23g2");
     assert_eq!(e.phones, vec!["12345678901"]);
     assert_eq!(e.groups, vec!["g1", "g2"]);

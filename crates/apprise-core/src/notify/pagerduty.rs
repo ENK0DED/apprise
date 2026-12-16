@@ -96,10 +96,8 @@ impl PagerDuty {
       None => "us",
     };
 
-    // Upstream compares the value as given, so a partial name must be
-    // lower case
     let severity = match arg(url, "severity") {
-      Some(s) => match incident::match_prefix(SEVERITIES, &s) {
+      Some(s) => match incident::match_choice(SEVERITIES, &s) {
         Some(s) => Some(s),
         None => {
           tracing::warn!("The PagerDuty severity specified ({}) is invalid.", s);
@@ -260,6 +258,7 @@ mod tests {
 
   #[test]
   fn test_valid_urls() {
+    assert!(crate::notify::registry::from_url("pagerduty://myroutekey@myapikey?severity=CRIT").is_some());
     let urls = [
       "pagerduty://myroutekey@myapikey",
       "pagerduty://myroutekey@myapikey?image=no",
@@ -291,8 +290,6 @@ mod tests {
       "pagerduty://myroutekey@myapikey/mysource/%20",
       "pagerduty://myroutekey@myapikey?region=invalid",
       "pagerduty://myroutekey@myapikey?severity=invalid",
-      // Upstream matches the severity as given
-      "pagerduty://myroutekey@myapikey?severity=CRIT",
       "pagerduty://routekey@apikey/?action=invalid",
     ];
     for url in urls {
