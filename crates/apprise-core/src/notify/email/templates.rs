@@ -56,6 +56,7 @@ const fn provider(
 
 /// Upstream `EMAIL_TEMPLATES`, in the same order.
 const EMAIL_TEMPLATES: &[EmailTemplate] = &[
+  provider("Teneo", r"^((?P<label>[^+]+)\+)?(?P<id>[^@]+)@(?P<domain>tlsrelay\.teneo\.be)$", 587, "tlsrelay.teneo.be", SecureMode::StartTls, EMAIL_ONLY),
   provider("Google Mail", r"^((?P<label>[^+]+)\+)?(?P<id>[^@]+)@(?P<domain>gmail\.com)$", 587, "smtp.gmail.com", SecureMode::StartTls, EMAIL_ONLY),
   provider(
     "Yandex",

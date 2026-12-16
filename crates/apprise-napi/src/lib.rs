@@ -345,3 +345,27 @@ impl Apprise {
     Arc::make_mut(&mut self.current()).clear();
   }
 }
+
+/// Read named service fields. The returned object may contain credentials.
+#[napi(ts_return_type = "Record<string, unknown> | null")]
+pub fn parse_form(url: String) -> Option<serde_json::Value> {
+  apprise_core::parse_form(&url).map(serde_json::Value::Object)
+}
+
+/// Get the declared defaults separately from explicit form values.
+#[napi(ts_return_type = "Record<string, unknown> | null")]
+pub fn form_defaults(schema: String) -> Option<serde_json::Value> {
+  apprise_core::form_defaults(&schema).map(serde_json::Value::Object)
+}
+
+/// Assemble a validated URL from named service fields.
+#[napi(ts_args_type = "fields: Record<string, unknown>")]
+pub fn form_to_url(fields: serde_json::Value) -> Option<String> {
+  apprise_core::form_to_url(fields.as_object()?)
+}
+
+/// Suggest field names from the closest service URL pattern.
+#[napi(ts_args_type = "fields: Record<string, unknown>")]
+pub fn missing_fields(fields: serde_json::Value) -> Vec<String> {
+  fields.as_object().map(apprise_core::missing_fields).unwrap_or_default()
+}

@@ -780,11 +780,15 @@ if (
   }
 }
 
-const { Apprise, fieldsToUrl, listServices, parseFields, parseUrl, send } = nativeBinding
+const { Apprise, fieldsToUrl, formDefaults, formToUrl, listServices, missingFields, parseFields, parseForm, parseUrl, send } = nativeBinding
 export { Apprise }
 export { fieldsToUrl }
+export { formDefaults }
+export { formToUrl }
 export { listServices }
+export { missingFields }
 export { parseFields }
+export { parseForm }
 export { parseUrl }
 export { send }
 export const __napiBindingTarget = __napiLoadedBindingTarget

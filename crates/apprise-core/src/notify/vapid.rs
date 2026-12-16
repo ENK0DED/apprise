@@ -5,7 +5,7 @@
 //! browser issued (RFC 8030), with a VAPID ES256 JWT addressed to that
 //! endpoint's origin (RFC 8292).
 //!
-//! Without `?keyfile=` / `?subfile=` the private key and `subscriptions.json`
+//! Without inline keys or files the private key and `subscriptions.json`
 //! live in the plugin's persistent storage directory, as upstream keeps
 //! them: unless the asset's `pem_autogen` is off, a missing key pair is
 //! generated there and a starter subscription file written for the user
@@ -541,6 +541,90 @@ fn stored_retired() -> BTreeSet<String> {
 
 // ── Plugin ───────────────────────────────────────────────────────────────────
 
+// Inline Web Push tokens use the URL-safe alphabet with optional padding.
+// The file format keeps its older, more permissive base64 decoder.
+fn url_token(value: &str, size: usize) -> bool {
+  let raw = value.trim_end_matches('=');
+  raw.len() == size
+    && (value.len() == size || value.len() == size.next_multiple_of(4))
+    && raw.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+}
+
+fn raw_key(input: &str) -> Option<EcdsaKeyPair> {
+  use p256::elliptic_curve::sec1::ToEncodedPoint;
+  let input = input.trim();
+  if !url_token(input, 43) {
+    return None;
+  }
+  let secret = p256::SecretKey::from_slice(&b64_decode(input)?).ok()?;
+  let point = secret.public_key().to_encoded_point(false);
+  EcdsaKeyPair::from_private_key_and_public_key(&ECDSA_P256_SHA256_FIXED_SIGNING, &secret.to_bytes(), point.as_bytes(), &SystemRandom::new()).ok()
+}
+
+fn endpoint_with_path(value: &str) -> Option<String> {
+  let has_scheme = value.split_once("://").is_some_and(|(scheme, _)| scheme.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'+' | b'-' | b'.')));
+  let endpoint = if has_scheme { value.to_owned() } else { format!("https://{value}") };
+  let parsed = url::Url::parse(&endpoint).ok()?;
+  (!parsed.path().trim_matches('/').is_empty()).then_some(endpoint)
+}
+
+#[derive(Default)]
+struct Inline {
+  key: Option<EcdsaKeyPair>,
+  subscription: Option<(String, Subscription)>,
+}
+
+// The named form editor and delivery must agree on where the endpoint
+// ends and the signing key begins, including pasted, unescaped endpoints.
+pub(crate) fn inline_fields(parts: &[String]) -> std::collections::BTreeMap<&'static str, String> {
+  let mut out = std::collections::BTreeMap::new();
+  if let Some(start) = parts.windows(3).take(2).position(|w| w[0].starts_with('B') && url_token(&w[0], 87) && url_token(&w[1], 22)) {
+    if start == 1 {
+      out.insert("label", parts[0].clone());
+    }
+    out.insert("p256dh", parts[start].clone());
+    out.insert("auth", parts[start + 1].clone());
+    let mut rest = &parts[start + 2..];
+    if rest[0].eq_ignore_ascii_case("https:") {
+      rest = &rest[1..];
+    }
+    if let Some((last, before)) = rest.split_last()
+      && ((before.len() == 1 && endpoint_with_path(&before[0]).is_some()) || (before.len() > 1 && url_token(last, 43)))
+    {
+      out.insert("key", last.clone());
+      rest = before;
+    }
+    out.insert("endpoint", rest.join("/"));
+  }
+  out
+}
+
+impl Inline {
+  fn parse(url: &ParsedUrl, parts: &[String], subscriber: &str) -> Option<Self> {
+    let path = inline_fields(parts);
+    let arg = |k: &str| url.get(k).filter(|v| !v.is_empty()).or_else(|| path.get(k).map(String::as_str));
+    let key = match arg("key") {
+      Some(raw) => Some(raw_key(raw)?),
+      None => None,
+    };
+    let (public, auth, endpoint) = (arg("p256dh"), arg("auth"), arg("endpoint"));
+    let subscription = if public.is_some() || auth.is_some() || endpoint.is_some() {
+      let public = public?;
+      let auth = auth?;
+      if !public.starts_with('B') || !url_token(public, 87) || !url_token(auth, 22) {
+        return None;
+      }
+      let endpoint = endpoint_with_path(endpoint?.trim())?;
+      let sub = Subscription::from_json(&serde_json::json!({"endpoint":endpoint,"keys":{"p256dh":public,"auth":auth}}))?;
+      let label = arg("label").map(str::trim).filter(|v| !v.is_empty()).unwrap_or(subscriber);
+      Some((label.to_owned(), sub))
+    } else {
+      None
+    };
+    Some(Self { key, subscription })
+  }
+}
+
 impl Vapid {
   pub fn from_url(url: &ParsedUrl) -> Option<Self> {
     let host = url.host.clone();
@@ -567,6 +651,7 @@ impl Vapid {
     };
 
     targets.extend(url.path_parts.iter().cloned());
+    let inline = Inline::parse(url, &targets, &subscriber)?;
     if let Some(to) = url.get("to").filter(|t| !t.is_empty()) {
       // Upstream's URLBase.parse_list() also unquotes each entry
       targets.extend(parse_list(&[to]).iter().map(|t| unquote(t)));
@@ -604,6 +689,15 @@ impl Vapid {
     let keyfile = url.get("keyfile").filter(|k| !k.is_empty()).map(unquote);
     let subfile = url.get("subfile").filter(|s| !s.is_empty()).map(unquote);
 
+    let keyfile = if inline.key.is_some() { None } else { keyfile };
+    let mut subscriptions = Vec::new();
+    let subfile = if let Some((label, sub)) = inline.subscription {
+      targets = vec![label.clone()];
+      subscriptions.push((label.to_lowercase(), sub));
+      None
+    } else {
+      subfile
+    };
     Some(Self {
       subscriber,
       mode,
@@ -614,10 +708,10 @@ impl Vapid {
       tags: url.tags(),
       state: Mutex::new(VapidState {
         targets,
-        key_attempted: false,
-        key: None,
-        subs_attempted: false,
-        subscriptions: Vec::new(),
+        key_attempted: inline.key.is_some(),
+        key: inline.key,
+        subs_attempted: !subscriptions.is_empty(),
+        subscriptions,
         local_file: None,
         retired: BTreeSet::new(),
       }),
@@ -670,18 +764,20 @@ impl Notify for Vapid {
     let mut state = self.state.lock().await;
 
     // Without a key or subscription file the storage directory holds them
-    let dir = if self.keyfile.is_none() || self.subfile.is_none() { store_dir() } else { None };
+    let dir = if (!state.key_attempted && self.keyfile.is_none()) || (!state.subs_attempted && self.subfile.is_none()) { store_dir() } else { None };
+
+    // A raw signing key can still use a subscription file in storage.
+    if ctx.asset.pem_autogen
+      && !state.subs_attempted
+      && self.subfile.is_none()
+      && let Some(dir) = &dir
+    {
+      autogen_subscriptions(dir);
+    }
 
     if !state.key_attempted {
       // The key is only loaded on the first notification
       state.key_attempted = true;
-      // Upstream only writes the starter file and keys with pem_autogen
-      if ctx.asset.pem_autogen
-        && self.subfile.is_none()
-        && let Some(dir) = &dir
-      {
-        autogen_subscriptions(dir);
-      }
       state.key = match (&self.keyfile, &dir) {
         (Some(keyfile), _) => read_source(keyfile, MAX_KEYFILE_SIZE, &ctx.asset).await.and_then(|(data, _)| load_private_key(&data)),
         (None, Some(dir)) => store_private_key(dir, ctx.asset.pem_autogen),
@@ -1124,6 +1220,62 @@ Oc4My77ylXst/I1fVk62i06E2YwM//ZmgQ==
     fn respond(&self, request: &Request) -> ResponseTemplate {
       self.0.lock().unwrap().push(request.clone());
       ResponseTemplate::new(201)
+    }
+  }
+
+  #[tokio::test]
+  async fn inline_subscription_roundtrip_and_delivery() {
+    let browser = browser();
+    let auth = b64url(&browser.auth);
+    let public = &browser.p256dh;
+    let key = b64url(&[7u8; 32]);
+    let raw = format!("vapid://user@example.com/Phone/{public}/{auth}/push.example.org/send/123/{key}?subfile=unused&keyfile=unused");
+    let form = crate::parse_form(&raw).unwrap();
+    assert_eq!(form["endpoint"], "push.example.org/send/123");
+    assert_eq!(form["key"], key);
+    assert_eq!(form["label"], "Phone");
+    let trailing = format!("vapid://user@example.com/{public}/{auth}/push.example.org%2Fsend%2F123/{key}/");
+    let trailing_form = crate::parse_form(&trailing).unwrap();
+    assert_eq!(trailing_form["key"], key);
+    assert_eq!(trailing_form["endpoint"], "push.example.org/send/123");
+    let rebuilt = crate::form_to_url(&form).unwrap();
+    assert_eq!(crate::parse_form(&rebuilt).unwrap(), form);
+    let svc = from_url(&raw).unwrap();
+    let srv = MockServer::start().await;
+    Mock::given(method("POST")).and(path("/send/123")).respond_with(ResponseTemplate::new(201)).expect(1).mount(&srv).await;
+    let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
+    assert!(crate::notify::with_test_base(srv.uri(), svc.send(&ctx)).await.unwrap());
+    let req = srv.received_requests().await.unwrap().pop().unwrap();
+    let expected = b64url(raw_key(&key).unwrap().public_key().as_ref());
+    assert!(req.headers["authorization"].to_str().unwrap().ends_with(&format!("k={expected}")));
+    assert_eq!(decrypt(browser, &req.body), b"hello");
+    assert!(from_url(&svc.url().unwrap()).is_some());
+  }
+
+  #[tokio::test]
+  async fn raw_key_keeps_starter_file_without_writing_private_key() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = crate::Apprise::with_asset(crate::AppriseAsset { storage_path: Some(tmp.path().to_path_buf()), ..Default::default() });
+    assert!(app.add(&format!("vapid://user@example.com?key={}", b64url(&[7; 32]))));
+    let ctx = NotifyContext { body: "hello".into(), ..Default::default() };
+    assert!(!app.notify(&ctx).await.is_success());
+    let dir = tmp.path().join(app.url_id(app.services().next().unwrap()).unwrap());
+    assert!(dir.join(DEFAULT_SUBFILE).exists());
+    assert!(!dir.join("private_key.pem").exists());
+  }
+
+  #[test]
+  fn inline_subscription_validation() {
+    let b = browser();
+    let query = format!("vapid://user@example.com?p256dh={}&auth={}", b.p256dh, b64url(&b.auth));
+    for endpoint in ["https%3A%2F%2Fpush.example.org%2Fa", "push.example.org/a", "push.example.com%2Fsend%3Fu%3Dhttps%3A%2F%2Fexample.com"] {
+      assert!(from_url(&format!("{query}&endpoint={endpoint}")).is_some());
+    }
+    for endpoint in ["", "http://push.example.org/x", "push.example.org", "push.example.org?x=/", "https://user@push.example.org/x"] {
+      assert!(from_url(&format!("{query}&endpoint={endpoint}")).is_none());
+    }
+    for invalid in [b64url(&[0; 32]), b64url(&[255; 32]), b64url(&[1; 31]), "bad".into()] {
+      assert!(from_url(&format!("vapid://user@example.com?key={invalid}")).is_none());
     }
   }
 

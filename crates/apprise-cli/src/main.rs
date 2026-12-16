@@ -2,7 +2,7 @@ mod args;
 mod email;
 mod help;
 mod logging;
-mod url_templates;
+use apprise_core::fields::url_templates;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -128,7 +128,7 @@ fn details_lines() -> Vec<String> {
     } else {
       lines.push(format!("+ {:<30} | Schema(s): {}", d.service_name, protocols.join(", ")));
     }
-    let templates = protocols.iter().map(|p| url_templates::url_templates(&p.to_lowercase())).find(|t| !t.is_empty()).unwrap_or_default();
+    let templates = protocols.iter().map(|p| url_templates(&p.to_lowercase())).find(|t| !t.is_empty()).unwrap_or_default();
     for template in templates {
       let shown = match protocols.as_slice() {
         [only] => with_schema(template, only),
@@ -697,7 +697,7 @@ mod tests {
     );
     // Every service this build supports has upstream's templates
     for d in Apprise::all_service_details() {
-      assert!(d.protocols.iter().any(|p| !url_templates::url_templates(p).is_empty()), "{} has no URL templates", d.service_name);
+      assert!(d.protocols.iter().any(|p| !url_templates(p).is_empty()), "{} has no URL templates", d.service_name);
     }
   }
 

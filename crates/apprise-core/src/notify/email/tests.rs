@@ -903,6 +903,18 @@ async fn test_tls_certificates_are_verified() {
 // ── Format, inline and options ────────────────────────────────────────────────
 
 #[test]
+fn teneo_relay_defaults() {
+  for account in ["mailto://mailclass-demo", "mailtos://mailclass-demo", "mailto://mailclass-demo%40tlsrelay.teneo.be"] {
+    let e = email(&format!("{account}:pass123@tlsrelay.teneo.be/to@example.com?from=alerts@example.com"));
+    assert_eq!(e.user.as_deref(), Some("mailclass-demo@tlsrelay.teneo.be"));
+    assert_eq!(e.smtp_host, "tlsrelay.teneo.be");
+    assert!(e.secure);
+    assert_eq!(mode_str(e.secure_mode), "starttls");
+    assert_eq!(e.port, 587);
+  }
+}
+
+#[test]
 fn test_service_details() {
   let e = email("mailto://user:pass@gmail.com");
   assert_eq!(e.notify_formats(), vec![NotifyFormat::Html, NotifyFormat::Text]);

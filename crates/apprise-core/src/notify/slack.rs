@@ -84,7 +84,7 @@ fn webhook_token(value: Option<&str>) -> Option<String> {
 }
 
 /// `^(?:xoxe\.)?xox[abp]-[A-Z0-9-]+$` in any case.
-fn access_token(value: Option<&str>) -> Option<String> {
+pub(crate) fn access_token(value: Option<&str>) -> Option<String> {
   let value = pystr::strip(value?);
   let lower = value.to_ascii_lowercase();
   let rest = lower.trim_prefix("xoxe.");

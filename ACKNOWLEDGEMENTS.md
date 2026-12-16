@@ -39,3 +39,9 @@ The contributors have been listed in chronological order:
 
 * Toni Wells <@isometimescode>
   * May 2024 - Fixed token length with apprise://
+
+## Printer font
+
+Unicode print jobs embed [DejaVu Sans Mono](https://dejavu-fonts.github.io/).
+The unmodified font is distributed under the
+[Bitstream Vera license](crates/apprise-core/src/notify/ipp/LICENSE-DejaVu.txt).

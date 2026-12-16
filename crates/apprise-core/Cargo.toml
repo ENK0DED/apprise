@@ -46,6 +46,8 @@ blake2.workspace = true
 k256 = { workspace = true, optional = true }
 chacha20 = { workspace = true, optional = true }
 ring.workspace = true
+p256.workspace = true
+ttf-parser.workspace = true
 aes-gcm.workspace = true
 cbc.workspace = true
 argon2 = { workspace = true, optional = true }

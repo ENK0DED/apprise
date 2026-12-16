@@ -1,4 +1,5 @@
 //! IPP 1.1 Print-Job transport shared with CUPS.
+mod unicode;
 use super::http_delivery::*;
 use crate::utils::parse::quote;
 use std::fmt::Write;
@@ -208,15 +209,21 @@ fn pdf(title: &str, body: &str) -> Vec<u8> {
   for font in ["Courier", "Courier-Bold"] {
     objects.push(format!("<< /Type /Font /Subtype /Type1 /BaseFont /{font} /Encoding /WinAnsiEncoding >>").into_bytes());
   }
+  let extra = unicode::embed(&mut rows, &mut objects);
   let mut kids = String::new();
   for page in rows.chunks(60) {
     let n = objects.len() + 1;
     write!(kids, "{n} 0 R ").unwrap();
     objects.push(
-      format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {} 0 R >>", n + 1).into_bytes(),
+      format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R{extra} >> >> /Contents {} 0 R >>", n + 1)
+        .into_bytes(),
     );
     let mut stream = b"BT 12 TL 54 790 Td\n".to_vec();
     for (font, line) in page {
+      if *font == 3 {
+        stream.extend(format!("/F3 10 Tf T* <{line}> Tj\n").bytes());
+        continue;
+      }
       stream.extend(format!("/F{font} 10 Tf T* (").bytes());
       for c in line.chars() {
         if matches!(c, '\\' | '(' | ')') {
@@ -260,4 +267,14 @@ fn print_layout() {
   assert!(doc.contains(r"Test \(A\)"));
   let start = doc.rsplit_once("startxref\n").unwrap().1.lines().next().unwrap().parse::<usize>().unwrap();
   assert!(bytes[start..].starts_with(b"xref\n"));
+}
+
+#[test]
+fn unicode_print_job() {
+  let bytes = pdf("Δοκιμή", &"Привет 🙂\n".repeat(62));
+  let doc = String::from_utf8_lossy(&bytes);
+  for expected in ["/Count 2", "/FontFile2", "/ToUnicode", "<0394>", "<041F>", "<D83DDE42>"] {
+    assert!(doc.contains(expected), "{expected}");
+  }
+  assert!(!String::from_utf8_lossy(&pdf("Café", "€")).contains("/FontFile2"));
 }

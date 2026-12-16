@@ -102,7 +102,7 @@ pub fn cwe312_url(url: &str) -> String {
   };
 
   // Mask sensitive query parameters
-  let sensitive_keys = ["password", "secret", "pass", "token", "key", "id", "apikey", "to"];
+  let sensitive_keys = ["password", "secret", "pass", "token", "key", "id", "apikey", "to", "auth", "endpoint", "p256dh"];
   let params = if parsed.qsd.is_empty() {
     String::new()
   } else {
@@ -371,5 +371,13 @@ mod tests {
     assert_eq!(privacy_url("xml://127.0.0.1:8080/path"), "xml://127.0.0.1:8080/p...h");
     assert_eq!(privacy_url("discord://1234567890/AbCdEf"), "discord://1...0/A...f");
     assert_eq!(privacy_url("ntfy://[::1]:8080/topic?priority=high"), "ntfy://[::1]:8080/t...c?priority=high");
+  }
+}
+
+#[test]
+fn inline_subscription_is_masked() {
+  let url = cwe312_url("vapid://user@example.com?endpoint=private&auth=secret&p256dh=browser");
+  for value in ["private", "secret", "browser"] {
+    assert!(!url.contains(value));
   }
 }

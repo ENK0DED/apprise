@@ -45,7 +45,7 @@ pub mod utils;
 // Public re-exports for convenience
 pub use asset::{AppriseAsset, NotifyImageSize};
 pub use error::{AttachError, ConfigError, NotifyError};
-pub use fields::{UrlFields, fields_to_url, parse_fields};
+pub use fields::{ServiceForm, UrlFields, fields_to_url, form_defaults, form_to_url, missing_fields, parse_fields, parse_form};
 pub use notify::registry;
 pub use notify::{Attachment, Notify, NotifyContext, OverflowMode, ServiceDetails};
 pub use result::{NotifyAttempt, ResultStatus, SendResult, ServiceResult};

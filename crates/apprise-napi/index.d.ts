@@ -61,8 +61,17 @@ export declare class Apprise {
 /** Build a service link, returning null if the fields do not load. */
 export declare function fieldsToUrl(fields: UrlFields): string | null
 
+/** Get the declared defaults separately from explicit form values. */
+export declare function formDefaults(schema: string): Record<string, unknown> | null
+
+/** Assemble a validated URL from named service fields. */
+export declare function formToUrl(fields: Record<string, unknown>): string | null
+
 /** List all supported notification services. */
 export declare function listServices(): Array<ServiceInfo>
+
+/** Suggest field names from the closest service URL pattern. */
+export declare function missingFields(fields: Record<string, unknown>): Array<string>
 
 /** Options for the notify method on the Apprise class. */
 export interface NotifyOptions {
@@ -81,6 +90,9 @@ export interface NotifyOptions {
 
 /** Parse a service link. Use privacy mode for display only. */
 export declare function parseFields(url: string, privacy?: boolean | undefined | null): UrlFields | null
+
+/** Read named service fields. The returned object may contain credentials. */
+export declare function parseForm(url: string): Record<string, unknown> | null
 
 /** Parse a notification URL and return service info, or null if invalid. */
 export declare function parseUrl(url: string): ServiceInfo | null

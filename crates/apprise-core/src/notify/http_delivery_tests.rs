@@ -190,3 +190,80 @@ async fn vikunja_caches_names_and_invalidates_rejected_projects() {
     assert_eq!(with_test_base(server.uri(), app.notify(&message())).await.is_success(), expected);
   }
 }
+
+#[tokio::test]
+async fn clawdcall_retries_only_the_refused_number() {
+  use wiremock::matchers::body_partial_json;
+  let server = MockServer::start().await;
+  for (target, status) in [("+15555550123", true), ("+15555550124", false), ("+15555550124", true)] {
+    Mock::given(body_partial_json(json!({"target":target})))
+      .respond_with(ResponseTemplate::new(200).set_body_json(json!({"status":status})))
+      .up_to_n_times(1)
+      .expect(1)
+      .mount(&server)
+      .await;
+  }
+  let mut app = crate::Apprise::new();
+  assert!(app.add("clawdcall://test/+15555550123/+15555550124?retry=1&wait=0"));
+  assert!(with_test_base(server.uri(), app.notify(&message())).await.is_success());
+  assert_eq!(server.received_requests().await.unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn todoist_reuses_post_id_and_requires_an_upload_id() {
+  let server = MockServer::start().await;
+  let url = "tdcomms://token-123/123456789ABCDEFG";
+  for status in [500, 200] {
+    Mock::given(path("/api/v1.0/threads/add"))
+      .respond_with(ResponseTemplate::new(status).set_body_json(json!({})))
+      .up_to_n_times(1)
+      .expect(1)
+      .mount(&server)
+      .await;
+  }
+  let mut app = crate::Apprise::new();
+  assert!(app.add(&format!("{url}?retry=1&wait=0")));
+  assert!(with_test_base(server.uri(), app.notify(&message())).await.is_success());
+  let requests = server.received_requests().await.unwrap();
+  let first = requests[0].body_json::<Value>().unwrap();
+  assert!(first["id"].is_string());
+  assert_eq!(first["id"], requests[1].body_json::<Value>().unwrap()["id"]);
+  server.reset().await;
+  for (action, reply) in [("channels/getone", json!({"workspace_id":5})), ("attachments/upload", json!({}))] {
+    Mock::given(path(format!("/api/v1.0/{action}"))).respond_with(ResponseTemplate::new(200).set_body_json(reply)).expect(1).mount(&server).await;
+  }
+  let mut ctx = message();
+  ctx.attachments.push(Attachment { name: "note.txt".into(), mime_type: "text/plain".into(), data: b"same content".to_vec() });
+  assert!(!send(url, &ctx, &server).await);
+  assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn shared_attachment_reaches_both_destinations_intact() {
+  let server = MockServer::start().await;
+  Mock::given(any()).respond_with(ResponseTemplate::new(200)).expect(2).mount(&server).await;
+  let mut app = crate::Apprise::new();
+  for suffix in ["first", "second"] {
+    assert!(app.add(&format!("json://{}/{suffix}", server.address())));
+  }
+  let mut ctx = message();
+  ctx.attachments.push(Attachment { name: "note.txt".into(), mime_type: "text/plain".into(), data: b"hello".to_vec() });
+  assert!(app.notify(&ctx).await.is_success());
+  for request in server.received_requests().await.unwrap() {
+    assert_eq!(request.body_json::<Value>().unwrap()["attachments"], json!([{"filename":"note.txt","base64":"aGVsbG8=","mimetype":"text/plain"}]));
+  }
+}
+
+#[tokio::test]
+async fn jira_and_opsgenie_send_the_same_priority_extremes() {
+  let server = MockServer::start().await;
+  Mock::given(any()).respond_with(ResponseTemplate::new(202).set_body_json(json!({"requestId":"abc"}))).expect(4).mount(&server).await;
+  for schema in ["jira", "opsgenie"] {
+    for (name, expected) in [("emergency", "P1"), ("low", "P5")] {
+      let url = format!("{schema}://apikey/@user?action=new&priority={name}");
+      assert!(send(&url, &message(), &server).await);
+      let posted = server.received_requests().await.unwrap().pop().unwrap().body_json::<Value>().unwrap();
+      assert_eq!(posted["priority"], expected);
+    }
+  }
+}

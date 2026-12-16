@@ -1,102 +1,88 @@
 #!/usr/bin/env python3
-"""Generate the URL templates `apprise --details` prints for each service.
+"""Generate CLI templates and named service form metadata from Apprise.
 
-Upstream Apprise describes every service with the URL forms it accepts
-(`Apprise().details()["schemas"][n]["details"]["templates"]`); its CLI prints
-them under each service. This script reads them from an installed upstream
-Apprise and writes them as a Rust table keyed by schema, so the port can
-print the same guidance without hand-copying them.
-
-Run it with the Python of an environment where upstream Apprise is
-installed, from anywhere:
-
-    python -I scripts/gen_url_templates.py [OUTPUT]
-
-OUTPUT defaults to crates/apprise-cli/src/url_templates.rs in this
-repository. Rerun it after syncing with a new upstream release.
+Run python -I scripts/gen_url_templates.py [OUTPUT] with upstream installed.
+One record per provider keeps reviews of future syncs local to that service.
 """
 
-import sys
+import json
 from pathlib import Path
+import sys
 
 import apprise
 
+
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parent.parent
-    / "crates"
-    / "apprise-cli"
-    / "src"
-    / "url_templates.rs"
+    / "crates/apprise-core/src/fields/services.json"
 )
 
 
-def rust_str(value: str) -> str:
-    """A Rust string literal for `value`."""
-    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+def describe(service):
+    info = service["details"]
+    tokens = info["tokens"]
+    args = info["args"]
+    owners = {}
+    for name, field in tokens.items():
+        key = field.get("map_to", name)
+        if key not in owners or "group" in field:
+            owners[key] = name
+
+    aliases = {}
+    types = {}
+    defaults = {}
+    for name, field in {**args, **tokens}.items():
+        key = field.get("map_to", name)
+        alias = field.get("alias_of", owners.get(key, name))
+        # Slack's token may stand for one access token or three webhook
+        # parts. Its destination is resolved when we have the actual value.
+        if isinstance(alias, str) and alias != name:
+            aliases[name] = alias
+        kind = field.get("type", "string").removeprefix("choice:").split(":")[0]
+        if field.get("type") == "choice:int":
+            types[name] = "choice:int"
+        elif kind in ("list", "int", "float", "bool"):
+            types[name] = kind
+        if name != "schema" and field.get("default") is not None:
+            defaults[name] = field["default"]
+
+    return {
+        "templates": info["templates"],
+        "tokens": sorted(tokens),
+        "required": sorted(k for k, v in tokens.items() if v.get("required")),
+        "args": sorted(args),
+        "groups": {k: v.get("prefix", "+") for k, v in info["kwargs"].items()},
+        "defaults": defaults,
+        "aliases": aliases,
+        "prefixes": {k: v["prefix"] for k, v in tokens.items() if v.get("prefix")},
+        "types": types,
+    }
 
 
-def schemas(entry: dict) -> list:
-    """Every schema of a service, in upstream's order (insecure first)."""
-    out = []
-    for key in ("protocols", "secure_protocols"):
-        out.extend(p for p in (entry.get(key) or ()) if isinstance(p, str))
-    return out
-
-
-def main() -> int:
+def main():
     output = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_OUTPUT
-    details = apprise.Apprise().details(
-        show_requirements=True, show_disabled=True
-    )
+    details = apprise.Apprise().details(show_requirements=True, show_disabled=True)
+    records = {}
+    seen = set()
+    for service in details["schemas"]:
+        names = sorted(
+            name.lower()
+            for group in ("protocols", "secure_protocols")
+            for name in service.get(group) or ()
+        )
+        if seen.intersection(names):
+            raise ValueError(f"duplicate URL scheme in {names}")
+        seen.update(names)
+        if names:
+            records[" ".join(names)] = describe(service)
 
-    seen = {}
-    rows = []
-    for entry in details["schemas"]:
-        names = []
-        for schema in schemas(entry):
-            schema = schema.lower()
-            if schema in seen:
-                # A schema can only lead to one list; keep the first
-                print(
-                    f"warning: {schema}:// is claimed by both"
-                    f" {seen[schema]} and {entry['service_name']}",
-                    file=sys.stderr,
-                )
-                continue
-            seen[schema] = entry["service_name"]
-            names.append(schema)
-
-        templates = list(entry["details"]["templates"])
-        if names and templates:
-            rows.append((sorted(names), templates))
-
-    rows.sort(key=lambda row: row[0][0])
-    lines = [
-        "//! URL templates for `apprise --details`, keyed by schema.",
-        "//!",
-        f"//! Generated from Apprise {apprise.__version__} by",
-        "//! `scripts/gen_url_templates.py`; do not edit by hand.",
-        "",
-        "/// The URL forms upstream documents for the service behind"
-        " `schema`",
-        "/// (lowercase), as upstream's `details()` lists them.",
-        "#[rustfmt::skip]",
-        "pub fn url_templates(schema: &str) -> &'static [&'static str] {",
-        "  match schema {",
+    rows = [
+        json.dumps({key: record}, sort_keys=True, separators=(",", ":"))[1:-1]
+        for key, record in sorted(records.items())
     ]
-    for names, templates in rows:
-        lines.append(f"    {' | '.join(rust_str(n) for n in names)} => &[")
-        lines.extend(f"      {rust_str(t)}," for t in templates)
-        lines.append("    ],")
-    lines += ["    _ => &[],", "  }", "}", ""]
-
-    output.write_text("\n".join(lines), encoding="utf-8")
-    print(
-        f"wrote {len(rows)} services, {len(seen)} schemas to {output}",
-        file=sys.stderr,
-    )
-    return 0
+    output.write_text("{\n" + ",\n".join(rows) + "\n}\n", encoding="utf-8")
+    print(f"Apprise {apprise.__version__}, {len(rows)} services, {len(seen)} schemes")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

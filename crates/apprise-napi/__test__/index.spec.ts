@@ -154,3 +154,13 @@ test('URL fields preserve ordered arguments and quote edits', async () => {
   expect(fieldsToUrl(hidden)).toBeNull();
   expect(fieldsToUrl({ ...fields, port: 65536 })).toBeNull();
 });
+
+test('named forms support aliases, typed options and suggestions', async () => {
+  const { parseForm, formDefaults, missingFields, formToUrl } = await import('../index.js');
+  expect(formDefaults('json')?.retry).toBe(0);
+  expect(missingFields({ schema: 'ntfy' })).toEqual(['topic']);
+  const url = formToUrl({ schema: 'ntfy', to: 'topic', emojis: false });
+  expect(url).toBeTruthy();
+  expect(parseForm(url!)).toMatchObject({ targets: ['topic'], emojis: false });
+  expect(formToUrl({ schema: 'json', host: 'localhost', unexpected: 123 })).toBeNull();
+});

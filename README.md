@@ -818,7 +818,30 @@ let updated = fields.to_url().unwrap();
 assert_eq!(updated, "jsons://example.org/alerts/office%2Fdesk?emojis=yes&retry=2");
 ```
 
-A configured Rust service also provides `url_fields()` and `url()`. A constructor-only YAML setting can prevent serialization. Use `fields.masked()` or `parseFields(url, true)` for display. Unmasked fields can contain credentials. The builder refuses masked values (`****`) and URLs that the selected service rejects. It may normalize escaping and native link syntax. The editor exposes URL components across providers. Python's provider-specific form names, inferred defaults and missing-field suggestions are outside this API.
+A configured Rust service also provides `url_fields()` and `url()`. A constructor-only YAML setting can prevent serialization. Use `fields.masked()` or `parseFields(url, true)` for display. Unmasked fields can contain credentials. The builder refuses masked values (`****`) and URLs that the selected service rejects. It may normalize escaping and native link syntax.
+
+### Named service forms
+
+For a form with provider-specific labels, use `parse_form`, `form_defaults`, `missing_fields` and `form_to_url` in Rust. The Rust form is a JSON object (`ServiceForm`). Node.js exposes the same operations in camel case.
+
+```js
+import { formDefaults, formToUrl, missingFields, parseForm } from '@enk0ded/apprise';
+
+const form = { schema: 'ntfy' };
+missingFields(form);              // ['topic']
+form.to = 'builds';               // alias for targets
+form.emojis = false;
+const url = formToUrl(form);
+if (url) {
+  const values = parseForm(url);  // includes targets: ['builds']
+  const defaults = formDefaults('ntfy');
+  const retry = values?.retry ?? defaults?.retry;
+}
+```
+
+The form uses the URL patterns from `--details`. Lists accept arrays. Custom JSON headers, parameters and payload fields use objects named `headers`, `params` and `payload`. Defaults are separate so omitted settings can still inherit from the caller. Missing fields are suggestions. A complete form may still contain invalid values, so check the builder's return value. Keep credentials and complete forms out of logs.
+
+Named forms cover the published patterns. Provider-specific shortcuts and ambiguous URLs may not have a named representation. Use the component editor above for exact query ordering, repeated keys or an alternative spelling.
 
 ## Node.js API
 
@@ -974,7 +997,9 @@ This port includes the notification schemes introduced in [2.2](https://github.c
 
 * Four providers come from [upstream after 2.4.0](https://github.com/caronc/apprise/compare/v2.4.0...9d71fe7a). ClawdCall places calls to the specified numbers. SelfPing sends SMS to the registered device. hook2push accepts native webhook links. Todoist Comms uses `#` for channels and `+` for threads and uploads shared files once per workspace per attempt.
 * Vikunja caches successful project, label and assignee lookups for six hours in the service store. Failed task creation or bulk updates invalidate the corresponding entries. Assignee lookups are scoped to a project.
-* IPP prints A4 text PDFs with 80 columns, 60 lines per page and Windows-1252 characters. Unsupported characters print as question marks. CUPS sends plain text to the selected queue.
+* IPP prints A4 PDFs with 80 columns and 60 lines per page. Rows outside Windows-1252 use embedded DejaVu Sans Mono, including Greek and Cyrillic. Missing glyphs print as replacement characters. The PDF preserves the original text for extraction. Complex shaping and right-to-left layout are unsupported. CUPS sends plain text to the selected queue.
+* VAPID accepts a browser subscription as `p256dh`, `auth` and `endpoint` query options or as path segments after the subscriber and optional label. Use an HTTPS endpoint with a path. Percent-encode it as one segment to avoid ambiguity. An optional base64url P-256 signing key in `key` overrides `keyfile`. Inline subscriptions override targets and `subfile`. Treat the entire URL as secret.
+* The Teneo email preset uses STARTTLS on port 587 for `tlsrelay.teneo.be`.
 * For a private Stoat server, use `stoats://server/Token/ChannelID` or set `?mode=private`. A legacy `revolt://Token/Channel1/Channel2` uses the cloud. A single-label private hostname in that form is interpreted as the cloud token unless you specify a port or private mode.
 * The default interval between requests to a service is now one second. Providers can set their own interval.
 * ServerChan selects its endpoint from the send key, including ServerChan³ and ServerChan Max keys. A nonzero response code indicates failure.

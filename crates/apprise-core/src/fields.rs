@@ -9,6 +9,9 @@ use crate::utils::parse::{ParsedUrl, URL_SEGMENT_SAFE_CHARS, parse_qsd, quote, u
 use serde::{Deserialize, Serialize};
 use std::fmt::Write;
 
+mod form;
+pub use form::{ServiceForm, form_defaults, form_to_url, missing_fields, parse_form, url_templates};
+
 const HIDDEN: &str = "****";
 
 /// The editable parts of an Apprise service URL. The query is a sequence
