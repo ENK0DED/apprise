@@ -345,6 +345,8 @@ jobs:
     needs:
       - lint
       - test
+      - windows
+      - docker
       - build
       - test-windows-binding
       - test-linux-binding
